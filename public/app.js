@@ -107,6 +107,11 @@ function renderSidebar() {
           <label class="f"><span>Venue</span><input type="text" data-proj="venue" value="${esc(p.venue || '')}"></label>
           <label class="f"><span>Date</span><input type="text" data-proj="date" value="${esc(p.date || '')}" placeholder="e.g. 2026-11-18"></label>
         </div>
+        <details class="tbfields"${localGet('ofp.tbopen', '') ? ' open' : ''}><summary class="lbl">Title block</summary>
+          ${[['company', 'Company (Property of)'], ['companyLine', 'Company web / phone'], ['designer', 'Designer'], ['projectManager', 'Project manager'],
+             ['drafter', 'Drafter'], ['engineer', 'Engineer'], ['revision', 'Revision, e.g. 1.1'], ['sheetPrefix', 'Sheet number prefix, e.g. 3.'], ['notes', 'Notes']]
+            .map(([k, label]) => `<label class="f"><span>${label}</span><input type="text" data-proj="${k}" value="${esc(p[k] || '')}"></label>`).join('')}
+        </details>
         ${p.locations.length || p.cables.length ? '' : '<button class="btn btn-sm" id="btn-demo">Fill with a demo show</button>'}`;
 
     const locBody = p.locations.length ? p.locations.map(l => `
@@ -307,13 +312,14 @@ function deviceForm(d) {
       <label class="f full"><span>Name</span><input type="text" name="name" value="${esc(d.name || '')}" placeholder="e.g. CCU 1, Core switch, Router"></label>
       <label class="f"><span>Type</span><select name="type">${DEVICE_TYPES.map(t => opt(t.id, t.label, d.type)).join('')}</select></label>
       <label class="f"><span>Location</span><select name="locationId">${locOptions(d.locationId)}</select></label>
+      <label class="f"><span>Model</span><input type="text" name="model" value="${esc(d.model || '')}" placeholder="e.g. NovaPro UHD Jr, CVT4K-S"></label>
       <label class="f"><span>Optics need</span><select name="mode">${opt('', 'Any fiber', d.mode)}${opt('SM', 'Single mode only', d.mode)}${opt('MM', 'Multimode only', d.mode)}</select></label>
       ${isNew ? '<label class="f"><span>How many</span><input type="number" name="count" min="1" max="64" value="1"></label>' : ''}
       <label class="f full"><span>Notes</span><input type="text" name="notes" value="${esc(d.notes || '')}"></label>
       ${isNew ? '<p class="hint full">More than one numbers them: CCU 1, CCU 2…</p>' : ''}`;
     openModal(isNew ? 'New device' : `Edit ${d.name}`, html, root => {
         const name = val(root, 'name') || deviceTypeOf(val(root, 'type')).label;
-        const base = { type: val(root, 'type'), locationId: val(root, 'locationId'), mode: val(root, 'mode'), notes: val(root, 'notes') };
+        const base = { type: val(root, 'type'), locationId: val(root, 'locationId'), mode: val(root, 'mode'), model: val(root, 'model'), notes: val(root, 'notes') };
         if (!isNew) { Object.assign(d, base, { name }); changed(); return; }
         const n = Math.max(1, parseInt(val(root, 'count'), 10) || 1);
         for (let i = 1; i <= n; i++) project.devices.push({ id: uid(), name: n > 1 ? `${name} ${i}` : name, ...base });
@@ -491,6 +497,13 @@ $('#tabs').addEventListener('click', e => {
     renderView();
 });
 $('#btn-print').onclick = () => window.print();
+// Printing draws every sheet, the strand maps in their printed form.
+window.addEventListener('beforeprint', () => {
+    if (!project) return;
+    $('#view').innerHTML = renderDiagram(project, result) + renderStrandMap(project, result);
+});
+window.addEventListener('afterprint', () => renderView());
+document.addEventListener('toggle', e => { if (e.target.classList?.contains('tbfields')) localSet('ofp.tbopen', e.target.open ? '1' : ''); }, true);
 
 $('#project-select').onchange = e => openProject(e.target.value);
 $('#btn-new').onclick = async () => {

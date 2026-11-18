@@ -1,7 +1,9 @@
-// The paper sheets: the fiber diagram (one row per link, the pair flipped
-// at the far end) and the strand map (one table per cable, every strand).
+// The paper sheets, drawn as the LED Raster Designer binder draws its fiber
+// pages: a landscape sheet with a title block down the right, the FIBER
+// diagram (one row per link, the pair flipped at the far end), then FIBER
+// (CONT.) with a strand map per cable and the fiber cable pull list.
 import {
-    strandName, swatchHTML, strandsAtEnd, strandRole, cablePill, cableTitle,
+    strandName, swatchHTML, strandsAtEnd, strandRole, cableTitle,
     connectorText, lengthText, MODES, deviceTypeOf, linkEndAtCableEnd, esc,
 } from './shared.js';
 
@@ -13,42 +15,61 @@ export function lookup(project) {
     };
 }
 
-function sheetHead(project, title) {
-    const meta = [project.venue, project.date].filter(Boolean).map(esc).join(' · ');
-    return `<div class="sheet-head"><h2>${esc(title)}</h2>
-        <div class="meta"><b>${esc(project.name || '')}</b>${meta ? `<br>${meta}` : ''}</div></div>`;
+const up = s => esc(String(s || '').toUpperCase());
+
+// ---- the sheet and its title block ---------------------------------------
+function titleBlock(project, title, number) {
+    const people = [['Designer', project.designer], ['Project Manager', project.projectManager],
+        ['Drafter', project.drafter], ['Engineer', project.engineer]].filter(([, v]) => v);
+    const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return `<aside class="tb">
+        <div class="tb-co">${project.company ? `<span>PROPERTY OF</span><b>${up(project.company)}</b>` : '<b>OPEN FIBER PLANNER</b>'}
+          ${project.companyLine ? `<small>${esc(project.companyLine)}</small>` : ''}</div>
+        <div class="tb-notes">${project.notes ? `<b>Notes:</b><p>${esc(project.notes)}</p>` : ''}</div>
+        <div class="tb-show"><b>${esc(project.name || 'Untitled show')}</b><span>${up(project.venue)}</span></div>
+        <div class="tb-date">${esc(project.date || '')}</div>
+        <div class="tb-people">${people.map(([k, v]) => `<b>${k}:</b><span>${esc(v)}</span>`).join('')}</div>
+        <div class="tb-title">${up(title)}</div>
+        <div class="tb-num"><span>Sheet Number</span><b>${esc(number)}</b><em>${esc(today)}<br>Drawing Date</em></div>
+    </aside>`;
 }
 
-function deviceBox(d) {
+function sheet(project, title, number, body) {
+    return `<section class="sheet"><div class="sheet-main"><h2 class="sheet-h">${up(title)}</h2>${body}
+        <div class="rev">${esc(project.revision ? `rev ${project.revision}` : "")}</div></div>
+        ${titleBlock(project, title, number)}</section>`;
+}
+
+function callout(n, title, caption) {
+    return `<div class="callout"><span class="ring">${n}</span><div><b>${up(title)}</b><p>${esc(caption)}</p></div></div>`;
+}
+
+// ---- diagram ---------------------------------------------------------------
+function deviceBox(d, side) {
     const kind = d ? deviceTypeOf(d.type).label : '';
-    return `<div class="box"><b>${esc(d ? d.name : '?')}</b><span>${esc(kind)}</span></div>`;
+    return `<div class="box ${side}"><b>${esc(d ? d.name : '?')}</b>${d && d.model ? `<span class="model">${esc(d.model)}</span>` : ''}<span>${esc(kind)}</span></div>`;
 }
 
-// Near end in strand order; the far end with each duplex pair flipped,
-// as the pair crosses over (1 Blue, 2 Orange  ->  2 Orange, 1 Blue).
+// Near end in strand order; the far end with each duplex pair flipped, as
+// the pair crosses over (1 Blue, 2 Orange  ->  2 Orange, 1 Blue).
 function strandBox(link, asg, cable, end, far) {
-    const roles = strandsAtEnd(link, asg.strands, end);
-    const roleOf = s => (roles.find(r => r.strand === s) || {}).role || '';
     let order = [...asg.strands];
     if (far && (link.flow || 'duplex') === 'duplex') {
         order = [];
         for (let i = 0; i < asg.strands.length; i += 2) order.push(...asg.strands.slice(i, i + 2).reverse());
     }
     return `<div class="strands">${order.map(s =>
-        `<div class="st">${swatchHTML(s, cable)}${esc(strandName(s, cable))}<em>${esc(roleOf(s))}</em></div>`).join('')}</div>`;
+        `<div class="st">${swatchHTML(s, cable)}${esc(strandName(s, cable))}</div>`).join('')}</div>`;
 }
 
-// Location pairs, each a sheet; left is the pair's first-made location.
-// Columns as LED Raster Designer's fiber page: device | port | strands |
-// cable | strands | port | device, a device box spanning all its ports.
-export function renderDiagram(project, result) {
+function sections(project, result) {
     const L = lookup(project);
-    const { assignments, problems } = result;
     const locOrder = (project.locations || []).map(l => l.id);
     const devOrder = (project.devices || []).map(d => d.id);
+    const cableOrder = (project.cables || []).map(c => c.id);
     const pairs = new Map();
     for (const link of project.links || []) {
-        const asg = assignments[link.id];
+        const asg = result.assignments[link.id];
         if (!asg) continue;
         const la = (L.dev[link.aDevice] || {}).locationId, lb = (L.dev[link.bDevice] || {}).locationId;
         const [left, right] = locOrder.indexOf(la) <= locOrder.indexOf(lb) ? [la, lb] : [lb, la];
@@ -59,17 +80,25 @@ export function renderDiagram(project, result) {
         const devOf = end => (end === 'a' ? link.aDevice : link.bDevice);
         pairs.get(key).rows.push({ link, asg, leftEnd, rightEnd, ld: devOf(leftEnd), rd: devOf(rightEnd) });
     }
-    const cableOrder = (project.cables || []).map(c => c.id);
-    const sections = [...pairs.values()].sort((x, y) =>
+    const out = [...pairs.values()].sort((x, y) =>
         locOrder.indexOf(x.left) - locOrder.indexOf(y.left) || locOrder.indexOf(x.right) - locOrder.indexOf(y.right));
-
-    let html = '';
-    for (const sec of sections) {
-        const ln = (L.loc[sec.left] || {}).name || '?', rn = (L.loc[sec.right] || {}).name || '?';
+    for (const sec of out) {
         sec.rows.sort((x, y) => devOrder.indexOf(x.ld) - devOrder.indexOf(y.ld)
             || cableOrder.indexOf(x.asg.cableId) - cableOrder.indexOf(y.asg.cableId)
             || Math.min(...x.asg.strands) - Math.min(...y.asg.strands));
-        // runs of the same device down a side share one box
+    }
+    return out;
+}
+
+// Columns: device | port | at the left | cable | at the right | port | device,
+// a device box spanning all of its rows.
+export function renderDiagram(project, result) {
+    const L = lookup(project);
+    let html = '';
+    let n = 0;
+    for (const sec of sections(project, result)) {
+        n++;
+        const ln = (L.loc[sec.left] || {}).name || '?', rn = (L.loc[sec.right] || {}).name || '?';
         const spans = key => {
             const out = []; let start = 0;
             sec.rows.forEach((r, i) => {
@@ -79,112 +108,141 @@ export function renderDiagram(project, result) {
         };
         const row0 = 2;
         let cells = '';
-        for (const [start, n, d] of spans('ld')) {
-            cells += `<div class="dg-dev${start ? ' sep' : ''}" style="grid-column:1;grid-row:${row0 + start} / span ${n}">${deviceBox(L.dev[d])}</div>`;
-        }
-        for (const [start, n, d] of spans('rd')) {
-            cells += `<div class="dg-dev${start ? ' sep' : ''}" style="grid-column:7;grid-row:${row0 + start} / span ${n}">${deviceBox(L.dev[d])}</div>`;
-        }
+        for (const [start, k, d] of spans('ld')) cells += `<div class="dg-dev" style="grid-column:1;grid-row:${row0 + start} / span ${k}">${deviceBox(L.dev[d], 'l')}</div>`;
+        for (const [start, k, d] of spans('rd')) cells += `<div class="dg-dev" style="grid-column:7;grid-row:${row0 + start} / span ${k}">${deviceBox(L.dev[d], 'r')}</div>`;
         sec.rows.forEach(({ link, asg, leftEnd, rightEnd }, i) => {
             const c = L.cable[asg.cableId];
             const r = row0 + i;
             const port = end => esc((end === 'a' ? link.aPort : link.bPort) || link.name || '');
-            const newDev = i > 0 && sec.rows[i - 1].ld !== sec.rows[i].ld;
-            const pad = newDev ? ' sep' : '';
+            const pill = [c.name || cableTitle(c), cableTitle(c), lengthText(c), MODES[c.mode]].filter(Boolean).join(' · ');
             cells += `
-                <div class="dg-cell first${pad}" style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span></div>
-                <div class="dg-cell${pad}" style="grid-column:3;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
-                <div class="dg-cell${pad}" style="grid-column:4;grid-row:${r}"><div class="pillwrap"><span class="pill${asg.split ? ' warn' : ''}" title="${esc(connectorText(c))}">${esc(cablePill(c))}</span>${link.name ? `<small>${esc(link.name)}</small>` : ''}</div></div>
-                <div class="dg-cell${pad}" style="grid-column:5;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
-                <div class="dg-cell last${pad}" style="grid-column:6;grid-row:${r}"><span class="port">${port(rightEnd)}</span></div>`;
+                <div class="dg-cell" style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span></div>
+                <div class="dg-cell" style="grid-column:3;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
+                <div class="dg-cell cab" style="grid-column:4;grid-row:${r}"><span class="pill${asg.split ? ' warn' : ''}" title="${esc([link.name, connectorText(c)].filter(Boolean).join(' · '))}">${esc(pill)}</span></div>
+                <div class="dg-cell" style="grid-column:5;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
+                <div class="dg-cell" style="grid-column:6;grid-row:${r}"><span class="port">${port(rightEnd)}</span></div>`;
         });
-        html += `<section class="sheet">${sheetHead(project, `Fiber · ${ln} to ${rn}`)}
-            <div class="dg">
-              <div class="dg-h">${esc(ln)}</div><div class="dg-h">Port</div><div class="dg-h">At ${esc(ln)}</div><div class="dg-h">Cable</div>
-              <div class="dg-h">At ${esc(rn)}</div><div class="dg-h">Port</div><div class="dg-h">${esc(rn)}</div>
+        const body = `<div class="dg">
+              <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">At the ${up(ln)}</div><div class="dg-h">Cable</div>
+              <div class="dg-h">At the ${up(rn)}</div><div class="dg-h">Port</div><div class="dg-h">${up(rn)}</div>
               ${cells}
             </div>
-            <p class="caption">One row per link. A duplex pair flips between its ends: the strand that transmits at one end receives at the other.</p>
-        </section>`;
+            ${callout(n, `Fiber · ${ln} to ${rn}`, 'One row per link. A duplex pair flips between its ends.')}`;
+        html += sheet(project, 'Fiber', `${project.sheetPrefix || ''}${n}`, body);
     }
 
-    const unassigned = (project.links || []).filter(l => !assignments[l.id]);
+    const unassigned = (project.links || []).filter(l => !result.assignments[l.id]);
     if (unassigned.length) {
-        html += `<section class="sheet">${sheetHead(project, 'Not assigned')}
-            <table class="map"><tr><th>Link</th><th>From</th><th>To</th><th>Why</th></tr>
-            ${unassigned.map(l => {
-                const pr = problems.find(p => p.linkId === l.id);
-                const a = L.dev[l.aDevice], b = L.dev[l.bDevice];
-                const at = d => d ? `${esc(d.name)} · ${esc((L.loc[d.locationId] || {}).name || '?')}` : '?';
-                return `<tr><td><b>${esc(l.name || 'Link')}</b></td><td>${at(a)}</td><td>${at(b)}</td><td>${esc(pr ? pr.msg : '')}</td></tr>`;
-            }).join('')}</table></section>`;
+        const rows = unassigned.map(l => {
+            const pr = result.problems.find(p => p.linkId === l.id);
+            const a = L.dev[l.aDevice], b = L.dev[l.bDevice];
+            const at = d => d ? `${esc(d.name)} · ${esc((L.loc[d.locationId] || {}).name || '?')}` : '?';
+            return `<tr><td><b>${esc(l.name || 'Link')}</b></td><td>${at(a)}</td><td>${at(b)}</td><td>${esc(pr ? pr.msg : '')}</td></tr>`;
+        }).join('');
+        html += `<section class="sheet loose"><div class="sheet-main"><h2 class="sheet-h">NOT ASSIGNED</h2>
+            <table class="map"><tr><th>Link</th><th>From</th><th>To</th><th>Why</th></tr>${rows}</table>
+            <p class="caption">These links are left off the drawing until they have strands. They do not print.</p></div></section>`;
     }
     if (!html) {
-        html = `<section class="sheet">${sheetHead(project, 'Fiber diagram')}
-            <p class="caption">Nothing to draw yet. Add locations, fiber cables between them, the devices at each location, and the links that plug into the fiber. Strands are assigned automatically.</p></section>`;
+        html = sheet(project, 'Fiber', '1', `<p class="caption">Nothing to draw yet. Add locations, fiber cables between them, the devices at each location, and the links that plug into the fiber. Strands are assigned automatically.</p>`);
     }
     return html;
 }
 
-export function cableHeading(c, L) {
-    const mode = [MODES[c.mode], c.grade].filter(Boolean).join(' ');
-    return ['Strand map', c.name || cableTitle(c), cableTitle(c), connectorText(c), mode, lengthText(c)]
+// ---- strand maps + pull list --------------------------------------------------
+export function cableHeading(c) {
+    return ['Strand map', c.name || cableTitle(c), cableTitle(c), connectorText(c), MODES[c.mode], lengthText(c)]
         .filter(Boolean).join(' · ');
 }
 
-// One table per cable. `editable` makes each strand row toggle bad.
+// `editable` lists every strand and makes each one toggle bad.
 export function renderStrandMap(project, result, { editable = false } = {}) {
     const L = lookup(project);
     const cables = project.cables || [];
-    if (!cables.length) {
-        return `<section class="sheet">${sheetHead(project, 'Strand map')}<p class="caption">No fiber cables yet.</p></section>`;
-    }
-    const runs = cables.map(c => {
-        const used = Object.keys(result.usage[c.id] || {}).length;
-        const bad = (c.bad || []).length;
-        return `<tr><td><b>${esc(c.name || cableTitle(c))}</b></td><td>${esc(cableTitle(c))}</td><td>${esc(connectorText(c))}</td>
-            <td>${esc([MODES[c.mode], c.grade].filter(Boolean).join(' '))}</td><td>${esc(lengthText(c))}</td>
-            <td>${esc((L.loc[c.fromLoc] || {}).name || '?')} ⇄ ${esc((L.loc[c.toLoc] || {}).name || '?')}</td>
-            <td>${used} used · ${c.strands - used - bad} spare${bad ? ` · <b style="color:#a00">${bad} bad</b>` : ''}</td></tr>`;
-    }).join('');
-    let html = `<section class="sheet">${sheetHead(project, 'Fiber patch sheet')}
-        <h3>Cable runs</h3>
-        <table class="map"><tr><th>Cable</th><th>Type</th><th>Ends</th><th>Mode</th><th>Length</th><th>Between</th><th>Strands</th></tr>${runs}</table>`;
+    if (!cables.length) return sheet(project, 'Fiber (cont.)', `${project.sheetPrefix || ''}2`, '<p class="caption">No fiber cables yet.</p>');
 
+    const pages = [''];
+    let used = 0;
+    const PAGE_ROWS = 26;
+    const addBlock = (html, rows) => {
+        if (used && used + rows > PAGE_ROWS) { pages.push(''); used = 0; }
+        pages[pages.length - 1] += html; used += rows;
+    };
     for (const c of cables) {
         const an = (L.loc[c.fromLoc] || {}).name || '?', bn = (L.loc[c.toLoc] || {}).name || '?';
         const bad = new Set((c.bad || []).map(Number));
-        const rows = [];
+        const usage = result.usage[c.id] || {};
+        const attrs = s => editable ? ` class="click${bad.has(s) ? ' bad' : ''}" data-cable="${esc(c.id)}" data-strand="${s}" title="Click to mark strand ${s} ${bad.has(s) ? 'good' : 'bad'}"` : (bad.has(s) ? ' class="bad"' : '');
+        const sn = s => `${swatchHTML(s, c)} ${esc(strandName(s, c))}`;
+
+        // runs of strands: used ones grouped under the device at the A end,
+        // spare ones collapsed into "3 Green to 6 White · spare (4)"
+        const groups = [];
         for (let s = 1; s <= c.strands; s++) {
-            const linkId = (result.usage[c.id] || {})[s];
-            const link = linkId && L.link[linkId];
-            const cls = bad.has(s) ? 'bad' : link ? '' : 'spare';
-            const classes = [cls, editable ? 'click' : ''].filter(Boolean).join(' ');
-            const attrs = (classes ? ` class="${classes}"` : '') + (editable
-                ? ` data-cable="${esc(c.id)}" data-strand="${s}" title="Click to mark strand ${s} ${bad.has(s) ? 'good' : 'bad'}"` : '');
-            const sn = `${swatchHTML(s, c)} ${esc(strandName(s, c))}${bad.has(s) ? '<span class="tag">BAD</span>' : ''}`;
-            if (!link) {
-                rows.push(`<tr${attrs}>
-                    <td class="sn">${sn}</td><td>${bad.has(s) ? 'Do not use' : ''}</td><td class="role"></td>
-                    <td>${bad.has(s) ? '' : 'spare'}</td><td class="role"></td><td></td></tr>`);
+            const linkId = usage[s];
+            let key = bad.has(s) ? 'bad' : 'spare', dev = null;
+            if (linkId) {
+                const asg = result.assignments[linkId];
+                const link = L.link[linkId];
+                const endA = linkEndAtCableEnd(asg, 'a');
+                dev = endA === 'a' ? link.aDevice : link.bDevice;
+                key = `dev:${dev}`;
+            }
+            const last = groups[groups.length - 1];
+            if (last && last.key === key && (key !== 'spare' || last.strands[last.strands.length - 1] === s - 1)) last.strands.push(s);
+            else groups.push({ key, dev, strands: [s] });
+        }
+
+        let rows = '';
+        let rowCount = 3;
+        for (const g of groups) {
+            rowCount += g.key === 'spare' && !editable ? 1 : g.strands.length + (g.dev ? 1 : 0);
+            if (g.key === 'spare' && !editable) {
+                const a = g.strands[0], b = g.strands[g.strands.length - 1];
+                rows += `<tr class="spare"><td colspan="4">${a === b ? esc(strandName(a, c)) : `${esc(strandName(a, c))} to ${esc(strandName(b, c))}`} · spare (${g.strands.length})</td></tr>`;
                 continue;
             }
-            const asg = result.assignments[linkId];
-            const i = asg.strands.indexOf(s);
-            const endA = linkEndAtCableEnd(asg, 'a'), endB = endA === 'a' ? 'b' : 'a';
-            const at = end => {
-                const d = L.dev[end === 'a' ? link.aDevice : link.bDevice];
-                const port = end === 'a' ? link.aPort : link.bPort;
-                return `<b>${esc(d ? d.name : '?')}</b>${port ? ` · ${esc(port)}` : ''}`;
-            };
-            rows.push(`<tr${attrs}>
-                <td class="sn">${sn}</td><td>${at(endA)}</td><td class="role">${esc(strandRole(link, i, endA))}</td>
-                <td>${esc(link.name || '')}${asg.locked ? ' 🔒' : ''}</td>
-                <td class="role">${esc(strandRole(link, i, endB))}</td><td>${at(endB)}</td></tr>`);
+            if (g.key === 'spare' || g.key === 'bad') {
+                rows += g.strands.map(s => `<tr${attrs(s)}><td class="sn">${sn(s)}${bad.has(s) ? '<span class="tag">BAD</span>' : ''}</td>
+                    <td colspan="2">${bad.has(s) ? 'Bad · do not use' : 'spare'}</td><td class="sn">${sn(s)}</td></tr>`).join('');
+                continue;
+            }
+            const d = L.dev[g.dev];
+            rows += `<tr class="grp"><td colspan="4">${esc(d ? d.name : '?')}${d ? ` · ${esc(d.model || deviceTypeOf(d.type).label)}` : ''}</td></tr>`;
+            rows += g.strands.map(s => {
+                const linkId = usage[s], link = L.link[linkId], asg = result.assignments[linkId];
+                const i = asg.strands.indexOf(s);
+                const endA = linkEndAtCableEnd(asg, 'a'), endB = endA === 'a' ? 'b' : 'a';
+                const portA = endA === 'a' ? link.aPort : link.bPort;
+                const portB = endB === 'a' ? link.aPort : link.bPort;
+                const devB = L.dev[endB === 'a' ? link.aDevice : link.bDevice];
+                const roleA = strandRole(link, i, endA), roleB = strandRole(link, i, endB);
+                const two = (link.strands || 1) > 1 || link.flow !== 'a2b';
+                return `<tr${attrs(s)}><td class="sn">${sn(s)}${two ? `<em>${esc(roleA)}</em>` : ''}${asg.locked ? ' 🔒' : ''}</td>
+                    <td>${esc(portA || link.name || '')}</td>
+                    <td>${esc([portB, devB ? `on ${devB.name}` : ''].filter(Boolean).join(' '))}</td>
+                    <td class="sn">${sn(s)}${two ? `<em>${esc(roleB)}</em>` : ''}</td></tr>`;
+            }).join('');
         }
-        html += `<h3>${esc(cableHeading(c, L))}</h3>
-            <table class="map"><tr><th>Strand</th><th>At ${esc(an)}</th><th></th><th>Signal</th><th></th><th>At ${esc(bn)}</th></tr>${rows.join('')}</table>`;
+        addBlock(`<h3 class="map-h">${up(cableHeading(c))}</h3>
+            <table class="map"><tr><th>At the ${up(an)}</th><th>Port</th><th>${up(bn)}</th><th>At the ${up(bn)}</th></tr>${rows}</table>`, rowCount);
     }
-    html += editable ? `<p class="caption">Click any strand to mark it bad or good. Auto-assign never uses a bad strand.</p>` : '';
-    return html + '</section>';
+
+    // pull list: the same gear and length counted, labels listed
+    const pulls = new Map();
+    for (const c of cables) {
+        const gear = [cableTitle(c), connectorText(c), MODES[c.mode]].filter(Boolean).join(' · ');
+        const key = `${gear}|${lengthText(c)}`;
+        if (!pulls.has(key)) pulls.set(key, { gear, len: lengthText(c), labels: [] });
+        pulls.get(key).labels.push(c.name || cableTitle(c));
+    }
+    let pull = `<h3 class="map-h">FIBER CABLES · PULL LIST</h3>
+        <table class="map pull"><tr><th>Gear</th><th>Length</th><th>Qty</th><th>Label</th></tr>
+        ${[...pulls.values()].sort((a, b) => a.gear.localeCompare(b.gear, undefined, { numeric: true }))
+            .map(p => `<tr><td>${esc(p.gear)}</td><td>${esc(p.len)}</td><td>${p.labels.length}</td><td>${esc(p.labels.join(', '))}</td></tr>`).join('')}</table>`;
+
+    addBlock(pull, pulls.size + 3);
+    if (editable) pages[0] = `<p class="caption noprint" style="margin:0 0 .6cqw">Every strand is listed so you can click one to mark it bad or good. Printed, spare runs collapse to one line.</p>` + pages[0];
+    const first = Math.max(1, sections(project, result).length) + 1;
+    return pages.map((body, i) => sheet(project, 'Fiber (cont.)', `${project.sheetPrefix || ''}${first + i}`, body)).join('');
 }
