@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Fiber Planner</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div id="menu-bar">
+  <h1>Open Fiber Planner <span id="ver"></span></h1>
+  <select id="project-select" title="Open project"></select>
+  <button class="btn btn-sm" id="btn-new">New</button>
+  <button class="btn btn-sm" id="btn-import">Import…</button>
+  <button class="btn btn-sm" id="btn-export">Export</button>
+  <button class="btn btn-sm btn-danger" id="btn-delete">Delete</button>
+  <input type="file" id="import-file" accept=".json,application/json" hidden>
+  <div class="spacer"></div>
+  <div class="lan" id="lan"><span class="dot" id="live-dot"></span>Starting…</div>
+</div>
+<div id="app">
+  <aside id="sidebar"></aside>
+  <main id="main">
+    <div id="tabs">
+      <div class="tab active" data-tab="diagram">Diagram</div>
+      <div class="tab" data-tab="map">Strand map</div>
+      <div class="tab" data-tab="issues">Issues</div>
+      <div class="spacer"></div>
+      <button class="btn btn-sm" id="btn-print">Print / PDF</button>
+    </div>
+    <div id="view"></div>
+  </main>
+</div>
+<div id="modal-back"><div class="modal">
+  <div class="panel-header"><span id="modal-title"></span></div>
+  <div class="modal-body" id="modal-body"></div>
+  <div class="modal-foot"><button class="btn" id="modal-cancel">Cancel</button><button class="btn btn-primary" id="modal-ok">Save</button></div>
+</div></div>
+<div id="toast"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
