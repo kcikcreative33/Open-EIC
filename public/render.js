@@ -19,26 +19,33 @@ function sheetHead(project, title) {
         <div class="meta"><b>${esc(project.name || '')}</b>${meta ? `<br>${meta}` : ''}</div></div>`;
 }
 
-function deviceBox(L, link, end) {
-    const d = L.dev[end === 'a' ? link.aDevice : link.bDevice];
-    const port = end === 'a' ? link.aPort : link.bPort;
+function deviceBox(d) {
     const kind = d ? deviceTypeOf(d.type).label : '';
-    return `<div class="box"><span class="tabl">${esc(link.name || 'Link')}</span>
-        <b>${esc(d ? d.name : '?')}</b>
-        <span>${esc([port, kind].filter(Boolean).join(' · '))}</span></div>`;
+    return `<div class="box"><b>${esc(d ? d.name : '?')}</b><span>${esc(kind)}</span></div>`;
 }
 
-function strandBox(link, asg, cable, end) {
-    const rows = strandsAtEnd(link, asg.strands, end);
-    return `<div class="strands">${rows.map(r =>
-        `<div class="st">${swatchHTML(r.strand, cable)}${esc(strandName(r.strand, cable))}<em>${esc(r.role)}</em></div>`).join('')}</div>`;
+// Near end in strand order; the far end with each duplex pair flipped,
+// as the pair crosses over (1 Blue, 2 Orange  ->  2 Orange, 1 Blue).
+function strandBox(link, asg, cable, end, far) {
+    const roles = strandsAtEnd(link, asg.strands, end);
+    const roleOf = s => (roles.find(r => r.strand === s) || {}).role || '';
+    let order = [...asg.strands];
+    if (far && (link.flow || 'duplex') === 'duplex') {
+        order = [];
+        for (let i = 0; i < asg.strands.length; i += 2) order.push(...asg.strands.slice(i, i + 2).reverse());
+    }
+    return `<div class="strands">${order.map(s =>
+        `<div class="st">${swatchHTML(s, cable)}${esc(strandName(s, cable))}<em>${esc(roleOf(s))}</em></div>`).join('')}</div>`;
 }
 
-// Location pairs, each a section; left is the pair's first-made location.
+// Location pairs, each a sheet; left is the pair's first-made location.
+// Columns as LED Raster Designer's fiber page: device | port | strands |
+// cable | strands | port | device, a device box spanning all its ports.
 export function renderDiagram(project, result) {
     const L = lookup(project);
     const { assignments, problems } = result;
     const locOrder = (project.locations || []).map(l => l.id);
+    const devOrder = (project.devices || []).map(d => d.id);
     const pairs = new Map();
     for (const link of project.links || []) {
         const asg = assignments[link.id];
@@ -47,7 +54,10 @@ export function renderDiagram(project, result) {
         const [left, right] = locOrder.indexOf(la) <= locOrder.indexOf(lb) ? [la, lb] : [lb, la];
         const key = `${left}|${right}`;
         if (!pairs.has(key)) pairs.set(key, { left, right, rows: [] });
-        pairs.get(key).rows.push({ link, asg, leftEnd: la === left ? 'a' : 'b' });
+        const leftEnd = la === left ? 'a' : 'b';
+        const rightEnd = leftEnd === 'a' ? 'b' : 'a';
+        const devOf = end => (end === 'a' ? link.aDevice : link.bDevice);
+        pairs.get(key).rows.push({ link, asg, leftEnd, rightEnd, ld: devOf(leftEnd), rd: devOf(rightEnd) });
     }
     const cableOrder = (project.cables || []).map(c => c.id);
     const sections = [...pairs.values()].sort((x, y) =>
@@ -56,26 +66,45 @@ export function renderDiagram(project, result) {
     let html = '';
     for (const sec of sections) {
         const ln = (L.loc[sec.left] || {}).name || '?', rn = (L.loc[sec.right] || {}).name || '?';
-        sec.rows.sort((x, y) => cableOrder.indexOf(x.asg.cableId) - cableOrder.indexOf(y.asg.cableId)
+        sec.rows.sort((x, y) => devOrder.indexOf(x.ld) - devOrder.indexOf(y.ld)
+            || cableOrder.indexOf(x.asg.cableId) - cableOrder.indexOf(y.asg.cableId)
             || Math.min(...x.asg.strands) - Math.min(...y.asg.strands));
-        const body = sec.rows.map(({ link, asg, leftEnd }) => {
+        // runs of the same device down a side share one box
+        const spans = key => {
+            const out = []; let start = 0;
+            sec.rows.forEach((r, i) => {
+                if (i + 1 === sec.rows.length || sec.rows[i + 1][key] !== r[key]) { out.push([start, i - start + 1, r[key]]); start = i + 1; }
+            });
+            return out;
+        };
+        const row0 = 2;
+        let cells = '';
+        for (const [start, n, d] of spans('ld')) {
+            cells += `<div class="dg-dev${start ? ' sep' : ''}" style="grid-column:1;grid-row:${row0 + start} / span ${n}">${deviceBox(L.dev[d])}</div>`;
+        }
+        for (const [start, n, d] of spans('rd')) {
+            cells += `<div class="dg-dev${start ? ' sep' : ''}" style="grid-column:7;grid-row:${row0 + start} / span ${n}">${deviceBox(L.dev[d])}</div>`;
+        }
+        sec.rows.forEach(({ link, asg, leftEnd, rightEnd }, i) => {
             const c = L.cable[asg.cableId];
-            const rightEnd = leftEnd === 'a' ? 'b' : 'a';
-            return `<div class="dg-row">
-                <div class="dg-cell first">${deviceBox(L, link, leftEnd)}</div>
-                <div class="dg-cell">${strandBox(link, asg, c, leftEnd)}</div>
-                <div class="dg-cell"><span class="pill${asg.split ? ' warn' : ''}" title="${esc(connectorText(c))}">${esc(cablePill(c))}</span></div>
-                <div class="dg-cell">${strandBox(link, asg, c, rightEnd)}</div>
-                <div class="dg-cell last">${deviceBox(L, link, rightEnd)}</div>
-            </div>`;
-        }).join('');
+            const r = row0 + i;
+            const port = end => esc((end === 'a' ? link.aPort : link.bPort) || link.name || '');
+            const newDev = i > 0 && sec.rows[i - 1].ld !== sec.rows[i].ld;
+            const pad = newDev ? ' sep' : '';
+            cells += `
+                <div class="dg-cell first${pad}" style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span></div>
+                <div class="dg-cell${pad}" style="grid-column:3;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
+                <div class="dg-cell${pad}" style="grid-column:4;grid-row:${r}"><div class="pillwrap"><span class="pill${asg.split ? ' warn' : ''}" title="${esc(connectorText(c))}">${esc(cablePill(c))}</span>${link.name ? `<small>${esc(link.name)}</small>` : ''}</div></div>
+                <div class="dg-cell${pad}" style="grid-column:5;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
+                <div class="dg-cell last${pad}" style="grid-column:6;grid-row:${r}"><span class="port">${port(rightEnd)}</span></div>`;
+        });
         html += `<section class="sheet">${sheetHead(project, `Fiber · ${ln} to ${rn}`)}
             <div class="dg">
-              <div class="dg-h">At ${esc(ln)}</div><div class="dg-h">Strands</div><div class="dg-h">Cable</div>
-              <div class="dg-h">Strands</div><div class="dg-h">At ${esc(rn)}</div>
-              ${body}
+              <div class="dg-h">${esc(ln)}</div><div class="dg-h">Port</div><div class="dg-h">At ${esc(ln)}</div><div class="dg-h">Cable</div>
+              <div class="dg-h">At ${esc(rn)}</div><div class="dg-h">Port</div><div class="dg-h">${esc(rn)}</div>
+              ${cells}
             </div>
-            <p class="caption">One row per link. Each strand is listed transmit-first at its own end, so a duplex pair flips between its ends (TX at one end lands on RX at the other).</p>
+            <p class="caption">One row per link. A duplex pair flips between its ends: the strand that transmits at one end receives at the other.</p>
         </section>`;
     }
 

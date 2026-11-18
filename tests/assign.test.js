@@ -93,3 +93,13 @@ test('falls back to split strands, flagged', () => {
     assert.equal(split.split, true);
     assert.deepEqual(split.strands, [1, 4]);
 });
+
+test('placed links stay put when an earlier strand goes bad', () => {
+    const p = base();
+    let r = autoAssign(p);
+    p.placed = Object.fromEntries(Object.entries(r.assignments).map(([k, v]) => [k, { cableId: v.cableId, strands: v.strands }]));
+    p.cables[0].bad = [1];
+    r = autoAssign(p);
+    assert.deepEqual(r.assignments.l2.strands, [3, 4]);
+    assert.deepEqual(r.assignments.l1.strands, [5, 6]);
+});

@@ -110,26 +110,26 @@ label.f > span, .lbl { color:var(--ps-dim); text-transform:uppercase; font-size:
 .sheet h3 { font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; margin:18px 0 8px; }
 .caption { font-size:11px; color:#555; margin:10px 0 0; }
 
-/* diagram rows: AT A | STRANDS | CABLE | STRANDS | AT B */
-.dg { display:grid; grid-template-columns:minmax(150px,1.25fr) minmax(120px,.9fr) minmax(170px,1.3fr) minmax(120px,.9fr) minmax(150px,1.25fr); column-gap:0; }
-.dg-h { font-size:10px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#555; padding:0 4px 6px; text-align:center; }
-.dg-row { display:contents; }
-.dg-cell { position:relative; display:flex; align-items:center; justify-content:center; padding:7px 0; }
+/* diagram: device | port | strands | cable | strands | port | device */
+.dg { display:grid; grid-template-columns:minmax(110px,1.1fr) minmax(56px,.45fr) minmax(110px,.9fr) minmax(200px,1.9fr) minmax(110px,.9fr) minmax(56px,.45fr) minmax(110px,1.1fr); }
+.dg-h { grid-row:1; font-size:10.5px; font-weight:800; letter-spacing:.06em; text-transform:uppercase; color:#111; padding:0 4px 6px; text-align:center; border-bottom:2px solid #111; margin-bottom:6px; }
+.dg-dev { display:flex; padding:4px 0; }
+.dg-dev.sep, .dg-cell.sep { margin-top:12px; }
+.dg-dev .box { flex:1; position:relative; z-index:1; background:#fff; border:2.5px solid #111; border-radius:0; padding:8px 10px;
+  display:flex; flex-direction:column; justify-content:center; align-items:center; text-align:center; }
+.dg-dev .box b { font-size:14px; font-weight:800; line-height:1.2; }
+.dg-dev .box span { font-size:11px; color:#666; margin-top:2px; }
+.dg-cell { position:relative; display:flex; align-items:center; justify-content:center; padding:4px 0; min-width:0; }
 .dg-cell::before { content:''; position:absolute; left:0; right:0; top:50%; border-top:2px solid #111; z-index:0; }
-.dg-cell.first::before { left:50%; } .dg-cell.last::before { right:50%; }
-.dg-cell.ext::before { border-top-style:dashed; }
-.box { position:relative; z-index:1; background:#fff; border:2px solid #111; border-radius:9px; padding:5px 9px; min-width:120px; max-width:92%; }
-.box .tabl { position:absolute; top:-9px; left:9px; background:#e9e9e9; border:1px solid #111; border-radius:3px; font-size:9px; font-weight:800; padding:0 5px; letter-spacing:.04em; text-transform:uppercase; }
-.box b { display:block; font-size:12px; font-weight:800; }
-.box span { display:block; font-size:10.5px; color:#444; }
-.strands { position:relative; z-index:1; background:#fff; border:2px solid #111; border-radius:9px; padding:4px 8px; min-width:104px; }
-.st { display:flex; align-items:center; gap:6px; font-size:11.5px; font-weight:700; white-space:nowrap; line-height:1.55; }
-.st em { margin-left:auto; padding-left:8px; font-style:normal; font-size:9.5px; color:#555; font-weight:800; }
-.pill { position:relative; z-index:1; background:#111; color:#fff; border-radius:12px; padding:4px 11px; font-size:10.5px; font-weight:700; white-space:nowrap; max-width:96%; overflow:hidden; text-overflow:ellipsis; }
-.pill.warn { background:#9a6a00; }
-.dg-gap { grid-column:1 / -1; height:4px; }
-.dg-issue { grid-column:1 / -1; font-size:11px; color:#a00; padding:2px 0 6px; text-align:center; }
-
+.port { position:relative; z-index:1; background:#e6e6e6; border:1.5px solid #888; padding:2px 8px; font-size:11.5px; font-weight:600; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.strands { position:relative; z-index:1; background:#fff; border:1.5px solid #333; border-radius:7px; padding:3px 9px; min-width:96px; }
+.st { display:flex; align-items:center; gap:6px; font-size:12px; white-space:nowrap; line-height:1.5; }
+.st em { margin-left:auto; padding-left:8px; font-style:normal; font-size:8.5px; color:#888; font-weight:700; }
+.pillwrap { position:relative; z-index:1; display:flex; flex-direction:column; align-items:center; max-width:96%; }
+.pill { background:#fff; color:#111; border:2px solid #111; border-radius:14px; padding:3px 11px; font-size:11px; font-weight:800; text-align:center; }
+.pill.warn { border-color:#c07a00; color:#7a4a00; }
+.pillwrap small { font-size:9.5px; color:#666; background:#fff; padding:0 4px; margin-top:1px; }
+.sw { border-radius:1px; }
 /* strand map table */
 table.map { width:100%; border-collapse:collapse; font-size:11.5px; margin-bottom:6px; }
 table.map th { background:#e9e9e9; text-align:left; font-size:10px; letter-spacing:.06em; text-transform:uppercase; padding:5px 7px; border:1px solid #bbb; }

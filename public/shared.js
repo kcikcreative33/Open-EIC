@@ -92,7 +92,7 @@ export const DEVICE_TYPES = [
     { id: 'sdi', label: 'BNC / SDI fiber converter', strands: 1, flow: 'a2b' },
     { id: 'sdi-transceiver', label: 'BNC / SDI transceiver (TX + RX)', strands: 2, flow: 'duplex' },
     { id: 'camera', label: 'Camera', strands: 2, flow: 'duplex' },
-    { id: 'ccu', label: 'Camera shed / CCU / base station', strands: 2, flow: 'duplex' },
+    { id: 'ccu', label: 'CCU / base station', strands: 2, flow: 'duplex' },
     { id: 'audio', label: 'Audio converter (Dante / MADI / AES)', strands: 2, flow: 'duplex' },
     { id: 'intercom', label: 'Intercom', strands: 2, flow: 'duplex' },
     { id: 'led-processor', label: 'LED processor', strands: 2, flow: 'duplex' },
@@ -208,9 +208,10 @@ function connects(c, la, lb) {
     return (c.fromLoc === la && c.toLoc === lb) || (c.fromLoc === lb && c.toLoc === la);
 }
 
-// Works out every link's strands. Links keep their list order (the order
-// the patch sheet reads); a locked link keeps its strands unless one went
-// bad or vanished. Returns { assignments, problems, usage }.
+// Works out every link's strands. A locked link keeps its strands unless
+// one went bad or vanished; a link already placed (project.placed) stays
+// put while it can; the rest fill in list order (the order the patch sheet
+// reads). Returns { assignments, problems, usage }.
 //   assignments[linkId] = { cableId, strands:[...], reversed, split, locked }
 //     reversed: the link's A end sits at the cable's B end (toLoc).
 //   usage[cableId][strand] = linkId
@@ -258,6 +259,26 @@ export function autoAssign(project) {
             && want.every(s => s >= 1 && s <= c.strands && !busy.has(s));
         if (ok) take(link, c, want, e.la, false, true);
         else problems.push({ linkId: link.id, level: 'warn', msg: 'Its locked strands are bad, taken or gone, so it was re-assigned.' });
+    }
+
+    // Then every link that was already placed keeps its strands while they
+    // are still good, free and on a fitting cable - so marking one strand
+    // bad moves only the link on it, not the whole sheet.
+    const placed = p.placed || {};
+    for (const link of links) {
+        const was = placed[link.id];
+        if (assignments[link.id] || link.lock || !was) continue;
+        const e = ends(link);
+        if (e.msg) continue;
+        const n = Math.max(1, parseInt(link.strands, 10) || 1);
+        const c = cables.find(x => x.id === was.cableId);
+        const want = (was.strands || []).map(Number);
+        const needMode = e.da.mode || e.db.mode || '';
+        const busy = c ? unavailable(c) : null;
+        const ok = c && connects(c, e.la, e.lb) && want.length === n
+            && (!link.cableId || link.cableId === c.id) && (!needMode || c.mode === needMode)
+            && want.every(s => s >= 1 && s <= c.strands && !busy.has(s));
+        if (ok) take(link, c, want, e.la, false, false);
     }
 
     for (const link of links) {

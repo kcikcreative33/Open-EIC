@@ -54,6 +54,8 @@ function recompute() {
     if (!project) return;
     for (const k of ['locations', 'cables', 'devices', 'links']) project[k] = project[k] || [];
     result = autoAssign(project);
+    project.placed = Object.fromEntries(Object.entries(result.assignments)
+        .map(([id, a]) => [id, { cableId: a.cableId, strands: a.strands }]));
     // A lock that no longer holds is dropped, so the link stays auto.
     for (const pr of result.problems) {
         if (pr.msg.startsWith('Its locked strands')) {
@@ -148,7 +150,7 @@ function renderSidebar() {
         return `<div class="card ${!asg ? 'err' : pr ? 'warn' : ''}" data-edit-link="${esc(l.id)}">
           <div class="top"><span class="name">${esc(l.name || 'Link')}</span>
             <span class="acts">
-              <button class="btn btn-icon" data-move-link="${idx}" data-dir="-1" title="Move up (earlier links get the lower strands)">↑</button>
+              <button class="btn btn-icon" data-move-link="${idx}" data-dir="-1" title="Move up (re-packs: earlier links get the lower strands)">↑</button>
               <button class="btn btn-icon" data-move-link="${idx}" data-dir="1" title="Move down">↓</button>
               ${asg ? `<button class="btn btn-icon" data-lock-link="${esc(l.id)}" title="${l.lock ? 'Unlock: let auto-assign move it' : 'Lock these strands'}">${l.lock ? '🔒' : '🔓'}</button>` : ''}
               <button class="btn btn-icon btn-danger" data-del-link="${esc(l.id)}" title="Remove">✕</button></span></div>
@@ -163,7 +165,8 @@ function renderSidebar() {
         panel('locations', 'Locations', p.locations.length, locBody, 'Location') +
         panel('cables', 'Fiber cables', p.cables.length, cableBody, 'Cable') +
         panel('devices', 'Devices', p.devices.length, devBody, 'Device') +
-        panel('links', 'Links (what plugs in)', p.links.length, linkBody, 'Link');
+        panel('links', 'Links (what plugs in)', p.links.length,
+            (p.links.length ? '<div class="hint">Links keep their strands as you edit; only a link that has to move moves. <button class="btn btn-sm" data-repack="1">Re-pack in list order</button></div>' : '') + linkBody, 'Link');
 }
 
 // ---- main view -------------------------------------------------------------
@@ -386,6 +389,12 @@ $('#sidebar').addEventListener('click', e => {
     if (b) {
         const d = b.dataset;
         if (b.id === 'btn-demo') return fillDemo();
+        if (d.repack != null) {
+            if (!confirm('Re-pack every unlocked link from strand 1 in list order? Strands already patched may move.')) return;
+            project.placed = {};
+            toast('Re-packed in list order.');
+            return changed();
+        }
         if (d.add === 'locations') {
             project.locations.push({ id: uid(), name: `Location ${project.locations.length + 1}`, where: '' });
             changed();
@@ -437,6 +446,7 @@ $('#sidebar').addEventListener('click', e => {
             const i = +d.moveLink, j = i + +d.dir;
             if (j < 0 || j >= project.links.length) return;
             [project.links[i], project.links[j]] = [project.links[j], project.links[i]];
+            project.placed = {};
             return changed();
         }
         return;
