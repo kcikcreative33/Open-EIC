@@ -1,4 +1,4 @@
-// Open Fiber Planner - the local server. No dependencies: Node's own http.
+// Open EIC - the local server. No dependencies: Node's own http.
 //   * serves the editor (/) and the read-only phone view (/view)
 //   * keeps each project as a JSON file in data/projects
 //   * pushes every save to open views over Server-Sent Events, live
@@ -130,7 +130,7 @@ async function handle(req, res) {
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
 
     if (p.startsWith('/api/') && writing && !REMOTE_EDIT && !isLocal(req)) {
-        return send(res, 403, { error: 'This view is read-only. Edit on the computer running Open Fiber Planner.' });
+        return send(res, 403, { error: 'This view is read-only. Edit on the computer running Open EIC.' });
     }
 
     if (p === '/events') {
@@ -141,7 +141,7 @@ async function handle(req, res) {
         return;
     }
     if (p === '/api/info' && req.method === 'GET') {
-        return send(res, 200, { app: 'Open Fiber Planner', version: VERSION, port: PORT, urls: lanUrls(), activeId: activeId(), canEdit: REMOTE_EDIT || isLocal(req) });
+        return send(res, 200, { app: 'Open EIC', version: VERSION, port: PORT, urls: lanUrls(), activeId: activeId(), canEdit: REMOTE_EDIT || isLocal(req) });
     }
     if (p === '/api/projects' && req.method === 'GET') return send(res, 200, listProjects());
     if (p === '/api/projects' && req.method === 'POST') {
@@ -204,7 +204,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-    console.log(`Open Fiber Planner ${VERSION}`);
+    console.log(`Open EIC ${VERSION}`);
     console.log(`  Editor (this Mac):  http://localhost:${PORT}`);
     for (const u of lanUrls()) console.log(`  Phone view (${u.iface}): ${u.url}/view`);
 });

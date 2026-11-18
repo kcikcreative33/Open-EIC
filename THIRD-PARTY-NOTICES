@@ -1,15 +1,14 @@
 THIRD-PARTY NOTICES
-Open Fiber Planner
+Open EIC
 
-Open Fiber Planner bundles no third-party software. It runs on Node.js,
+Open EIC bundles no third-party software. It runs on Node.js,
 which you install yourself and which is under its own license:
 
   Node.js
   License: MIT (with the licenses of the libraries Node.js includes)
   https://github.com/nodejs/node/blob/main/LICENSE
 
-The TIA-598 fiber colour code is an industry standard; Open Fiber Planner
+The TIA-598 fiber colour code is an industry standard; Open EIC
 uses the colour names only. Product and connector names (such as
 opticalCON, MTP, LEMO, TFOCA-II) are trademarks of their owners and are
-used only to describe compatible cable types. Nothing in the Open Fiber
-Planner License grants rights in them.
+used only to describe compatible cable types. Nothing in the Open EIC License grants rights in them.

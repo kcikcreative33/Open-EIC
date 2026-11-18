@@ -1,5 +1,5 @@
 {
-  "name": "open-fiber-planner",
+  "name": "open-eic",
   "version": "0.1.0",
   "description": "Open-source fiber patch planner: cables, locations, devices, auto-assigned strands, diagram, strand map and a live phone view on the LAN.",
   "type": "module",
@@ -14,6 +14,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/kcikcreative33/open-fiber-planner.git"
+    "url": "https://github.com/kcikcreative33/open-eic.git"
   }
 }

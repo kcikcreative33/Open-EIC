@@ -1,4 +1,4 @@
-// Open Fiber Planner - the rules both the editor and the phone view share:
+// Open EIC - the rules both the editor and the phone view share:
 // the strand colour code, the cable / connector / device catalogs, the
 // auto-assign, and which end of a pair transmits.
 
@@ -333,7 +333,7 @@ export function esc(s) {
 
 export function emptyProject(name) {
     return {
-        app: 'open-fiber-planner', schema: 1,
+        app: 'open-eic', schema: 1,
         name: name || 'Untitled show', venue: '', date: '',
         locations: [], cables: [], devices: [], links: [],
     };

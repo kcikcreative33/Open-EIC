@@ -1,4 +1,4 @@
-# Open Fiber Planner
+# Open EIC
 
 ![License: free to use](https://img.shields.io/badge/license-free%20to%20use-2f81f7)
 
@@ -14,7 +14,7 @@ view and see the patch from whichever end they are standing at.
 
 Needs Node.js 18 or newer, nothing else (no `npm install`).
 
-- Double-click **Open Fiber Planner.command**, or
+- Double-click **Open EIC.command**, or
 - `npm start` and open http://localhost:8640
 
 The menu bar shows the phone-view address on your network
@@ -52,16 +52,15 @@ end it is listed the other way round (TX/RX flip between ends).
 
 ## License
 
-Open Fiber Planner is free to use for any lawful purpose, including paid
+Open EIC is free to use for any lawful purpose, including paid
 shows and productions, and anything you make with it is yours. It is
-licensed under the Open Fiber Planner License, a source-available license
+licensed under the Open EIC License, a source-available license
 (the same terms as LED Raster Designer's); see [LICENSE](LICENSE) for the
 full terms.
 
 - You may not sell it, include it in paid software or a commercial
   product, or run it as a paid online service without a commercial
   license: open an issue on this repository.
-- Forks are shared free, under the same license, say "Based on Open Fiber
-  Planner", and use a different name.
+- Forks are shared free, under the same license, say "Based on Open EIC", and use a different name.
 - Third-party components keep their own licenses; see
   [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).

@@ -23,7 +23,7 @@ function titleBlock(project, title, number) {
         ['Drafter', project.drafter], ['Engineer', project.engineer]].filter(([, v]) => v);
     const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     return `<aside class="tb">
-        <div class="tb-co">${project.company ? `<span>PROPERTY OF</span><b>${up(project.company)}</b>` : '<b>OPEN FIBER PLANNER</b>'}
+        <div class="tb-co">${project.company ? `<span>PROPERTY OF</span><b>${up(project.company)}</b>` : '<b>OPEN EIC</b>'}
           ${project.companyLine ? `<small>${esc(project.companyLine)}</small>` : ''}</div>
         <div class="tb-notes">${project.notes ? `<b>Notes:</b><p>${esc(project.notes)}</p>` : ''}</div>
         <div class="tb-show"><b>${esc(project.name || 'Untitled show')}</b><span>${up(project.venue)}</span></div>

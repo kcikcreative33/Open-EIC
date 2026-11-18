@@ -1,4 +1,4 @@
-// Open Fiber Planner - the editor.
+// Open EIC - the editor.
 import {
     CABLE_KINDS, CONNECTORS, MODES, GRADES, DEVICE_TYPES, FLOWS, kindOf, deviceTypeOf,
     autoAssign, strandName, swatchHTML, cableTitle, connectorText, lengthText, esc, emptyProject,
@@ -533,7 +533,7 @@ $('#import-file').onchange = async e => {
     if (!f) return;
     try {
         const data = JSON.parse(await f.text());
-        if (!Array.isArray(data.cables) || !Array.isArray(data.links)) throw new Error('not an Open Fiber Planner file');
+        if (!Array.isArray(data.cables) || !Array.isArray(data.links)) throw new Error('not an Open EIC file');
         const p = await api('POST', '/api/projects', { project: data });
         await loadProjects(p.id);
         toast(`Imported "${data.name}".`);
