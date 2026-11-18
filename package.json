@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Open-source fiber patch planner: cables, locations, devices, auto-assigned strands, diagram, strand map and a live phone view on the LAN.",
   "type": "module",
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
@@ -11,5 +11,9 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/kcikcreative33/open-fiber-planner.git"
   }
 }

@@ -1,5 +1,7 @@
 # Open Fiber Planner
 
+![License: free to use](https://img.shields.io/badge/license-free%20to%20use-2f81f7)
+
 Plan a show's fiber: the runs, where they go, what plugs into each end, and
 which strand carries what. Strands are assigned for you and printed as a
 fiber diagram and a strand-by-strand patch sheet in the TIA-598 colour code
@@ -48,6 +50,18 @@ end it is listed the other way round (TX/RX flip between ends).
 
 `npm test`
 
-## Licence
+## License
 
-MIT
+Open Fiber Planner is free to use for any lawful purpose, including paid
+shows and productions, and anything you make with it is yours. It is
+licensed under the Open Fiber Planner License, a source-available license
+(the same terms as LED Raster Designer's); see [LICENSE](LICENSE) for the
+full terms.
+
+- You may not sell it, include it in paid software or a commercial
+  product, or run it as a paid online service without a commercial
+  license: open an issue on this repository.
+- Forks are shared free, under the same license, say "Based on Open Fiber
+  Planner", and use a different name.
+- Third-party components keep their own licenses; see
+  [THIRD-PARTY-NOTICES](THIRD-PARTY-NOTICES).
