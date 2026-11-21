@@ -40,19 +40,19 @@ View › Copy Phone View Link gives the address to open on a phone.
    cord, other), strand count, single mode / multimode and grade (OS2, OM4…),
    connector at each end, length, and the two locations it runs between.
    Mark any strand bad here or by clicking it on the strand map.
-3. **Devices** – what sits at each location: SFPs, BiDi SFPs, QSFP, switches,
-   media converters, BNC/SDI converters, cameras, CCUs, audio converters,
-   intercom, LED processors, KVM, routers, patch panels.
-4. **Links** – each signal between two devices, with how many strands it
-   groups (2 for a duplex SFP, 1 for a one-way SDI converter, 8 for QSFP SR4)
-   and how they run (duplex, one way, BiDi).
+3. **Channels** – each signal on a fiber. Pick its type (SDI, SDI
+   transceiver, SFP, BiDi SFP, QSFP, network, Dante, MADI, intercom, camera,
+   LED processor, KVM, tally…), which sets how many strands it takes and how
+   they run, then pick the fiber it rides. It takes the first free, good
+   strands on that fiber (a pair starts on an odd strand) and keeps them.
+   Name what it plugs into at each end of the fiber, and the port.
 
-Auto-assign walks the links in list order and gives each one free, good
-strands on a cable between its two locations: a pair starts on an odd strand
-(1/2, 3/4…), a group of four on 1, 5, 9… It never uses a bad strand, honours
-a chosen cable and single/multimode-only devices, and keeps any link you
-lock. A duplex pair transmits on its odd strand at the A end, so at the far
-end it is listed the other way round (TX/RX flip between ends).
+Drag a channel onto another on the diagram or the strand map to swap their
+strands, or onto a spare strand on the strand map to move it there. Marking
+a strand bad moves only the channel on it. "Re-pack every fiber" lays every
+fiber out again from strand 1 in channel order. A duplex pair transmits on
+its odd strand at the fiber's A end, so at the far end it is listed the
+other way round (TX/RX flip between ends).
 
 ## Tests
 

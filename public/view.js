@@ -36,7 +36,6 @@ function render() {
     const q = $('#q').value.trim().toLowerCase();
     const showSpares = $('#spares').checked;
     const loc = id => (locs.find(l => l.id === id) || {}).name || '?';
-    const dev = id => (P.devices || []).find(d => d.id === id);
     const cables = (P.cables || []).filter(c => c.fromLoc === here || c.toLoc === here);
     const seen = new Map();
     let html = '';
@@ -47,7 +46,7 @@ function render() {
         const rows = [];
         for (let s = 1; s <= c.strands; s++) {
             const linkId = (result.usage[c.id] || {})[s];
-            const link = linkId && (P.links || []).find(l => l.id === linkId);
+            const link = linkId && (P.channels || []).find(l => l.id === linkId);
             const name = strandName(s, c);
             let row;
             if (link) {
@@ -55,7 +54,7 @@ function render() {
                 const i = asg.strands.indexOf(s);
                 const linkHere = linkEndAtCableEnd(asg, myEnd);
                 const linkFar = linkHere === 'a' ? 'b' : 'a';
-                const dh = dev(linkHere === 'a' ? link.aDevice : link.bDevice), df = dev(linkFar === 'a' ? link.aDevice : link.bDevice);
+                const dh = { name: (linkHere === 'a' ? link.aName : link.bName) || '' }, df = { name: (linkFar === 'a' ? link.aName : link.bName) || '' };
                 const ph = linkHere === 'a' ? link.aPort : link.bPort, pf = linkFar === 'a' ? link.aPort : link.bPort;
                 const role = strandRole(link, i, linkHere), roleFar = strandRole(link, i, linkFar);
                 const cls = role.startsWith('TX') ? 'tx' : role.startsWith('RX') ? 'rx' : '';
@@ -63,8 +62,8 @@ function render() {
                 if (q && !text.includes(q)) continue;
                 row = { key: `${c.id}:${s}`, sig: `${linkId}|${role}|${dh?.name}|${ph}`, html: `<div class="row">${sw(s, c)}
                     <div class="s">${esc(name)} <span>${esc(link.name || '')}</span> <span class="role ${cls}">${esc(role)}</span></div>
-                    <div class="here">Plug into <b>${esc(dh?.name || '?')}</b>${ph ? ` · ${esc(ph)}` : ''}</div>
-                    <div class="far">${esc(far)}: ${esc(df?.name || '?')}${pf ? ` · ${esc(pf)}` : ''} (${esc(roleFar)})</div></div>` };
+                    <div class="here">Plug into <b>${esc(dh.name || ph || '—')}</b>${dh.name && ph ? ` · ${esc(ph)}` : ''}</div>
+                    <div class="far">${esc(far)}: ${esc([df.name, pf].filter(Boolean).join(' · ') || '—')} (${esc(roleFar)})</div></div>` };
             } else if (bad.has(s)) {
                 if (q && !`${name} bad`.toLowerCase().includes(q)) continue;
                 row = { key: `${c.id}:${s}`, sig: 'bad', html: `<div class="row bad">${sw(s, c)}<div class="s">${esc(name)} <span class="badtag">BAD</span></div><div class="here">Do not use</div></div>` };

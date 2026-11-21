@@ -213,3 +213,9 @@ table.pull td:first-child, table.pull th:first-child { text-align:center; }
   #main, #view { overflow:visible; padding:0; background:#fff; }
   .sheet { box-shadow:none; max-width:none; width:11in; min-height:8.5in; aspect-ratio:auto; margin:0; page-break-after:always; break-after:page; }
 }
+
+/* dragging a channel */
+.sheet [data-ch][draggable] { cursor:grab; }
+.sheet .dragging { opacity:.45; }
+.sheet .dg-cell.drop .strands, .sheet .dg-cell.drop .pill, .sheet .dg-cell.drop .port { outline:3px solid #e22330; outline-offset:2px; }
+table.map tr.drop td { background:#ffe3e5 !important; outline:1px solid #e22330; outline-offset:-1px; }

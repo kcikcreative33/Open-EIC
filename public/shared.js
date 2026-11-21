@@ -82,24 +82,23 @@ export const MODES = { SM: 'Single mode', MM: 'Multimode' };
 export const GRADES = { SM: ['OS2', 'OS1'], MM: ['OM4', 'OM3', 'OM5', 'OM2', 'OM1'] };
 
 // ---- What plugs in -------------------------------------------------------
-// `strands` is the fibers one link of this kind takes, `flow` how they run.
-export const DEVICE_TYPES = [
-    { id: 'sfp', label: 'SFP / SFP+ (duplex)', strands: 2, flow: 'duplex' },
-    { id: 'sfp-bidi', label: 'BiDi SFP (single strand)', strands: 1, flow: 'bidi' },
-    { id: 'qsfp', label: 'QSFP SR4 / PSM4 (MPO)', strands: 8, flow: 'duplex' },
-    { id: 'switch', label: 'Network switch', strands: 2, flow: 'duplex' },
-    { id: 'media-converter', label: 'Media converter', strands: 2, flow: 'duplex' },
-    { id: 'sdi', label: 'BNC / SDI fiber converter', strands: 1, flow: 'a2b' },
-    { id: 'sdi-transceiver', label: 'BNC / SDI transceiver (TX + RX)', strands: 2, flow: 'duplex' },
-    { id: 'camera', label: 'Camera', strands: 2, flow: 'duplex' },
-    { id: 'ccu', label: 'CCU / base station', strands: 2, flow: 'duplex' },
-    { id: 'audio', label: 'Audio converter (Dante / MADI / AES)', strands: 2, flow: 'duplex' },
-    { id: 'intercom', label: 'Intercom', strands: 2, flow: 'duplex' },
-    { id: 'led-processor', label: 'LED processor', strands: 2, flow: 'duplex' },
-    { id: 'kvm', label: 'KVM extender', strands: 2, flow: 'duplex' },
-    { id: 'router', label: 'Video router / frame', strands: 2, flow: 'duplex' },
-    { id: 'patch-panel', label: 'Patch panel / breakout box', strands: 2, flow: 'duplex' },
-    { id: 'other', label: 'Other', strands: 2, flow: 'duplex' },
+// A channel is one signal on a fiber: its type sets how many strands it
+// takes (`strands`) and how they run (`flow`).
+export const CHANNEL_TYPES = [
+    { id: 'sdi', label: 'SDI / BNC (one way)', short: 'SDI', strands: 1, flow: 'a2b' },
+    { id: 'sdi-trx', label: 'SDI / BNC transceiver (TX + RX)', short: 'SDI TRX', strands: 2, flow: 'duplex' },
+    { id: 'sfp', label: 'SFP / SFP+ (duplex)', short: 'SFP', strands: 2, flow: 'duplex' },
+    { id: 'sfp-bidi', label: 'BiDi SFP (single strand)', short: 'BiDi SFP', strands: 1, flow: 'bidi' },
+    { id: 'qsfp', label: 'QSFP SR4 / PSM4 (8 strands)', short: 'QSFP', strands: 8, flow: 'duplex' },
+    { id: 'network', label: 'Network / Ethernet', short: 'Network', strands: 2, flow: 'duplex' },
+    { id: 'dante', label: 'Dante / AES67', short: 'Dante', strands: 2, flow: 'duplex' },
+    { id: 'madi', label: 'MADI', short: 'MADI', strands: 2, flow: 'duplex' },
+    { id: 'intercom', label: 'Intercom', short: 'Intercom', strands: 2, flow: 'duplex' },
+    { id: 'camera', label: 'Camera (fiber camera / CCU)', short: 'Camera', strands: 2, flow: 'duplex' },
+    { id: 'led', label: 'LED processor (OPT)', short: 'LED', strands: 2, flow: 'duplex' },
+    { id: 'kvm', label: 'KVM extender', short: 'KVM', strands: 2, flow: 'duplex' },
+    { id: 'tally', label: 'Tally / GPIO', short: 'Tally', strands: 2, flow: 'duplex' },
+    { id: 'other', label: 'Other', short: 'Other', strands: 2, flow: 'duplex' },
 ];
 
 export const FLOWS = {
@@ -110,7 +109,7 @@ export const FLOWS = {
 };
 
 export const kindOf = id => CABLE_KINDS.find(k => k.id === id) || CABLE_KINDS[CABLE_KINDS.length - 1];
-export const deviceTypeOf = id => DEVICE_TYPES.find(t => t.id === id) || DEVICE_TYPES[DEVICE_TYPES.length - 1];
+export const channelTypeOf = id => CHANNEL_TYPES.find(t => t.id === id) || CHANNEL_TYPES[CHANNEL_TYPES.length - 1];
 
 export function lengthText(c) {
     const v = Number(c && c.length);
@@ -204,25 +203,17 @@ export function pickStrands(total, n, unavailable) {
     return { strands: picked.slice(0, n), split: true };
 }
 
-function connects(c, la, lb) {
-    return (c.fromLoc === la && c.toLoc === lb) || (c.fromLoc === lb && c.toLoc === la);
-}
-
-// Works out every link's strands. A locked link keeps its strands unless
-// one went bad or vanished; a link already placed (project.placed) stays
-// put while it can; the rest fill in list order (the order the patch sheet
-// reads). Returns { assignments, problems, usage }.
-//   assignments[linkId] = { cableId, strands:[...], reversed, split, locked }
-//     reversed: the link's A end sits at the cable's B end (toLoc).
-//   usage[cableId][strand] = linkId
+// Works out every channel's strands. A channel keeps the strands it holds
+// (`assigned`) while they are good, free and on its fiber; any other takes
+// the first free strands on its fiber, in list order. Returns
+// { assignments, problems, usage }:
+//   assignments[channelId] = { cableId, strands:[...], reversed:false, split, moved }
+//   usage[cableId][strand] = channelId
+// The A end of a channel is always its fiber's A end (the cable's fromLoc).
 export function autoAssign(project) {
     const p = project || {};
     const cables = p.cables || [];
-    const links = p.links || [];
-    const devices = p.devices || [];
-    const locations = p.locations || [];
-    const locName = id => (locations.find(l => l.id === id) || {}).name || '?';
-    const dev = id => devices.find(d => d.id === id);
+    const channels = p.channels || [];
     const usage = {};
     cables.forEach(c => { usage[c.id] = {}; });
     const assignments = {};
@@ -232,91 +223,63 @@ export function autoAssign(project) {
         Object.keys(usage[c.id]).forEach(k => s.add(Number(k)));
         return s;
     };
-    const take = (link, c, strands, la, split, locked) => {
-        strands.forEach(s => { usage[c.id][s] = link.id; });
-        assignments[link.id] = { cableId: c.id, strands, reversed: c.fromLoc !== la, split: !!split, locked: !!locked };
+    const take = (ch, c, strands, extra) => {
+        strands.forEach(s => { usage[c.id][s] = ch.id; });
+        assignments[ch.id] = { cableId: c.id, strands, reversed: false, split: false, moved: false, ...extra };
     };
+    const count = ch => Math.max(1, parseInt(ch.strands, 10) || 1);
 
-    const ends = link => {
-        const da = dev(link.aDevice), db = dev(link.bDevice);
-        if (!da || !db) return { msg: 'Pick a device at both ends.' };
-        const la = da.locationId, lb = db.locationId;
-        if (!la || !lb) return { msg: 'Both devices need a location.' };
-        if (la === lb) return { msg: `Both ends are at ${locName(la)}.` };
-        return { da, db, la, lb };
-    };
-
-    // Locked links first, so nothing else lands on their strands. A lock
-    // that no longer holds falls back to auto in its list position.
-    for (const link of links.filter(l => l.lock)) {
-        const e = ends(link);
-        if (e.msg) continue;
-        const n = Math.max(1, parseInt(link.strands, 10) || 1);
-        const c = cables.find(x => x.id === link.lock.cableId);
-        const want = (link.lock.strands || []).map(Number);
-        const busy = c ? unavailable(c) : null;
-        const ok = c && connects(c, e.la, e.lb) && want.length === n
-            && want.every(s => s >= 1 && s <= c.strands && !busy.has(s));
-        if (ok) take(link, c, want, e.la, false, true);
-        else problems.push({ linkId: link.id, level: 'warn', msg: 'Its locked strands are bad, taken or gone, so it was re-assigned.' });
+    for (const ch of channels) {
+        const c = cables.find(x => x.id === ch.cableId);
+        const want = (ch.assigned || []).map(Number);
+        if (!c || want.length !== count(ch)) continue;
+        const busy = unavailable(c);
+        if (want.every(s => s >= 1 && s <= c.strands && !busy.has(s)) && new Set(want).size === want.length) take(ch, c, want);
     }
-
-    // Then every link that was already placed keeps its strands while they
-    // are still good, free and on a fitting cable - so marking one strand
-    // bad moves only the link on it, not the whole sheet.
-    const placed = p.placed || {};
-    for (const link of links) {
-        const was = placed[link.id];
-        if (assignments[link.id] || link.lock || !was) continue;
-        const e = ends(link);
-        if (e.msg) continue;
-        const n = Math.max(1, parseInt(link.strands, 10) || 1);
-        const c = cables.find(x => x.id === was.cableId);
-        const want = (was.strands || []).map(Number);
-        const needMode = e.da.mode || e.db.mode || '';
-        const busy = c ? unavailable(c) : null;
-        const ok = c && connects(c, e.la, e.lb) && want.length === n
-            && (!link.cableId || link.cableId === c.id) && (!needMode || c.mode === needMode)
-            && want.every(s => s >= 1 && s <= c.strands && !busy.has(s));
-        if (ok) take(link, c, want, e.la, false, false);
-    }
-
-    for (const link of links) {
-        if (assignments[link.id]) continue;
-        const n = Math.max(1, parseInt(link.strands, 10) || 1);
-        const e = ends(link);
-        if (e.msg) { problems.push({ linkId: link.id, msg: e.msg }); continue; }
-        const { da, db, la, lb } = e;
-
-        const needMode = da.mode || db.mode || '';
-        let between = cables.filter(c => connects(c, la, lb));
-        if (!between.length) {
-            problems.push({ linkId: link.id, msg: `No fiber runs between ${locName(la)} and ${locName(lb)}.` });
-            continue;
-        }
-        let fits = needMode ? between.filter(c => c.mode === needMode) : between;
-        if (!fits.length) {
-            problems.push({ linkId: link.id, msg: `No ${MODES[needMode] || needMode} fiber between ${locName(la)} and ${locName(lb)}.` });
-            continue;
-        }
-        if (link.cableId) {
-            const pref = fits.find(c => c.id === link.cableId);
-            if (pref) fits = [pref, ...fits.filter(c => c !== pref)];
-        }
-        let done = false;
-        for (const c of fits) {
-            const pick = pickStrands(c.strands, n, unavailable(c));
-            if (pick) { take(link, c, pick.strands, la, pick.split, false); done = true; break; }
-        }
-        if (!done) {
-            problems.push({ linkId: link.id, msg: `Not enough good strands left between ${locName(la)} and ${locName(lb)} (needs ${n}).` });
-        } else if (link.cableId && assignments[link.id].cableId !== link.cableId) {
-            problems.push({ linkId: link.id, level: 'warn', msg: 'Its chosen cable was full or wrong, so it went on another.' });
-        } else if (assignments[link.id].split) {
-            problems.push({ linkId: link.id, level: 'warn', msg: 'Its strands are not side by side on the cable.' });
-        }
+    for (const ch of channels) {
+        if (assignments[ch.id]) continue;
+        const c = cables.find(x => x.id === ch.cableId);
+        if (!c) { problems.push({ linkId: ch.id, msg: 'Pick the fiber this channel runs on.' }); continue; }
+        const pick = pickStrands(c.strands, count(ch), unavailable(c));
+        if (!pick) { problems.push({ linkId: ch.id, msg: `${c.name || 'Its fiber'} has no ${count(ch)} good strand${count(ch) > 1 ? 's' : ''} left.` }); continue; }
+        const had = (ch.assigned || []).length > 0;
+        take(ch, c, pick.strands, { split: pick.split, moved: had });
+        if (had) problems.push({ linkId: ch.id, level: 'warn', msg: `Its strands were bad or taken, so it moved to ${pick.strands.join(', ')}.` });
+        else if (pick.split) problems.push({ linkId: ch.id, level: 'warn', msg: 'Its strands are not side by side on the fiber.' });
     }
     return { assignments, problems, usage };
+}
+
+// Shows saved before channels had devices at locations and links between
+// them. Each link becomes a channel on the fiber it was on, its ends named
+// after the devices, the A end turned to face the fiber's A end.
+export function migrateToChannels(project) {
+    const p = project;
+    if (!p || Array.isArray(p.channels) || !Array.isArray(p.links)) return false;
+    const devices = p.devices || [];
+    const cables = p.cables || [];
+    const dev = id => devices.find(d => d.id === id) || {};
+    const placed = p.placed || {};
+    p.channels = p.links.map(l => {
+        const da = dev(l.aDevice), db = dev(l.bDevice);
+        const was = (l.lock && l.lock.cableId ? l.lock : placed[l.id]) || {};
+        const c = cables.find(x => x.id === (was.cableId || l.cableId))
+            || cables.find(x => (x.fromLoc === da.locationId && x.toLoc === db.locationId) || (x.fromLoc === db.locationId && x.toLoc === da.locationId));
+        const flip = c && c.fromLoc !== da.locationId && c.toLoc === da.locationId;
+        const flow = flip && l.flow === 'a2b' ? 'b2a' : flip && l.flow === 'b2a' ? 'a2b' : l.flow;
+        const typeMap = { sfp: 'sfp', 'sfp-bidi': 'sfp-bidi', qsfp: 'qsfp', switch: 'network', 'media-converter': 'network',
+            sdi: 'sdi', 'sdi-transceiver': 'sdi-trx', camera: 'camera', ccu: 'camera', audio: 'dante', intercom: 'intercom',
+            'led-processor': 'led', kvm: 'kvm' };
+        return {
+            id: l.id, name: l.name || '', type: typeMap[da.type] || 'other', strands: l.strands || 2, flow: flow || 'duplex',
+            cableId: c ? c.id : '',
+            aName: (flip ? db : da).name || '', aPort: flip ? l.bPort || '' : l.aPort || '',
+            bName: (flip ? da : db).name || '', bPort: flip ? l.aPort || '' : l.bPort || '',
+            assigned: (was.strands || []).map(Number),
+        };
+    });
+    delete p.links; delete p.devices; delete p.placed;
+    return true;
 }
 
 // The two ends of a link as a cable end sees them: which link end sits at
@@ -335,6 +298,6 @@ export function emptyProject(name) {
     return {
         app: 'open-eic', schema: 1,
         name: name || 'Untitled show', venue: '', date: '',
-        locations: [], cables: [], devices: [], links: [],
+        locations: [], cables: [], channels: [],
     };
 }

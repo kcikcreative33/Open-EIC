@@ -4,14 +4,14 @@
 // (CONT.) with a strand map per cable and the fiber cable pull list.
 import {
     strandName, swatchHTML, strandsAtEnd, strandRole, cableTitle,
-    connectorText, lengthText, MODES, deviceTypeOf, linkEndAtCableEnd, esc,
+    connectorText, lengthText, MODES, channelTypeOf, linkEndAtCableEnd, esc,
 } from './shared.js';
 
 export function lookup(project) {
     const byId = list => Object.fromEntries((list || []).map(x => [x.id, x]));
     return {
         loc: byId(project.locations), cable: byId(project.cables),
-        dev: byId(project.devices), link: byId(project.links),
+        link: byId(project.channels),
     };
 }
 
@@ -45,9 +45,10 @@ function callout(n, title, caption) {
 }
 
 // ---- diagram ---------------------------------------------------------------
-function deviceBox(d, side) {
-    const kind = d ? deviceTypeOf(d.type).label : '';
-    return `<div class="box ${side}"><b>${esc(d ? d.name : '?')}</b>${d && d.model ? `<span class="model">${esc(d.model)}</span>` : ''}<span>${esc(kind)}</span></div>`;
+function nameBox(row, end, side) {
+    const ch = row.link;
+    const name = (end === 'a' ? ch.aName : ch.bName) || '';
+    return `<div class="box ${side}"><b>${esc(name || ch.name || '—')}</b><span>${esc(name ? channelTypeOf(ch.type).short : '')}</span></div>`;
 }
 
 // Near end in strand order; the far end with each duplex pair flipped, as
@@ -62,29 +63,30 @@ function strandBox(link, asg, cable, end, far) {
         `<div class="st">${swatchHTML(s, cable)}${esc(strandName(s, cable))}</div>`).join('')}</div>`;
 }
 
+// One sheet per pair of locations; left is the pair's first-made location.
+// Rows run in fiber order, then strand order, as the patch sheet reads.
 function sections(project, result) {
     const L = lookup(project);
     const locOrder = (project.locations || []).map(l => l.id);
-    const devOrder = (project.devices || []).map(d => d.id);
     const cableOrder = (project.cables || []).map(c => c.id);
     const pairs = new Map();
-    for (const link of project.links || []) {
+    for (const link of project.channels || []) {
         const asg = result.assignments[link.id];
         if (!asg) continue;
-        const la = (L.dev[link.aDevice] || {}).locationId, lb = (L.dev[link.bDevice] || {}).locationId;
+        const c = L.cable[asg.cableId];
+        const la = c.fromLoc, lb = c.toLoc;
         const [left, right] = locOrder.indexOf(la) <= locOrder.indexOf(lb) ? [la, lb] : [lb, la];
         const key = `${left}|${right}`;
         if (!pairs.has(key)) pairs.set(key, { left, right, rows: [] });
         const leftEnd = la === left ? 'a' : 'b';
         const rightEnd = leftEnd === 'a' ? 'b' : 'a';
-        const devOf = end => (end === 'a' ? link.aDevice : link.bDevice);
-        pairs.get(key).rows.push({ link, asg, leftEnd, rightEnd, ld: devOf(leftEnd), rd: devOf(rightEnd) });
+        const nameAt = end => (end === 'a' ? link.aName : link.bName) || `#${link.id}`;
+        pairs.get(key).rows.push({ link, asg, leftEnd, rightEnd, ld: nameAt(leftEnd), rd: nameAt(rightEnd) });
     }
     const out = [...pairs.values()].sort((x, y) =>
         locOrder.indexOf(x.left) - locOrder.indexOf(y.left) || locOrder.indexOf(x.right) - locOrder.indexOf(y.right));
     for (const sec of out) {
-        sec.rows.sort((x, y) => devOrder.indexOf(x.ld) - devOrder.indexOf(y.ld)
-            || cableOrder.indexOf(x.asg.cableId) - cableOrder.indexOf(y.asg.cableId)
+        sec.rows.sort((x, y) => cableOrder.indexOf(x.asg.cableId) - cableOrder.indexOf(y.asg.cableId)
             || Math.min(...x.asg.strands) - Math.min(...y.asg.strands));
     }
     return out;
@@ -108,43 +110,43 @@ export function renderDiagram(project, result) {
         };
         const row0 = 2;
         let cells = '';
-        for (const [start, k, d] of spans('ld')) cells += `<div class="dg-dev" style="grid-column:1;grid-row:${row0 + start} / span ${k}">${deviceBox(L.dev[d], 'l')}</div>`;
-        for (const [start, k, d] of spans('rd')) cells += `<div class="dg-dev" style="grid-column:7;grid-row:${row0 + start} / span ${k}">${deviceBox(L.dev[d], 'r')}</div>`;
+        for (const [start, k] of spans('ld')) cells += `<div class="dg-dev" style="grid-column:1;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].leftEnd, 'l')}</div>`;
+        for (const [start, k] of spans('rd')) cells += `<div class="dg-dev" style="grid-column:7;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].rightEnd, 'r')}</div>`;
         sec.rows.forEach(({ link, asg, leftEnd, rightEnd }, i) => {
             const c = L.cable[asg.cableId];
             const r = row0 + i;
             const port = end => esc((end === 'a' ? link.aPort : link.bPort) || link.name || '');
             const pill = [c.name || cableTitle(c), cableTitle(c), lengthText(c), MODES[c.mode]].filter(Boolean).join(' · ');
+            const d = `data-ch="${esc(link.id)}" draggable="true" title="${esc([link.name, channelTypeOf(link.type).short, 'drag onto another channel to swap'].filter(Boolean).join(' · '))}"`;
             cells += `
-                <div class="dg-cell" style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span></div>
-                <div class="dg-cell" style="grid-column:3;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
-                <div class="dg-cell cab" style="grid-column:4;grid-row:${r}"><span class="pill${asg.split ? ' warn' : ''}" title="${esc([link.name, connectorText(c)].filter(Boolean).join(' · '))}">${esc(pill)}</span></div>
-                <div class="dg-cell" style="grid-column:5;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
-                <div class="dg-cell" style="grid-column:6;grid-row:${r}"><span class="port">${port(rightEnd)}</span></div>`;
+                <div class="dg-cell ch" ${d} style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span></div>
+                <div class="dg-cell ch" ${d} style="grid-column:3;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
+                <div class="dg-cell ch cab" ${d} style="grid-column:4;grid-row:${r}"><span class="pill${asg.split ? ' warn' : ''}">${esc(pill)}</span></div>
+                <div class="dg-cell ch" ${d} style="grid-column:5;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
+                <div class="dg-cell ch" ${d} style="grid-column:6;grid-row:${r}"><span class="port">${port(rightEnd)}</span></div>`;
         });
         const body = `<div class="dg">
               <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">At the ${up(ln)}</div><div class="dg-h">Cable</div>
               <div class="dg-h">At the ${up(rn)}</div><div class="dg-h">Port</div><div class="dg-h">${up(rn)}</div>
               ${cells}
             </div>
-            ${callout(n, `Fiber · ${ln} to ${rn}`, 'One row per link. A duplex pair flips between its ends.')}`;
+            ${callout(n, `Fiber · ${ln} to ${rn}`, 'One row per channel. A duplex pair flips between its ends.')}`;
         html += sheet(project, 'Fiber', `${project.sheetPrefix || ''}${n}`, body);
     }
 
-    const unassigned = (project.links || []).filter(l => !result.assignments[l.id]);
+    const unassigned = (project.channels || []).filter(l => !result.assignments[l.id]);
     if (unassigned.length) {
         const rows = unassigned.map(l => {
             const pr = result.problems.find(p => p.linkId === l.id);
-            const a = L.dev[l.aDevice], b = L.dev[l.bDevice];
-            const at = d => d ? `${esc(d.name)} · ${esc((L.loc[d.locationId] || {}).name || '?')}` : '?';
-            return `<tr><td><b>${esc(l.name || 'Link')}</b></td><td>${at(a)}</td><td>${at(b)}</td><td>${esc(pr ? pr.msg : '')}</td></tr>`;
+            const c = L.cable[l.cableId];
+            return `<tr><td><b>${esc(l.name || 'Channel')}</b></td><td>${esc(channelTypeOf(l.type).short)}</td><td>${esc(c ? c.name : '—')}</td><td>${esc(pr ? pr.msg : '')}</td></tr>`;
         }).join('');
         html += `<section class="sheet loose"><div class="sheet-main"><h2 class="sheet-h">NOT ASSIGNED</h2>
-            <table class="map"><tr><th>Link</th><th>From</th><th>To</th><th>Why</th></tr>${rows}</table>
-            <p class="caption">These links are left off the drawing until they have strands. They do not print.</p></div></section>`;
+            <table class="map"><tr><th>Channel</th><th>Type</th><th>Fiber</th><th>Why</th></tr>${rows}</table>
+            <p class="caption">These channels are left off the drawing until they have strands. They do not print.</p></div></section>`;
     }
     if (!html) {
-        html = sheet(project, 'Fiber', '1', `<p class="caption">Nothing to draw yet. Add locations, fiber cables between them, the devices at each location, and the links that plug into the fiber. Strands are assigned automatically.</p>`);
+        html = sheet(project, 'Fiber', '1', `<p class="caption">Nothing to draw yet. Add locations, the fiber cables between them, then a channel for each signal on a fiber. Strands are assigned automatically.</p>`);
     }
     return html;
 }
@@ -172,7 +174,13 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
         const an = (L.loc[c.fromLoc] || {}).name || '?', bn = (L.loc[c.toLoc] || {}).name || '?';
         const bad = new Set((c.bad || []).map(Number));
         const usage = result.usage[c.id] || {};
-        const attrs = s => editable ? ` class="click${bad.has(s) ? ' bad' : ''}" data-cable="${esc(c.id)}" data-strand="${s}" title="Click to mark strand ${s} ${bad.has(s) ? 'good' : 'bad'}"` : (bad.has(s) ? ' class="bad"' : '');
+        const attrs = s => {
+            if (!editable) return bad.has(s) ? ' class="bad"' : '';
+            const ch = usage[s];
+            return ` class="click${bad.has(s) ? ' bad' : ''}" data-cable="${esc(c.id)}" data-strand="${s}"`
+                + (ch ? ` data-ch="${esc(ch)}" draggable="true"` : '')
+                + ` title="Click to mark strand ${s} ${bad.has(s) ? 'good' : 'bad'}${ch ? '. Drag onto another channel to swap, or onto a spare strand to move' : '. Drop a channel here to move it'}"`;
+        };
         const sn = s => `${swatchHTML(s, c)} ${esc(strandName(s, c))}`;
 
         // runs of strands: used ones grouped under the device at the A end,
@@ -185,7 +193,7 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
                 const asg = result.assignments[linkId];
                 const link = L.link[linkId];
                 const endA = linkEndAtCableEnd(asg, 'a');
-                dev = endA === 'a' ? link.aDevice : link.bDevice;
+                dev = (endA === 'a' ? link.aName : link.bName) || '';
                 key = `dev:${dev}`;
             }
             const last = groups[groups.length - 1];
@@ -207,20 +215,19 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
                     <td colspan="2">${bad.has(s) ? 'Bad · do not use' : 'spare'}</td><td class="sn">${sn(s)}</td></tr>`).join('');
                 continue;
             }
-            const d = L.dev[g.dev];
-            rows += `<tr class="grp"><td colspan="4">${esc(d ? d.name : '?')}${d ? ` · ${esc(d.model || deviceTypeOf(d.type).label)}` : ''}</td></tr>`;
+            if (g.dev) rows += `<tr class="grp"><td colspan="4">${esc(g.dev)}</td></tr>`;
             rows += g.strands.map(s => {
                 const linkId = usage[s], link = L.link[linkId], asg = result.assignments[linkId];
                 const i = asg.strands.indexOf(s);
                 const endA = linkEndAtCableEnd(asg, 'a'), endB = endA === 'a' ? 'b' : 'a';
                 const portA = endA === 'a' ? link.aPort : link.bPort;
                 const portB = endB === 'a' ? link.aPort : link.bPort;
-                const devB = L.dev[endB === 'a' ? link.aDevice : link.bDevice];
+                const devB = { name: (endB === 'a' ? link.aName : link.bName) || '' };
                 const roleA = strandRole(link, i, endA), roleB = strandRole(link, i, endB);
                 const two = (link.strands || 1) > 1 || link.flow !== 'a2b';
-                return `<tr${attrs(s)}><td class="sn">${sn(s)}${two ? `<em>${esc(roleA)}</em>` : ''}${asg.locked ? ' 🔒' : ''}</td>
+                return `<tr${attrs(s)}><td class="sn">${sn(s)}${two ? `<em>${esc(roleA)}</em>` : ''}</td>
                     <td>${esc(portA || link.name || '')}</td>
-                    <td>${esc([portB, devB ? `on ${devB.name}` : ''].filter(Boolean).join(' '))}</td>
+                    <td>${esc([portB, devB.name ? `on ${devB.name}` : ''].filter(Boolean).join(' ') || link.name || '')}</td>
                     <td class="sn">${sn(s)}${two ? `<em>${esc(roleB)}</em>` : ''}</td></tr>`;
             }).join('');
         }
