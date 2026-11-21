@@ -44,6 +44,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     func portInUse(_ p: Int) -> Bool {
         let s = socket(AF_INET, SOCK_STREAM, 0)
         defer { Darwin.close(s) }
+        // as Node does: a port a quit server left in TIME_WAIT is still free
+        var yes: Int32 = 1
+        setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &yes, socklen_t(MemoryLayout<Int32>.size))
         var addr = sockaddr_in()
         addr.sin_family = sa_family_t(AF_INET)
         addr.sin_port = in_port_t(UInt16(p).bigEndian)
