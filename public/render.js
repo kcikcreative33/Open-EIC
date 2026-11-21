@@ -80,7 +80,7 @@ function sections(project, result) {
         if (!pairs.has(key)) pairs.set(key, { left, right, rows: [] });
         const leftEnd = la === left ? 'a' : 'b';
         const rightEnd = leftEnd === 'a' ? 'b' : 'a';
-        const nameAt = end => (end === 'a' ? link.aName : link.bName) || `#${link.id}`;
+        const nameAt = end => ((end === 'a' ? link.aName : link.bName) || '').trim().toLowerCase() || `#${link.id}`;
         pairs.get(key).rows.push({ link, asg, leftEnd, rightEnd, ld: nameAt(leftEnd), rd: nameAt(rightEnd), cab: asg.cableId });
     }
     const out = [...pairs.values()].sort((x, y) =>
@@ -266,6 +266,19 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
 // the sheet is laid out, and again whenever it changes size.
 export function drawFans(root) {
     const NS = 'http://www.w3.org/2000/svg';
+    // a diagram wider than its sheet shrinks to fit, so no text is cut off
+    for (const dg of root.querySelectorAll('.dg')) {
+        dg.style.width = ''; dg.style.transform = ''; dg.style.marginBottom = '';
+        const ps = getComputedStyle(dg.parentElement);
+        const room = dg.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
+        dg.style.width = 'max-content';
+        const natural = dg.getBoundingClientRect().width;
+        if (natural <= room + 1) { dg.style.width = ''; continue; }
+        const k = room / natural;
+        dg.style.width = `${natural}px`;
+        dg.style.transform = `scale(${k})`;
+        dg.style.marginBottom = `${-dg.offsetHeight * (1 - k)}px`;
+    }
     for (const cell of root.querySelectorAll('.dg-cell.fan')) {
         const svg = cell.querySelector('svg.fan-lines'), pill = cell.querySelector('.pill');
         const dg = cell.closest('.dg');
