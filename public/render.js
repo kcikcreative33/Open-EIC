@@ -81,7 +81,7 @@ function sections(project, result) {
         const leftEnd = la === left ? 'a' : 'b';
         const rightEnd = leftEnd === 'a' ? 'b' : 'a';
         const nameAt = end => (end === 'a' ? link.aName : link.bName) || `#${link.id}`;
-        pairs.get(key).rows.push({ link, asg, leftEnd, rightEnd, ld: nameAt(leftEnd), rd: nameAt(rightEnd) });
+        pairs.get(key).rows.push({ link, asg, leftEnd, rightEnd, ld: nameAt(leftEnd), rd: nameAt(rightEnd), cab: asg.cableId });
     }
     const out = [...pairs.values()].sort((x, y) =>
         locOrder.indexOf(x.left) - locOrder.indexOf(y.left) || locOrder.indexOf(x.right) - locOrder.indexOf(y.right));
@@ -111,18 +111,25 @@ export function renderDiagram(project, result) {
         const row0 = 2;
         let cells = '';
         for (const [start, k] of spans('ld')) cells += `<div class="dg-dev" style="grid-column:1;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].leftEnd, 'l')}</div>`;
+        // one cable bubble per fiber, its channels fanning in from both sides
+        // (drawFans draws the lines once the sheet is on screen)
+        for (const [start, k, cid] of spans('cab')) {
+            const c = L.cable[cid];
+            const pill = [c.name || cableTitle(c), cableTitle(c), lengthText(c), MODES[c.mode]].filter(Boolean).join(' · ');
+            const split = sec.rows.slice(start, start + k).some(r => r.asg.split);
+            cells += `<div class="dg-cell cab fan" data-sec="${n}" data-start="${start}" data-count="${k}" style="grid-column:4;grid-row:${row0 + start} / span ${k}">
+                <svg class="fan-lines" aria-hidden="true"></svg><span class="pill${split ? ' warn' : ''}">${esc(pill)}</span></div>`;
+        }
         for (const [start, k] of spans('rd')) cells += `<div class="dg-dev" style="grid-column:7;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].rightEnd, 'r')}</div>`;
         sec.rows.forEach(({ link, asg, leftEnd, rightEnd }, i) => {
             const c = L.cable[asg.cableId];
             const r = row0 + i;
             const port = end => esc((end === 'a' ? link.aPort : link.bPort) || link.name || '');
-            const pill = [c.name || cableTitle(c), cableTitle(c), lengthText(c), MODES[c.mode]].filter(Boolean).join(' · ');
             const d = `data-ch="${esc(link.id)}" draggable="true" title="${esc([link.name, channelTypeOf(link.type).short, 'drag onto another channel to swap'].filter(Boolean).join(' · '))}"`;
             cells += `
                 <div class="dg-cell ch" ${d} style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span></div>
-                <div class="dg-cell ch" ${d} style="grid-column:3;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
-                <div class="dg-cell ch cab" ${d} style="grid-column:4;grid-row:${r}"><span class="pill${asg.split ? ' warn' : ''}">${esc(pill)}</span></div>
-                <div class="dg-cell ch" ${d} style="grid-column:5;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
+                <div class="dg-cell ch" ${d} data-sec="${n}" data-side="l" data-row="${i}" style="grid-column:3;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
+                <div class="dg-cell ch" ${d} data-sec="${n}" data-side="r" data-row="${i}" style="grid-column:5;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
                 <div class="dg-cell ch" ${d} style="grid-column:6;grid-row:${r}"><span class="port">${port(rightEnd)}</span></div>`;
         });
         const body = `<div class="dg">
@@ -252,4 +259,38 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
     if (editable) pages[0] = `<p class="caption noprint" style="margin:0 0 .6cqw">Every strand is listed so you can click one to mark it bad or good. Printed, spare runs collapse to one line.</p>` + pages[0];
     const first = Math.max(1, sections(project, result).length) + 1;
     return pages.map((body, i) => sheet(project, 'Fiber (cont.)', `${project.sheetPrefix || ''}${first + i}`, body)).join('');
+}
+
+// The fan: from each channel's strand box, a line runs into the fiber's one
+// cable bubble, and out of it to the strand box at the far end. Drawn after
+// the sheet is laid out, and again whenever it changes size.
+export function drawFans(root) {
+    const NS = 'http://www.w3.org/2000/svg';
+    for (const cell of root.querySelectorAll('.dg-cell.fan')) {
+        const svg = cell.querySelector('svg.fan-lines'), pill = cell.querySelector('.pill');
+        const dg = cell.closest('.dg');
+        if (!svg || !pill || !dg) continue;
+        const box = cell.getBoundingClientRect(), pb = pill.getBoundingClientRect();
+        if (!box.width) continue;
+        const sec = cell.dataset.sec, start = +cell.dataset.start, count = +cell.dataset.count;
+        const py = pb.top + pb.height / 2 - box.top;
+        const pl = pb.left - box.left, pr = pb.right - box.left, w = box.width;
+        // in the cell's own box, stretched with it, so a print layout keeps it
+        svg.setAttribute('viewBox', `0 0 ${w} ${box.height}`);
+        svg.setAttribute('preserveAspectRatio', 'none');
+        svg.replaceChildren();
+        for (let i = start; i < start + count; i++) {
+            for (const side of ['l', 'r']) {
+                const st = dg.querySelector(`.dg-cell[data-sec="${sec}"][data-side="${side}"][data-row="${i}"]`);
+                if (!st) continue;
+                const r = st.getBoundingClientRect();
+                const y = r.top + r.height / 2 - box.top;
+                const path = document.createElementNS(NS, 'path');
+                const [x0, x1] = side === 'l' ? [0, pl] : [w, pr];
+                const mid = (x0 + x1) / 2;
+                path.setAttribute('d', `M${x0},${y} C${mid},${y} ${mid},${py} ${x1},${py}`);
+                svg.appendChild(path);
+            }
+        }
+    }
 }

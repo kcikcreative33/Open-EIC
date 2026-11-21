@@ -3,7 +3,7 @@ import {
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
     autoAssign, migrateToChannels, strandName, swatchHTML, cableTitle, connectorText, lengthText, esc, emptyProject,
 } from './shared.js';
-import { renderDiagram, renderStrandMap } from './render.js';
+import { renderDiagram, renderStrandMap, drawFans } from './render.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -177,7 +177,7 @@ function renderView() {
     const issuesTab = $('#tabs .tab[data-tab="issues"]');
     issuesTab.innerHTML = `Issues${result.problems.length ? `<span class="badge" style="${errs ? '' : 'background:#9a6a00'}">${result.problems.length}</span>` : ''}`;
     const v = $('#view');
-    if (tab === 'diagram') v.innerHTML = renderDiagram(project, result);
+    if (tab === 'diagram') { v.innerHTML = renderDiagram(project, result); requestAnimationFrame(() => drawFans(v)); }
     else if (tab === 'map') v.innerHTML = renderStrandMap(project, result, { editable: true });
     else {
         v.innerHTML = `<div class="issues">${result.problems.length ? result.problems.map(pr => {
@@ -573,7 +573,10 @@ $('#btn-print').onclick = () => window.print();
 window.addEventListener('beforeprint', () => {
     if (!project) return;
     $('#view').innerHTML = renderDiagram(project, result) + renderStrandMap(project, result);
+    drawFans($('#view'));
 });
+let fanTimer = null;
+window.addEventListener('resize', () => { clearTimeout(fanTimer); fanTimer = setTimeout(() => drawFans($('#view')), 60); });
 window.addEventListener('afterprint', () => renderView());
 document.addEventListener('toggle', e => { if (e.target.classList?.contains('tbfields')) localSet('ofp.tbopen', e.target.open ? '1' : ''); }, true);
 

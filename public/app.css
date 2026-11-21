@@ -219,3 +219,10 @@ table.pull td:first-child, table.pull th:first-child { text-align:center; }
 .sheet .dragging { opacity:.45; }
 .sheet .dg-cell.drop .strands, .sheet .dg-cell.drop .pill, .sheet .dg-cell.drop .port { outline:3px solid #e22330; outline-offset:2px; }
 table.map tr.drop td { background:#ffe3e5 !important; outline:1px solid #e22330; outline-offset:-1px; }
+
+/* one cable bubble per fiber, channels fanning in */
+.dg-cell.fan { justify-content:center; padding:0 !important; }
+.dg-cell.fan::before { content:none; }
+.dg-cell.fan .pill { position:relative; z-index:1; }
+.fan-lines { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:0; }
+.fan-lines path { fill:none; stroke:#111; stroke-width:1.6; vector-effect:non-scaling-stroke; }
