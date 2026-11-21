@@ -121,6 +121,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         cfg.userContentController.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         cfg.userContentController.add(self, name: "eic")
         cfg.preferences.setValue(true, forKey: "developerExtrasEnabled")
+        // print the strand colours, not just black and white
+        if #available(macOS 13.3, *) { cfg.preferences.shouldPrintBackgrounds = true }
         web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = self
         web.uiDelegate = self

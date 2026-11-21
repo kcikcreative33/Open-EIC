@@ -30,7 +30,7 @@ function titleBlock(project, title, number) {
         <div class="tb-date">${esc(project.date || '')}</div>
         <div class="tb-people">${people.map(([k, v]) => `<b>${k}:</b><span>${esc(v)}</span>`).join('')}</div>
         <div class="tb-title">${up(title)}</div>
-        <div class="tb-num"><span>Sheet Number</span><b>${esc(number)}</b><em>${esc(today)}<br>Drawing Date</em></div>
+        <div class="tb-num"><svg class="diag" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0"/></svg><span>Sheet Number</span><b>${esc(number)}</b><em>${esc(today)}<br>Drawing Date</em></div>
     </aside>`;
 }
 
@@ -294,17 +294,22 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
 export function drawFans(root) {
     const NS = 'http://www.w3.org/2000/svg';
     // a diagram wider than its sheet shrinks to fit, so no text is cut off
+    // Sizes are kept in cqw (hundredths of the sheet's width) so the same
+    // fit holds when the sheet is printed at a different size.
     for (const dg of root.querySelectorAll('.dg')) {
         dg.style.width = ''; dg.style.transform = ''; dg.style.marginBottom = '';
+        const sheet = dg.closest('.sheet');
+        const unit = (sheet ? sheet.getBoundingClientRect().width : 0) / 100;
+        if (!unit) continue;
         const ps = getComputedStyle(dg.parentElement);
         const room = dg.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
         dg.style.width = 'max-content';
         const natural = dg.getBoundingClientRect().width;
         if (natural <= room + 1) { dg.style.width = ''; continue; }
         const k = room / natural;
-        dg.style.width = `${natural}px`;
+        dg.style.width = `${natural / unit}cqw`;
         dg.style.transform = `scale(${k})`;
-        dg.style.marginBottom = `${-dg.offsetHeight * (1 - k)}px`;
+        dg.style.marginBottom = `${-dg.offsetHeight * (1 - k) / unit}cqw`;
     }
     for (const cell of root.querySelectorAll('.dg-cell.fan')) {
         const svg = cell.querySelector('svg.fan-lines'), pill = cell.querySelector('.pill');
