@@ -24,6 +24,14 @@ running the planner; other devices can look but not change anything
 picks another port. Projects are saved as JSON in `data/projects`;
 deleted ones move to `data/trash`.
 
+## Mac app
+
+`mac/build.sh` builds **dist/Open EIC.app**: a native Mac window around the
+planner, with this Mac's Node bundled inside so it runs on its own. Opening
+it starts the planner and its phone view; quitting stops both. Projects live
+in `~/Library/Application Support/Open EIC` (File › Show Projects Folder).
+View › Copy Phone View Link gives the address to open on a phone.
+
 ## How it works
 
 1. **Locations** – Truck, Camera shed, FOH, Stage left…
