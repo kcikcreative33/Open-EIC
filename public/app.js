@@ -238,27 +238,47 @@ function cableForm(c) {
     c = c || { kind: 'tac', strands: 12, mode: 'SM', grade: 'OS2', unit: 'ft', length: '', connA: 'LC duplex', connB: '', bad: [],
         fromLoc: project.locations[0]?.id || '', toLoc: project.locations[1]?.id || '' };
     const bad = new Set((c.bad || []).map(Number));
-    const connList = `<datalist id="conns">${CONNECTORS.map(x => `<option value="${esc(x)}">`).join('')}</datalist>`;
+    // A connector is picked from the full list; "Other…" opens a box to type one.
+    const connField = (name, value, blank) => {
+        const known = !value || CONNECTORS.includes(value);
+        return `<select data-conn="${name}">${blank ? opt('', blank, value) : ''}
+              ${CONNECTORS.map(x => opt(x, x, value)).join('')}
+              <option value="__other"${known ? '' : ' selected'}>Other…</option></select>
+            <input type="text" name="${name}" value="${esc(value || '')}" placeholder="Type the connector" style="${known ? 'display:none' : ''}">`;
+    };
     const html = `
       <label class="f full"><span>Name / ID</span><input type="text" name="name" value="${esc(c.name || '')}" placeholder="e.g. TAC A, TAC 24 Red"></label>
       <label class="f"><span>Type</span><select name="kind">${CABLE_KINDS.map(k => opt(k.id, k.label, c.kind)).join('')}</select></label>
-      <label class="f"><span>Strands</span><input type="number" name="strands" min="1" max="864" value="${c.strands}" list="counts"><datalist id="counts"></datalist></label>
+      <label class="f"><span>Strands</span><select data-strands></select><input type="number" name="strands" min="1" max="864" value="${c.strands}" placeholder="Type a count" style="display:none"></label>
       <label class="f"><span>Mode</span><div class="seg" data-seg="mode">${Object.entries(MODES).map(([k, v]) => `<button type="button" class="btn${c.mode === k ? ' on' : ''}" data-v="${k}">${v}</button>`).join('')}</div><input type="hidden" name="mode" value="${c.mode}"></label>
       <label class="f"><span>Grade</span><select name="grade"></select></label>
       <label class="f"><span>Length</span><input type="number" name="length" min="0" step="any" value="${esc(c.length)}" placeholder="500"></label>
       <label class="f"><span>Unit</span><select name="unit">${opt('ft', 'feet', c.unit)}${opt('m', 'meters', c.unit)}</select></label>
-      <label class="f"><span>End A connector</span><input type="text" name="connA" value="${esc(c.connA || '')}" list="conns" placeholder="LC duplex"></label>
-      <label class="f"><span>End B connector</span><input type="text" name="connB" value="${esc(c.connB || '')}" list="conns" placeholder="same as A"></label>
+      <label class="f"><span>End A connector</span>${connField('connA', c.connA || kindOf(c.kind).ends || 'LC duplex', '')}</label>
+      <label class="f"><span>End B connector</span>${connField('connB', c.connB || '', 'Same as end A')}</label>
       <label class="f"><span>End A location</span><select name="fromLoc">${locOptions(c.fromLoc)}</select></label>
       <label class="f"><span>End B location</span><select name="toLoc">${locOptions(c.toLoc)}</select></label>
       <label class="f"><span>Strand labels</span><select name="labels">${opt('colors', 'Colours (1 Blue, 2 Orange…)', c.labels || 'colors')}${opt('numbers', 'Numbers only', c.labels)}${opt('subunits', '12-strand sub-units (Orange unit · 2 Orange)', c.subunits ? 'subunits' : '')}</select></label>
       <label class="f"><span>Notes</span><input type="text" name="notes" value="${esc(c.notes || '')}" placeholder="Jacket colour, reel #…"></label>
       <div class="full"><div class="lbl" style="margin-bottom:4px">Bad strands - click to mark</div><div class="strand-grid" id="bad-grid"></div></div>
-      ${connList}`;
+`;
     const wire = root => {
         const kindSel = root.querySelector('[name=kind]'), strandsIn = root.querySelector('[name=strands]');
         const gradeSel = root.querySelector('[name=grade]'), modeIn = root.querySelector('[name=mode]');
-        const fillCounts = () => { $('#counts').innerHTML = kindOf(kindSel.value).counts.map(n => `<option value="${n}">`).join(''); };
+        const countSel = root.querySelector('[data-strands]');
+        const fillCounts = () => {
+            const counts = kindOf(kindSel.value).counts;
+            const cur = parseInt(strandsIn.value, 10);
+            const known = counts.includes(cur);
+            countSel.innerHTML = counts.map(n => opt(n, `${n} strand${n > 1 ? 's' : ''}`, cur)).join('')
+                + `<option value="__other"${known ? '' : ' selected'}>Other…</option>`;
+            strandsIn.style.display = known ? 'none' : '';
+        };
+        countSel.onchange = () => {
+            if (countSel.value === '__other') { strandsIn.style.display = ''; strandsIn.focus(); }
+            else { strandsIn.value = countSel.value; strandsIn.style.display = 'none'; }
+            drawBad();
+        };
         const fillGrades = () => { gradeSel.innerHTML = opt('', '—', '') + GRADES[modeIn.value].map(g => opt(g, g, c.grade)).join(''); if (!GRADES[modeIn.value].includes(gradeSel.value)) gradeSel.value = GRADES[modeIn.value][0]; };
         const drawBad = () => {
             const n = Math.max(1, Math.min(864, parseInt(strandsIn.value, 10) || 1));
@@ -266,10 +286,23 @@ function cableForm(c) {
             $('#bad-grid').innerHTML = Array.from({ length: n }, (_, i) => i + 1).map(s =>
                 `<button type="button" class="${bad.has(s) ? 'bad' : ''}" data-s="${s}">${swatchHTML(s, fake)}${esc(strandName(s, fake))}</button>`).join('');
         };
+        const setConn = (name, v) => {
+            const sel = root.querySelector(`[data-conn=${name}]`), box = root.querySelector(`[name=${name}]`);
+            const known = [...sel.options].some(o => o.value === v && v !== '__other');
+            sel.value = known ? v : '__other';
+            box.value = v; box.style.display = known ? 'none' : '';
+        };
+        root.querySelectorAll('[data-conn]').forEach(sel => {
+            sel.onchange = () => {
+                const box = root.querySelector(`[name=${sel.dataset.conn}]`);
+                if (sel.value === '__other') { box.value = ''; box.style.display = ''; box.focus(); }
+                else { box.value = sel.value; box.style.display = 'none'; }
+            };
+        });
         kindSel.onchange = () => {
             const k = kindOf(kindSel.value);
             if (!k.counts.includes(parseInt(strandsIn.value, 10))) strandsIn.value = k.strands;
-            if (k.ends) { root.querySelector('[name=connA]').value = k.ends; root.querySelector('[name=connB]').value = ''; }
+            if (k.ends) { setConn('connA', k.ends); setConn('connB', ''); }
             fillCounts(); drawBad();
         };
         root.querySelectorAll('[data-seg=mode] button').forEach(b => { b.onclick = () => {
