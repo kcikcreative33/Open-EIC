@@ -141,7 +141,7 @@ label.f > span, .lbl { color:var(--ps-dim); text-transform:uppercase; font-size:
 .callout p { margin:.4cqw 0 0; font-size:1.25cqw; }
 
 /* diagram: device | port | at left | cable | at right | port | device */
-.dg { display:grid; grid-template-columns:minmax(10%,max-content) max-content max-content minmax(max-content,1fr) max-content max-content minmax(10%,max-content); font-size:1.2cqw; width:100%; transform-origin:top left; }
+.dg { display:grid; grid-template-columns:minmax(10%,max-content) max-content max-content max-content minmax(max-content,1fr) max-content max-content max-content minmax(10%,max-content); font-size:1.2cqw; width:100%; transform-origin:top left; }
 .dg-h { grid-row:1; font-size:1.2cqw; font-weight:800; text-transform:uppercase; padding:.3cqw .3cqw .5cqw; text-align:center; border-bottom:2px solid #555; margin-bottom:.8cqw; display:flex; align-items:flex-end; justify-content:center; line-height:1.1; }
 .dg-dev { display:flex; padding:.35cqw 0; }
 .dg-dev .box { flex:1; min-width:9cqw; position:relative; z-index:1; background:#fff; border:2px solid var(--ink); padding:.8cqw;
@@ -226,3 +226,8 @@ table.map tr.drop td { background:#ffe3e5 !important; outline:1px solid #e22330;
 .dg-cell.fan .pill { position:relative; z-index:1; margin:0 4.5cqw; }
 .fan-lines { position:absolute; left:0; top:0; width:100%; height:100%; overflow:visible; pointer-events:none; z-index:0; }
 .fan-lines path { fill:none; stroke:#111; stroke-width:1.6; vector-effect:non-scaling-stroke; }
+
+/* a converter at the fiber end: dashed, like the binder's extension */
+.dg-cell.ext::before { border-top-style:dashed; }
+.conv { position:relative; z-index:1; background:#fff; border:1.5px dashed #333; border-radius:.4cqw; padding:.2cqw .6cqw; margin:0 .5cqw; font-size:1.05cqw; white-space:nowrap; }
+table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }

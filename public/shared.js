@@ -131,6 +131,20 @@ export function cablePill(c) {
     return parts.filter(Boolean).join(' · ');
 }
 
+// The connector a fiber wears at one end ('a' = its fromLoc end).
+export function connectorAt(c, end) {
+    const a = c.connA || kindOf(c.kind).ends || '';
+    return end === 'a' ? a : (c.connB || a);
+}
+
+// A channel's converter at one end: "ST → LC duplex", or '' for none.
+export function converterText(ch, c, end) {
+    const to = end === 'a' ? ch.aConv : ch.bConv;
+    if (!to) return '';
+    const from = c ? connectorAt(c, end) : '';
+    return from ? `${from} → ${to}` : `→ ${to}`;
+}
+
 export function connectorText(c) {
     const a = c.connA || kindOf(c.kind).ends || '';
     const b = c.connB || a;

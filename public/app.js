@@ -1,7 +1,7 @@
 // Open EIC - the editor.
 import {
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
-    autoAssign, migrateToChannels, strandName, swatchHTML, cableTitle, connectorText, lengthText, esc, emptyProject,
+    autoAssign, migrateToChannels, connectorAt, converterText, strandName, swatchHTML, cableTitle, connectorText, lengthText, esc, emptyProject,
 } from './shared.js';
 import { renderDiagram, renderStrandMap, drawFans } from './render.js';
 
@@ -166,6 +166,7 @@ function chCard(ch) {
         <button class="btn btn-icon btn-danger" data-del-ch="${esc(ch.id)}" title="Remove">✕</button></span></div>
       <div class="sub">${esc(t.label)}${ends[0] || ends[1] ? ` · ${esc(ends[0] || '—')} → ${esc(ends[1] || '—')}` : ''}</div>
       <div>${where}</div>
+      ${c && (ch.aConv || ch.bConv) ? `<div class="sub">Converter: ${esc([converterText(ch, c, 'a') && `${locName(c.fromLoc)} ${converterText(ch, c, 'a')}`, converterText(ch, c, 'b') && `${locName(c.toLoc)} ${converterText(ch, c, 'b')}`].filter(Boolean).join(' · '))}</div>` : ''}
       ${pr ? `<div class="msg ${pr.level === 'warn' ? 'warn' : 'err'}">${esc(pr.msg)}</div>` : ''}
     </div>`;
 }
@@ -351,6 +352,8 @@ function channelForm(ch) {
       <label class="f"><span>Port</span><input type="text" name="aPort" value="${esc(ch.aPort || '')}" placeholder="e.g. OPT 1, SFP 1"></label>
       <label class="f"><span id="lbl-b">At end B · plugs into</span><input type="text" name="bName" value="${esc(ch.bName || '')}" placeholder="e.g. Base station 1, CVT4K-S"></label>
       <label class="f"><span>Port</span><input type="text" name="bPort" value="${esc(ch.bPort || '')}" placeholder="e.g. OPT 1"></label>
+      <label class="f"><span id="lbl-ca">Converter at end A</span><select name="aConv">${opt('', 'None: plugs straight into the fiber', ch.aConv || '')}${CONNECTORS.map(x => opt(x, `Convert to ${x}`, ch.aConv || '')).join('')}</select></label>
+      <label class="f"><span id="lbl-cb">Converter at end B</span><select name="bConv">${opt('', 'None: plugs straight into the fiber', ch.bConv || '')}${CONNECTORS.map(x => opt(x, `Convert to ${x}`, ch.bConv || '')).join('')}</select></label>
       <label class="f"><span>Strands grouped</span><input type="number" name="strands" min="1" max="48" value="${ch.strands}"></label>
       <label class="f"><span>How they run</span><select name="flow">${Object.entries(FLOWS).map(([k, v]) => opt(k, v, ch.flow)).join('')}</select></label>
       ${isNew ? `<label class="f"><span>How many channels</span><input type="number" name="count" min="1" max="96" value="1"></label>
@@ -362,6 +365,8 @@ function channelForm(ch) {
             const c = project.cables.find(x => x.id === cableSel.value);
             $('#lbl-a').textContent = `At ${c ? locName(c.fromLoc) : 'end A'} · plugs into`;
             $('#lbl-b').textContent = `At ${c ? locName(c.toLoc) : 'end B'} · plugs into`;
+            $('#lbl-ca').textContent = `Converter at ${c ? locName(c.fromLoc) : 'end A'}${c ? ` (fiber end: ${connectorAt(c, 'a') || '?'})` : ''}`;
+            $('#lbl-cb').textContent = `Converter at ${c ? locName(c.toLoc) : 'end B'}${c ? ` (fiber end: ${connectorAt(c, 'b') || '?'})` : ''}`;
             if (!isNew || !c) { $('#ch-next').textContent = ''; return; }
             const n = parseInt(root.querySelector('[name=strands]').value, 10) || 1;
             const trial = autoAssign({ ...project, channels: [...project.channels, { id: '__new', cableId: c.id, strands: n }] });
@@ -383,6 +388,7 @@ function channelForm(ch) {
         const base = {
             name: val(root, 'name'), type: val(root, 'type'), cableId: val(root, 'cableId'), strands, flow: val(root, 'flow'),
             aName: val(root, 'aName'), aPort: val(root, 'aPort'), bName: val(root, 'bName'), bPort: val(root, 'bPort'),
+            aConv: val(root, 'aConv'), bConv: val(root, 'bConv'),
         };
         if (!base.cableId) { toast('Pick the fiber this channel runs on.'); return false; }
         localSet('ofp.lastFiber', base.cableId);

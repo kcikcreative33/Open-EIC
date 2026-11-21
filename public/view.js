@@ -1,7 +1,7 @@
 // The phone view: read-only, live. Pick the end you're standing at and
 // every cable that lands there lists its strands from that end - what to
 // plug each one into, transmit or receive, and where it comes out.
-import { autoAssign, strandName, strandSwatch, strandRole, linkEndAtCableEnd, cableTitle, connectorText, lengthText, MODES, esc } from './shared.js';
+import { autoAssign, converterText, strandName, strandSwatch, strandRole, linkEndAtCableEnd, cableTitle, connectorText, lengthText, MODES, esc } from './shared.js';
 
 const $ = s => document.querySelector(s);
 let project = null, result = null, lastUpdate = 0, prevRows = new Map();
@@ -62,7 +62,7 @@ function render() {
                 if (q && !text.includes(q)) continue;
                 row = { key: `${c.id}:${s}`, sig: `${linkId}|${role}|${dh?.name}|${ph}`, html: `<div class="row">${sw(s, c)}
                     <div class="s">${esc(name)} <span>${esc(link.name || '')}</span> <span class="role ${cls}">${esc(role)}</span></div>
-                    <div class="here">Plug into <b>${esc(dh.name || ph || '—')}</b>${dh.name && ph ? ` · ${esc(ph)}` : ''}</div>
+                    <div class="here">Plug into <b>${esc(dh.name || ph || '—')}</b>${dh.name && ph ? ` · ${esc(ph)}` : ''}${converterText(link, c, myEnd) ? ` <span class="role">via ${esc(converterText(link, c, myEnd))}</span>` : ''}</div>
                     <div class="far">${esc(far)}: ${esc([df.name, pf].filter(Boolean).join(' · ') || '—')} (${esc(roleFar)})</div></div>` };
             } else if (bad.has(s)) {
                 if (q && !`${name} bad`.toLowerCase().includes(q)) continue;
