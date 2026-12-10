@@ -87,6 +87,10 @@ fiber out again from strand 1 in channel order. A duplex pair transmits on
 its odd strand at the fiber's A end, so at the far end it is listed the
 other way round (TX/RX flip between ends).
 
+## One of each A/B pair
+
+Connecting two devices ticks only one end of each A/B pair to start: Network A but not Network B, Audio A but not Audio B. The other one is still listed in the Connect window, unticked, so you can add it whenever it's needed.
+
 ## Saving, undo and shortcuts
 
 Every change saves itself about a quarter second later; the menu bar shows "Saving…" then "✓ Saved" (or "Not saved" if the server can't be reached). Undo and Redo in the menu bar, or ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y on Windows/Linux), step back through the last 100 changes. Changes less than a moment apart, such as typing a name, undo together. Inside a text box, ⌘Z undoes the typing instead.

@@ -5,7 +5,7 @@ import {
 } from './shared.js';
 import { renderDiagram, renderStrandMap, drawFans } from './render.js';
 import {
-    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, mirrorName, portLabel, farName, sideOf, otherSide, runSides, nameSide, tidyPort, tidyPorts,
+    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, mirrorName, portLabel, farName, sideOf, otherSide, runSides, nameSide, tidyPort, tidyPorts, firstOfPairs,
     syncFibers, migrateDevices, deviceStrands, portStrands, rangeText,
 } from './devices.js';
 
@@ -721,7 +721,7 @@ function connectForm() {
         };
         const remake = () => {
             const a = rackOf(from.value), b = target();
-            rows = matchPorts(project, a, b).map(m => ({ ...m, on: !b || !!m.b }));
+            rows = firstOfPairs(matchPorts(project, a, b).map(m => ({ ...m, on: !b || !!m.b })));
             draw();
         };
         // The far ports a row can take: free on the far device, and the

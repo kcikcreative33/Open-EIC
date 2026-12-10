@@ -240,6 +240,19 @@ export function matchPorts(project, rackA, rackB) {
     return out;
 }
 
+// Connecting two devices starts with one link of each A/B pair: Network A
+// or B, Audio A or B, not both. The other end of a pair is added by hand.
+export function firstOfPairs(rows) {
+    const seen = new Set();
+    for (const r of rows) {
+        const side = sideOf(r.a);
+        if (!side || !r.on) continue;
+        const key = `${r.a.type}|${r.a.name.replace(/\b[AB]\b/g, '').replace(/\s+/g, ' ').trim().toLowerCase()}`;
+        if (seen.has(key)) r.on = false; else seen.add(key);
+    }
+    return rows;
+}
+
 export function makeRun(rackA, portA, far) {
     return {
         id: newId('u'),

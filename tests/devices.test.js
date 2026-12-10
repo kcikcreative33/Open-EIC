@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autoAssign, strandRole } from '../public/shared.js';
-import { builtinLibrary, placeDevice, matchPorts, makeRun, syncFibers, deviceStrands, mirrorName, rangeText, migrateDevices, compatible, sideOf, farName, portLabel } from '../public/devices.js';
+import { builtinLibrary, placeDevice, matchPorts, makeRun, syncFibers, deviceStrands, mirrorName, rangeText, migrateDevices, compatible, sideOf, farName, portLabel, firstOfPairs } from '../public/devices.js';
 
 const lib = builtinLibrary();
 const D = id => lib.find(d => d.id === id);
@@ -339,4 +339,16 @@ test('a bad strand in a pair replaces only that strand', () => {
     assert.deepEqual(a.assignments.x.strands, [1, 5]);
     assert.deepEqual(a.assignments.y.strands, [3, 4]);
     assert.match(a.problems[0].msg, /Strand 2 was bad/);
+});
+
+test('connecting two sheds starts with one Network and one Audio, not both A and B', () => {
+    const p = show();
+    const a = place(p, 'cv-shed', 'CV Shed 1', 'vv'), b = place(p, 'cv-shed', 'CV Shed FOH 1', 'foh');
+    const rows = firstOfPairs(matchPorts(p, a, b).map(m => ({ ...m, on: !!m.b })));
+    const on = rows.filter(r => r.on).map(r => r.a.name);
+    assert.ok(on.includes('Audio A') && !on.includes('Audio B'));
+    assert.ok(on.includes('Network A') && !on.includes('Network B'));
+    assert.ok(on.includes('TX 1') && on.includes('HUT 3'));
+    // the B end is still offered, just not ticked
+    assert.ok(rows.find(r => r.a.name === 'Network B').b);
 });
