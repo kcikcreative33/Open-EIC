@@ -1202,13 +1202,7 @@ function strandPicker(id, x, y, cableId) {
         if (g) g.onclick = e => {
             const b = e.target.closest('button[data-s]'); if (!b) return;
             const s = +b.dataset.s;
-            if (badMode) {
-                if (bad.has(s)) bad.delete(s); else bad.add(s);
-                c.bad = [...bad].sort((p, q) => p - q);
-                toast(`${c.name} ${strandName(s, c)} marked ${bad.has(s) ? 'bad' : 'good'}.`);
-                changed();
-                return again(c.id);
-            }
+            if (badMode) return toggleBad(c, s, e.clientX, e.clientY, () => { if (!pop) again(c.id); });
             if (mine.has(s) || bad.has(s)) return;
             const other = usage[s] && usage[s] !== id ? usage[s] : null;
             if (other) swapChannels(id, other);
@@ -1219,6 +1213,32 @@ function strandPicker(id, x, y, cableId) {
 }
 
 // A fiber's pill: change it, renumber it, or add another beside it.
+// Marks a strand bad (or good again). When the strand carries a channel of
+// more than one strand (a duplex pair), asks: replace just this strand, or
+// move the whole channel to fresh strands.
+function toggleBad(c, s, x, y, after) {
+    const bad = new Set((c.bad || []).map(Number));
+    const set = () => { c.bad = [...bad].sort((p, q) => p - q); changed(); if (after) after(); };
+    if (bad.has(s)) { bad.delete(s); toast(`${c.name} ${strandName(s, c)} marked good.`); return set(); }
+    bad.add(s);
+    const ch = project.channels.find(v => v.cableId === c.id && (v.assigned || []).map(Number).includes(s));
+    if (!ch || (ch.assigned || []).length < 2) { toast(`${c.name} ${strandName(s, c)} marked bad.`); return set(); }
+    const html = `<div class="pop-h"><b>${esc(strandName(s, c))} is bad</b><span>${esc(ch.name)} is on strands ${esc(ch.assigned.join(', '))}</span></div>
+        <div class="pop-menu">
+          <button type="button" class="btn btn-sm btn-primary" data-pop="one">Replace just strand ${s}</button>
+          <button type="button" class="btn btn-sm" data-pop="all">Move all ${ch.assigned.length} strands</button>
+          <button type="button" class="btn btn-sm" data-pop="cancel">Cancel</button>
+        </div>`;
+    popAt(x, y, html, root => root.addEventListener('click', e => {
+        const b = e.target.closest('[data-pop]'); if (!b) return;
+        closePop();
+        if (b.dataset.pop === 'cancel') return;
+        if (b.dataset.pop === 'all') ch.assigned = [];
+        toast(b.dataset.pop === 'all' ? `${ch.name} moves to fresh strands.` : `Only strand ${s} of ${ch.name} is replaced.`);
+        set();
+    }));
+}
+
 function fiberMenu(cid, x, y) {
     const c = project.cables.find(v => v.id === cid);
     if (!c) return;
@@ -1277,12 +1297,7 @@ $('#view').addEventListener('click', e => {
     const row = e.target.closest('tr[data-cable]');
     if (row) {
         const c = project.cables.find(x => x.id === row.dataset.cable);
-        const s = +row.dataset.strand;
-        const bad = new Set((c.bad || []).map(Number));
-        if (bad.has(s)) bad.delete(s); else bad.add(s);
-        c.bad = [...bad].sort((x, y) => x - y);
-        toast(`${c.name} ${strandName(s, c)} marked ${bad.has(s) ? 'bad' : 'good'}.`);
-        return changed();
+        return toggleBad(c, +row.dataset.strand, e.clientX, e.clientY);
     }
     const card = e.target.closest('[data-edit-ch]');
     if (card) return channelForm(project.channels.find(x => x.id === card.dataset.editCh));

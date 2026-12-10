@@ -321,16 +321,35 @@ export function syncFibers(project, { locName = id => id, uid = () => newId('c')
             return [c.id, s];
         }));
         // Runs that hold good strands on a fiber of this pair keep them.
-        const fresh = [];
+        // A run that lost only some strands (one of a pair marked bad) keeps
+        // the rest, and only the lost ones are replaced.
+        const fresh = [], partial = [];
         for (const e of list) {
             const ch = chOf.get(e.run.id);
             const n = portStrands(e.portA);
             const c = ch && pool.find(x => x.id === ch.cableId);
             const want = ch ? (ch.assigned || []).map(Number) : [];
-            if (c && want.length === n && want.every(s => s >= 1 && s <= cap(c) && !busy.get(c.id).has(s))) {
+            const fits = c && want.length === n && new Set(want).size === n && want.every(s => s >= 1 && s <= cap(c));
+            const good = fits ? want.filter(s => !busy.get(c.id).has(s)) : [];
+            if (fits && good.length === n) {
                 want.forEach(s => busy.get(c.id).add(s));
                 e.cable = c; e.strands = want;
+            } else if (good.length) {
+                good.forEach(s => busy.get(c.id).add(s));
+                partial.push({ e, c, want, good: new Set(good) });
             } else fresh.push(e);
+        }
+        for (const { e, c, want, good } of partial) {
+            const taken = busy.get(c.id), out = [];
+            for (const s of want) {
+                if (good.has(s)) { out.push(s); continue; }
+                let r = 1;
+                while (r <= cap(c) && taken.has(r)) r++;
+                if (r > cap(c)) break;
+                taken.add(r); out.push(r);
+            }
+            if (out.length === want.length) { e.cable = c; e.strands = out; }
+            else { good.forEach(s => taken.delete(s)); fresh.push(e); }
         }
         // New runs, in numbering order.
         fresh.sort((x, y) => ((rackOrder.get(x.rackA.id) ?? 0) - (rackOrder.get(y.rackA.id) ?? 0))

@@ -321,3 +321,22 @@ test('SDI is named by its slower end: 3G-SDI if either end is 3G, 12G-SDI only w
     syncFibers(q);
     assert.equal(at(q, 'Box TX 1').type, 'sdi-12g');
 });
+
+test('a bad strand in a pair replaces only that strand', () => {
+    const p = show();
+    connect(p, place(p, 'cv-shed', 'A', 'vv'), place(p, 'cv-shed', 'B', 'foh'));
+    syncFibers(p);
+    const hut3 = at(p, 'A HUT 3');
+    assert.deepEqual(hut3.assigned, [17, 18]);
+    p.cables[0].bad = [18];
+    syncFibers(p);
+    assert.deepEqual(at(p, 'A HUT 3').assigned, [17, 19]);
+    const r = autoAssign(p);
+    assert.deepEqual(r.assignments[hut3.id].strands, [17, 19]);
+    // a hand-made channel on a manual fiber does the same
+    const q = { cables: [{ id: 'c', strands: 12, bad: [2] }], channels: [{ id: 'x', cableId: 'c', strands: 2, assigned: [1, 2] }, { id: 'y', cableId: 'c', strands: 2, assigned: [3, 4] }] };
+    const a = autoAssign(q);
+    assert.deepEqual(a.assignments.x.strands, [1, 5]);
+    assert.deepEqual(a.assignments.y.strands, [3, 4]);
+    assert.match(a.problems[0].msg, /Strand 2 was bad/);
+});

@@ -247,6 +247,9 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
             }
             let rows = '';
             let rowCount = 1;
+            // a device's heading shows once, even when a bad or spare strand
+            // sits inside its block
+            let shownDev = null;
             for (const g of groups) {
                 if (g.key === 'spare' && !editable) {
                     rowCount += 1;
@@ -254,13 +257,15 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
                     rows += `<tr class="spare"><td colspan="4">${a === b ? esc(strandName(a, c)) : `${esc(strandName(a, c))} to ${esc(strandName(b, c))}`} · spare (${g.strands.length})</td></tr>`;
                     continue;
                 }
-                rowCount += g.strands.length + (g.dev ? 1 : 0);
+                const head = g.dev && g.dev !== shownDev;
+                if (g.dev) shownDev = g.dev;
+                rowCount += g.strands.length + (head ? 1 : 0);
                 if (g.key === 'spare' || g.key === 'bad') {
                     rows += g.strands.map(s => `<tr${attrs(s)}><td class="sn">${sn(s)}${bad.has(s) ? '<span class="tag">BAD</span>' : ''}</td>
                         <td colspan="2">${bad.has(s) ? 'Bad · do not use' : 'spare'}</td><td class="sn">${sn(s)}</td></tr>`).join('');
                     continue;
                 }
-                if (g.dev) rows += `<tr class="grp"><td colspan="4">${esc(g.dev)}</td></tr>`;
+                if (head) rows += `<tr class="grp"><td colspan="4">${esc(g.dev)}</td></tr>`;
                 rows += g.strands.map(s => {
                     const linkId = usage[s], link = L.link[linkId], asg = result.assignments[linkId];
                     const i = asg.strands.indexOf(s);

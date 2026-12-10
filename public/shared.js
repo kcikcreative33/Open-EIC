@@ -249,12 +249,32 @@ export function autoAssign(project) {
     };
     const count = ch => Math.max(1, parseInt(ch.strands, 10) || 1);
 
+    // A channel that lost only some of its strands (one strand of a pair
+    // marked bad) keeps the good ones; only the lost ones are replaced.
+    const partial = new Map();
     for (const ch of channels) {
         const c = cables.find(x => x.id === ch.cableId);
         const want = (ch.assigned || []).map(Number);
-        if (!c || want.length !== count(ch)) continue;
+        if (!c || want.length !== count(ch) || new Set(want).size !== want.length || !want.every(s => s >= 1 && s <= c.strands)) continue;
         const busy = unavailable(c);
-        if (want.every(s => s >= 1 && s <= c.strands && !busy.has(s)) && new Set(want).size === want.length) take(ch, c, want);
+        const good = want.filter(s => !busy.has(s));
+        if (good.length === want.length) take(ch, c, want);
+        else if (good.length) { good.forEach(s => { usage[c.id][s] = ch.id; }); partial.set(ch.id, { c, want, good: new Set(good) }); }
+    }
+    for (const [id, { c, want, good }] of partial) {
+        const ch = channels.find(x => x.id === id);
+        const busy = unavailable(c);
+        const out = [], lost = [], now = [];
+        for (const s of want) {
+            if (good.has(s)) { out.push(s); continue; }
+            let r = 1;
+            while (r <= c.strands && (busy.has(r) || out.includes(r))) r++;
+            if (r > c.strands) break;
+            busy.add(r); out.push(r); lost.push(s); now.push(r);
+        }
+        if (out.length !== want.length) { good.forEach(s => { delete usage[c.id][s]; }); continue; }
+        take(ch, c, out, { split: true, moved: true });
+        problems.push({ linkId: ch.id, level: 'warn', msg: `Strand ${lost.join(', ')} ${lost.length > 1 ? 'were' : 'was'} bad or taken, so ${now.join(', ')} took ${lost.length > 1 ? 'their' : 'its'} place. The other strands stay.` });
     }
     for (const ch of channels) {
         if (assignments[ch.id]) continue;
