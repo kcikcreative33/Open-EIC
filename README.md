@@ -10,12 +10,34 @@ fiber diagram and a strand-by-strand patch sheet in the TIA-598 colour code
 black tracer). Anyone on the same network can open a live, read-only phone
 view and see the patch from whichever end they are standing at.
 
+## Get it
+
+**Mac app (easiest):** on the [Releases](https://github.com/kcikcreative33/Open-EIC/releases) page,
+download the `Open EIC` zip that matches your Mac (Apple silicon for M1 and
+later, Intel for older Macs), unzip it and drag **Open EIC.app** to
+Applications. Nothing else is needed: Node is bundled inside.
+
+**Any computer, from source:**
+
+1. Install **Node.js 18 or newer** from [nodejs.org](https://nodejs.org).
+   Nothing else is needed (no `npm install`).
+2. On the [Releases](https://github.com/kcikcreative33/Open-EIC/releases)
+   page, download **Source code (zip)** and unzip it (or use the green
+   **Code** button › **Download ZIP**).
+3. Start it:
+   - **Mac:** double-click **Open EIC.command**.
+   - **Windows / Linux:** open a terminal in the unzipped folder and run
+     `npm start`.
+4. Open http://localhost:8640 in your browser. **Fill with a demo show**
+   shows a finished patch.
+
+**If macOS won't open it** ("can't be opened" or "unidentified developer"):
+right-click the app or **Open EIC.command**, choose **Open**, then **Open**
+again. Or go to System Settings › Privacy & Security and click
+**Open Anyway** next to the message about Open EIC. You only need to do
+this once.
+
 ## Run it
-
-Needs Node.js 18 or newer, nothing else (no `npm install`).
-
-- Double-click **Open EIC.command**, or
-- `npm start` and open http://localhost:8640
 
 The menu bar shows the phone-view address on your network
 (`http://<this-computer>:8640/view`). Editing works only on the computer
@@ -26,8 +48,11 @@ deleted ones move to `data/trash`.
 
 ## Mac app
 
-`mac/build.sh` builds **dist/Open EIC.app**: a native Mac window around the
-planner, with this Mac's Node bundled inside so it runs on its own. Opening
+The Mac app on the Releases page is a native Mac window around the
+planner, with Node bundled inside so it runs on its own. To build it
+yourself, run `mac/build.sh` (needs the Xcode command line tools); it makes
+**dist/Open EIC.app** with your Mac's Node inside, so it runs on Macs with
+the same chip (Apple silicon or Intel) as the one that built it. Opening
 it starts the planner and its phone view; quitting stops both. Projects live
 in `~/Library/Application Support/Open EIC` (File › Show Projects Folder).
 View › Copy Phone View Link gives the address to open on a phone.

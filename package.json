@@ -1,7 +1,7 @@
 {
   "name": "open-eic",
   "version": "0.6.1",
-  "description": "Open-source fiber patch planner: cables, locations, devices, auto-assigned strands, diagram, strand map and a live phone view on the LAN.",
+  "description": "Source-available fiber patch planner: cables, locations, devices, auto-assigned strands, diagram, strand map and a live phone view on the LAN.",
   "type": "module",
   "license": "SEE LICENSE IN LICENSE",
   "main": "server.js",
