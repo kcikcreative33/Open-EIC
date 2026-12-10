@@ -1,8 +1,8 @@
 // Open EIC - devices, runs and the fiber that is added for them.
 //
 // The workflow: add locations, place devices at a location (a device is one
-// channel of something, or a rack of many ports), connect them with runs
-// (a whole rack to its twin, or a single add-on run either way), and the
+// channel of something, or a fiber group of many ports), connect them with runs
+// (a whole fiber group to its twin, or a single add-on run either way), and the
 // fiber between each pair of locations is added for you: sized to the
 // strands the runs need, its ends the connector most of the ports use (ST,
 // LC...), every strand numbered. Each run becomes an ordinary channel, so
@@ -17,9 +17,11 @@ export const PORT_DIRS = {
     duplex: { label: 'Duplex pair (TX + RX)', short: 'Duplex', strands: 2 },
 };
 
+// 'Rack' stays the stored value so saved libraries keep working; it shows as Fiber group.
+export const categoryLabel = c => (c === 'Rack' ? 'Fiber group' : c);
 export const CATEGORIES = ['Rack', 'Video', 'Network', 'Audio', 'Camera', 'Intercom', 'LED', 'Other'];
 
-// Label colours a port can wear on the rack (Network A blue, B purple...).
+// Label colours a port can wear on the fiber group (Network A blue, B purple...).
 export const PORT_COLORS = {
     '': 'None', blue: 'Blue', purple: 'Purple', red: 'Red', green: 'Green',
     yellow: 'Yellow', orange: 'Orange', white: 'White', black: 'Black', gray: 'Gray',
@@ -42,7 +44,7 @@ const P = (id, name, type, dir, connector, extra = {}) => ({
 });
 const nums = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1));
 const dev = (id, name, manufacturer, model, category, kind, ports, extra = {}) => ({
-    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 5,
+    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 6,
     ports: ports.map(p => { tidyPort(p); return p; }), ...extra,
 });
 
@@ -64,7 +66,7 @@ export function builtinLibrary() {
     return [
         // As the panel reads: TX 1, RX 1 ... RX 4, Audio A/B, Network A/B on
         // ST, then the three MultiDyne HUT-CP U2 camera units below.
-        dev('cv-shed', 'CV Shed', 'Control Video', 'Camera shed rack', 'Rack', 'rack', [
+        dev('cv-shed', 'CV Shed', 'Control Video', 'Camera shed', 'Rack', 'rack', [
             ...nums(4, n => [P(`tx${n}`, `TX ${n}`, 'sdi-12g', 'tx', 'ST'), P(`rx${n}`, `RX ${n}`, 'sdi-12g', 'rx', 'ST')]).flat(),
             P('auda', 'Audio A', 'audio', 'bidi', 'ST', { side: 'A', note: SESCOM }),
             P('audb', 'Audio B', 'audio', 'bidi', 'ST', { side: 'B', note: SESCOM }),

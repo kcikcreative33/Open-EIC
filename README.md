@@ -48,7 +48,7 @@ View › Copy Phone View Link gives the address to open on a phone.
    Name what it plugs into at each end of the fiber, and the port.
 
 4. **Devices** – place your gear at a location: a single channel (an AJA
-   FiDO, a BiDi SFP, a generic SDI ST or LC module) or a rack of ports (the
+   FiDO, a BiDi SFP, a generic SDI ST or LC module) or a fiber group of ports (the
    built-in **CV Shed**, in the order its panel reads: TX 1, RX 1 … TX 4,
    RX 4 (12G-SDI), Audio A and B on Sescom SES-X-FA2LXBT01 2+2 XLR units,
    Network A and B on BiDi SFPs behind the ST panel, and 3 × MultiDyne

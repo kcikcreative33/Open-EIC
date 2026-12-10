@@ -5,7 +5,7 @@ import {
 } from './shared.js';
 import { renderDiagram, renderStrandMap, drawFans } from './render.js';
 import {
-    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, mirrorName, portLabel, farName, sideOf, otherSide, runSides, nameSide, tidyPort, tidyPorts, firstOfPairs,
+    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, mirrorName, portLabel, farName, sideOf, otherSide, runSides, nameSide, tidyPort, tidyPorts, firstOfPairs, categoryLabel,
     syncFibers, migrateDevices, deviceStrands, portStrands, rangeText,
 } from './devices.js';
 
@@ -156,6 +156,7 @@ async function openProject(id) {
     const runsMade = migrateDevices(project);
     // Ports that carry a BiDi-only signal are BiDi, their A/B read from the name.
     const tidied = (project.racks || []).filter(r => tidyPorts(r)).map(r => r.name);
+    for (const r of project.racks || []) if (/Camera shed rack$/.test(r.model || '')) r.model = r.model.replace(/ rack$/, '');
     if (tidied.length) setTimeout(() => { save(); toast(`${tidied.join(', ')}: Network and Audio ports set to BiDi, A or B from their names.`); }, 0);
     if (runsMade) setTimeout(() => { save(); toast('Devices now sit at one location: their channels became runs to their far end.'); }, 0);
     recompute();
@@ -558,7 +559,7 @@ const takesText = p => (p.dir === 'tx' ? 'RX' : p.dir === 'rx' ? 'TX' : p.dir ==
 const sideTag = s => (s ? ` <span class="side-tag" title="BiDi ${s} end">${s}</span>` : '');
 const deviceOptions = (sel, filter = () => true) => CATEGORIES.map(cat => {
     const list = library.filter(d => (d.category || 'Other') === cat && filter(d));
-    return list.length ? `<optgroup label="${esc(cat)}">${list.map(d => opt(d.id, `${d.name}${d.manufacturer && !d.name.startsWith(d.manufacturer) ? ` · ${d.manufacturer}` : ''} · ${d.ports.length} port${d.ports.length === 1 ? '' : 's'}, ${deviceStrands(d)} strands`, sel)).join('')}</optgroup>` : '';
+    return list.length ? `<optgroup label="${esc(categoryLabel(cat))}">${list.map(d => opt(d.id, `${d.name}${d.manufacturer && !d.name.startsWith(d.manufacturer) ? ` · ${d.manufacturer}` : ''} · ${d.ports.length} port${d.ports.length === 1 ? '' : 's'}, ${deviceStrands(d)} strands`, sel)).join('')}</optgroup>` : '';
 }).join('') + (() => {
     const rest = library.filter(d => !CATEGORIES.includes(d.category || 'Other') && filter(d));
     return rest.length ? `<optgroup label="Other">${rest.map(d => opt(d.id, d.name, sel)).join('')}</optgroup>` : '';
@@ -883,8 +884,8 @@ function libraryForm(selectId) {
     const html = `<div class="full lib-wrap">
         <div class="lib-left">
           <input type="search" id="lib-q" placeholder="Search devices">
-          <select id="lib-cat">${opt('', 'All categories', '')}${CATEGORIES.map(c => opt(c, c, '')).join('')}</select>
-          <div class="lib-new"><button type="button" class="btn btn-sm" data-lib-new="rack">+ New rack</button><button type="button" class="btn btn-sm" data-lib-new="single">+ New single</button></div>
+          <select id="lib-cat">${opt('', 'All categories', '')}${CATEGORIES.map(c => opt(c, categoryLabel(c), '')).join('')}</select>
+          <div class="lib-new"><button type="button" class="btn btn-sm" data-lib-new="rack">+ New fiber group</button><button type="button" class="btn btn-sm" data-lib-new="single">+ New single</button></div>
           <div id="lib-list" class="lib-list"></div>
         </div>
         <div class="lib-right" id="lib-edit"></div></div>`;
@@ -898,7 +899,7 @@ function libraryForm(selectId) {
             const makers = [...new Set(shown.map(d => d.manufacturer || 'Custom'))].sort((x, y) => x.localeCompare(y));
             list.innerHTML = makers.map(m => `<div class="group-label">${esc(m)}</div>` + shown.filter(d => (d.manufacturer || 'Custom') === m).map(d =>
                 `<div class="lib-item${current && current.id === d.id ? ' on' : ''}" data-lib-pick="${esc(d.id)}"><b>${esc(d.name)}</b>
-                  <span>${esc(d.kind === 'rack' ? 'Rack' : 'Single')} · ${d.ports.length}p · ${deviceStrands(d)}s</span></div>`).join('')).join('')
+                  <span>${esc(d.kind === 'rack' ? 'Fiber group' : 'Single')} · ${d.ports.length}p · ${deviceStrands(d)}s</span></div>`).join('')).join('')
                 || '<div class="empty">Nothing matches.</div>';
         };
         const drawEdit = () => {
@@ -927,8 +928,8 @@ function libraryForm(selectId) {
                 <label class="f"><span>Name</span><input type="text" data-d="name" value="${esc(d.name)}" placeholder="e.g. CV Shed"></label>
                 <label class="f"><span>Manufacturer</span><input type="text" data-d="manufacturer" value="${esc(d.manufacturer || '')}" placeholder="e.g. AJA"></label>
                 <label class="f"><span>Model</span><input type="text" data-d="model" value="${esc(d.model || '')}" placeholder="e.g. FiDO-4T-ST"></label>
-                <label class="f"><span>Category</span><select data-d="category">${CATEGORIES.map(c => opt(c, c, d.category || 'Other')).join('')}</select></label>
-                <label class="f"><span>Kind</span><select data-d="kind">${opt('rack', 'Rack (many ports)', d.kind)}${opt('single', 'Single channel', d.kind)}</select></label>
+                <label class="f"><span>Category</span><select data-d="category">${CATEGORIES.map(c => opt(c, categoryLabel(c), d.category || 'Other')).join('')}</select></label>
+                <label class="f"><span>Kind</span><select data-d="kind">${opt('rack', 'Fiber group (many ports)', d.kind)}${opt('single', 'Single channel', d.kind)}</select></label>
                 <label class="f"><span>Fiber</span><select data-d="mode">${opt('SM', 'Single mode', d.mode || 'SM')}${opt('MM', 'Multimode', d.mode)}</select></label>
                 <label class="f wide2"><span>Notes</span><input type="text" data-d="notes" value="${esc(d.notes || '')}"></label>
               </div>
