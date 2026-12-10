@@ -48,7 +48,7 @@ View › Copy Phone View Link gives the address to open on a phone.
    Name what it plugs into at each end of the fiber, and the port.
 
 4. **Devices** – place your gear at a location: a single channel (an AJA
-   FiDO, a BiDi SFP, a generic SDI ST or LC module) or a rack of ports (the
+   FiDO, a BiDi SFP, a generic SDI ST or LC module) or a fiber group of ports (the
    built-in **CV Shed**, in the order its panel reads: TX 1, RX 1 … TX 4,
    RX 4 (12G-SDI), Audio A and B on Sescom SES-X-FA2LXBT01 2+2 XLR units,
    Network A and B on BiDi SFPs behind the ST panel, and 3 × MultiDyne
@@ -86,6 +86,22 @@ a strand bad moves only the channel on it. "Re-pack every fiber" lays every
 fiber out again from strand 1 in channel order. A duplex pair transmits on
 its odd strand at the fiber's A end, so at the far end it is listed the
 other way round (TX/RX flip between ends).
+
+## NovaStar LED
+
+The library has the NovaStar H5 (three H_16xRJ45+2xfiber sending cards, Card 1–3 OPT 1–2) and H9 (five of those cards), and the CVT4K-S (OPT 1–2, with OPT 3–4 as their backups) and CVT10-S (OPT 1, OPT 2 backup) fiber converters. Every OPT holds a BiDi SFP on one LC strand: the H5/H9 take the purple B end, the CVTs the blue A end. Connecting an H5 to a CVT pairs Card 1 OPT 1 with OPT 1 and Card 1 OPT 2 with OPT 2; backup ports start unticked. Delete the OPT ports of cards that aren't fitted.
+
+## Patch mode
+
+The green **PATCH MODE** button (or P) asks **which fiber**, then **which end you're at**, with big buttons, then steps through that end's patches one at a time: the strand colours, the device, port and connector at your end, and where it goes at the far end. **Patched ✓** (or Enter) checks off your end and moves on; Back / Skip move without marking, Undo ✓ takes a mark back. Each end of a channel is checked off on its own, so one person at each end can patch the same fiber at once and see the other side's checks as they land.
+
+Type the **input signal** (at the sending end) or **output destination** (at the receiving end) if you like; they print next to the ports. Patched ends turn green with a ✓ on their own side of the diagram, strand map, printout and phone view, and each fiber's label counts them ("3/4 ends patched", "✓ all patched").
+
+**📱 Phone** in Patch mode shows a QR code to `/patch` on your network: the same fiber → end → patch flow on a phone. Phones may only check off patches and type those two notes; every other change still needs the computer running Open EIC. The QR code is drawn locally (bundled [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT), so it works on a show network with no internet.
+
+## Breakouts share a sheet
+
+Short fibers (12 strands or fewer) that fan out from one device to several places, like an H9 feeding CVTs at SL, Upstage and SR, are drawn together on one sheet: the device on the left, one bubble per fiber, each far device on the right. Longer fibers keep a sheet per pair of places.
 
 ## One of each A/B pair
 

@@ -1,8 +1,8 @@
 // Open EIC - devices, runs and the fiber that is added for them.
 //
 // The workflow: add locations, place devices at a location (a device is one
-// channel of something, or a rack of many ports), connect them with runs
-// (a whole rack to its twin, or a single add-on run either way), and the
+// channel of something, or a fiber group of many ports), connect them with runs
+// (a whole fiber group to its twin, or a single add-on run either way), and the
 // fiber between each pair of locations is added for you: sized to the
 // strands the runs need, its ends the connector most of the ports use (ST,
 // LC...), every strand numbered. Each run becomes an ordinary channel, so
@@ -17,9 +17,11 @@ export const PORT_DIRS = {
     duplex: { label: 'Duplex pair (TX + RX)', short: 'Duplex', strands: 2 },
 };
 
+// 'Rack' stays the stored value so saved libraries keep working; it shows as Fiber group.
+export const categoryLabel = c => (c === 'Rack' ? 'Fiber group' : c);
 export const CATEGORIES = ['Rack', 'Video', 'Network', 'Audio', 'Camera', 'Intercom', 'LED', 'Other'];
 
-// Label colours a port can wear on the rack (Network A blue, B purple...).
+// Label colours a port can wear on the fiber group (Network A blue, B purple...).
 export const PORT_COLORS = {
     '': 'None', blue: 'Blue', purple: 'Purple', red: 'Red', green: 'Green',
     yellow: 'Yellow', orange: 'Orange', white: 'White', black: 'Black', gray: 'Gray',
@@ -42,7 +44,7 @@ const P = (id, name, type, dir, connector, extra = {}) => ({
 });
 const nums = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1));
 const dev = (id, name, manufacturer, model, category, kind, ports, extra = {}) => ({
-    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 5,
+    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 9,
     ports: ports.map(p => { tidyPort(p); return p; }), ...extra,
 });
 
@@ -64,7 +66,7 @@ export function builtinLibrary() {
     return [
         // As the panel reads: TX 1, RX 1 ... RX 4, Audio A/B, Network A/B on
         // ST, then the three MultiDyne HUT-CP U2 camera units below.
-        dev('cv-shed', 'CV Shed', 'Control Video', 'Camera shed rack', 'Rack', 'rack', [
+        dev('cv-shed', 'CV Shed', 'Control Video', 'Camera shed', 'Rack', 'rack', [
             ...nums(4, n => [P(`tx${n}`, `TX ${n}`, 'sdi-12g', 'tx', 'ST'), P(`rx${n}`, `RX ${n}`, 'sdi-12g', 'rx', 'ST')]).flat(),
             P('auda', 'Audio A', 'audio', 'bidi', 'ST', { side: 'A', note: SESCOM }),
             P('audb', 'Audio B', 'audio', 'bidi', 'ST', { side: 'B', note: SESCOM }),
@@ -90,6 +92,23 @@ export function builtinLibrary() {
         aja('FiDO-TR', '3G-SDI single-mode LC fiber transceiver', 'duplex', 1, 'LC duplex', '3G-SDI'),
         aja('FiDO-T-12G', '12G-SDI to single-mode LC fiber transmitter', 'tx', 1, 'LC', '12G-SDI'),
         aja('FiDO-R-12G', 'Single-mode LC fiber to 12G-SDI receiver', 'rx', 1, 'LC', '12G-SDI'),
+        // NovaStar LED: each 10G OPT port holds a BiDi SFP (LC, one strand).
+        // The processors take the purple B end, the CVTs the blue A end, and a
+        // CVT turns one OPT back into the Ethernet ports the LED panels take.
+        // The H5/H9 carry H_16xRJ45+2xfiber sending cards: 2 OPT a card.
+        ...[['h5', 'H5', 3], ['h9', 'H9', 5]].map(([id, m, cards]) => dev(`novastar-${id}`, `NovaStar ${m}`, 'NovaStar', `${m} video wall splicer`, 'LED', 'rack',
+            nums(cards, c => nums(2, o => P(`c${c}o${o}`, `Card ${c} OPT ${o}`, 'led', 'bidi', 'LC',
+                { equip: 'LC', side: 'B', color: 'purple', note: `Card ${c}, BiDi SFP B end` }))).flat(),
+            { notes: `Set up with ${cards} H_16xRJ45+2xfiber sending cards, 2 OPT each (the 16 RJ45 are copper). Each OPT holds a BiDi SFP, purple B end, one strand to a CVT's blue A end. Delete the OPT ports of cards that aren't fitted.` })),
+        ...[['cvt4k-s', 'CVT4K-S', [['OPT 1', 'Ethernet 1–8'], ['OPT 2', 'Ethernet 9–16'], ['OPT 3', 'Backup of OPT 1'], ['OPT 4', 'Backup of OPT 2']], '16 Ethernet (Neutrik)'],
+            ['cvt10-s', 'CVT10-S', [['OPT 1', 'Ethernet 1–10'], ['OPT 2', 'Backup of OPT 1']], '10 Gigabit Ethernet']].map(([id, m, opts, eth]) =>
+            dev(`novastar-${id}`, `NovaStar ${m}`, 'NovaStar', `${m} fiber converter`, 'LED', 'rack',
+                opts.map(([name, note], i) => P(`o${i + 1}`, name, 'led', 'bidi', 'LC', { equip: 'LC', side: 'A', color: 'blue', note: `${note} · BiDi SFP A end` })),
+                { notes: `${eth} to the panels. Each OPT holds a BiDi SFP, blue A end, one strand to an H5/H9's purple B end. Backup OPTs start unticked when you connect.` })),
+        dev('bmd-mc-optical-12g', 'Blackmagic Mini Converter Optical Fiber 12G', 'Blackmagic Design', 'Mini Converter Optical Fiber 12G', 'Video', 'single', [
+            P('tx', 'Fiber TX', 'sdi-12g', 'tx', 'LC', { note: 'SDI in, out on fiber' }),
+            P('rx', 'Fiber RX', 'sdi-12g', 'rx', 'LC', { note: 'In from fiber, SDI out' }),
+        ], { notes: 'One 12G-SDI each way on a duplex LC SFP. TX and RX are their own strands, so they can go to different places.' }),
         dev('bidi-sfp', 'BiDi SFP (A end)', 'Generic', 'BiDi SFP, single strand, A end', 'Network', 'single', [P('p1', 'SFP', 'sfp-bidi', 'bidi', 'LC', { side: 'A' })],
             { notes: 'BiDi optics come in pairs: an A end meets a B end.' }),
         dev('bidi-sfp-b', 'BiDi SFP (B end)', 'Generic', 'BiDi SFP, single strand, B end', 'Network', 'single', [P('p1', 'SFP', 'sfp-bidi', 'bidi', 'LC', { side: 'B' })],
@@ -245,6 +264,7 @@ export function matchPorts(project, rackA, rackB) {
 export function firstOfPairs(rows) {
     const seen = new Set();
     for (const r of rows) {
+        if (/^backup\b/i.test(r.a.note || '') || /^backup\b/i.test(r.b?.note || '')) { r.on = false; continue; }
         const side = sideOf(r.a);
         if (!side || !r.on) continue;
         const key = `${r.a.type}|${r.a.name.replace(/\b[AB]\b/g, '').replace(/\s+/g, ' ').trim().toLowerCase()}`;

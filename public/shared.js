@@ -329,6 +329,36 @@ export function linkEndAtCableEnd(assignment, cableEnd) {
     return (cableEnd === 'a') === atA ? 'a' : 'b';
 }
 
+// Patch notes typed in Patch mode: the input signal sits at the sending end
+// (the A end of a duplex or BiDi channel), the output destination at the other.
+export const inputEnd = link => (link.flow === 'b2a' ? 'b' : 'a');
+export const patchSignal = (link, end) => (end === inputEnd(link) ? link.patchIn : link.patchOut) || '';
+
+// Patched is kept per channel end (patchedA / patchedB), so someone at each
+// end of a fiber can check off their own side. An older single 'patched'
+// counts for both ends.
+export const patchKey = end => (end === 'a' ? 'patchedA' : 'patchedB');
+export const endPatched = (ch, end) => !!(ch[patchKey(end)] || ch.patched);
+export function applyPatch(ch, body) {
+    if (ch.patched) { ch.patchedA = true; ch.patchedB = true; delete ch.patched; }
+    for (const k of ['patchedA', 'patchedB']) if (k in body) { if (body[k]) ch[k] = true; else delete ch[k]; }
+    for (const k of ['patchIn', 'patchOut']) {
+        if (!(k in body)) continue;
+        const v = String(body[k] ?? '').slice(0, 200);
+        if (v.trim()) ch[k] = v; else delete ch[k];
+    }
+    return ch;
+}
+
+// Every patch in sheet order: by fiber, then by first strand.
+export function patchOrder(project, result) {
+    const order = new Map((project.cables || []).map((c, i) => [c.id, i]));
+    return (project.channels || []).filter(ch => result.assignments[ch.id]).sort((x, y) => {
+        const a = result.assignments[x.id], b = result.assignments[y.id];
+        return (order.get(a.cableId) ?? 0) - (order.get(b.cableId) ?? 0) || Math.min(...a.strands) - Math.min(...b.strands);
+    });
+}
+
 export function esc(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, ch => (
         { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));

@@ -18,7 +18,7 @@ test('the library has the CV Shed, generic SDI ST/LC and the AJA ST fiber minis'
     // in panel order, as labelled
     assert.deepEqual(D('cv-shed').ports.map(x => x.name), ['TX 1', 'RX 1', 'TX 2', 'RX 2', 'TX 3', 'RX 3', 'TX 4', 'RX 4',
         'Audio A', 'Audio B', 'Network A', 'Network B', 'HUT 1', 'HUT 2', 'HUT 3']);
-    assert.equal(D('cv-shed').rev, 5);
+    assert.equal(D('cv-shed').rev, 9);
     for (const id of ['gen-sdi-tx-st', 'gen-sdi-rx-st', 'gen-sdi-tx-lc', 'gen-sdi-rx-lc', 'aja-fido-t-st', 'aja-fido-r-st', 'aja-fido-4t-st', 'aja-fido-4r-st']) assert.ok(D(id), id);
     assert.equal(D('aja-fido-4t-st').ports.length, 4);
     assert.ok(D('aja-fido-4t-st').ports.every(x => x.dir === 'tx' && x.connector === 'ST'));
@@ -351,4 +351,24 @@ test('connecting two sheds starts with one Network and one Audio, not both A and
     assert.ok(on.includes('TX 1') && on.includes('HUT 3'));
     // the B end is still offered, just not ticked
     assert.ok(rows.find(r => r.a.name === 'Network B').b);
+});
+
+test('NovaStar H5 to a CVT4K-S: BiDi B end to A end, one strand each, backups start unticked', () => {
+    assert.equal(deviceStrands(D('novastar-h5')), 6);
+    assert.equal(deviceStrands(D('novastar-h9')), 10);
+    assert.equal(deviceStrands(D('novastar-cvt10-s')), 2);
+    assert.ok(D('novastar-h5').ports.every(x => x.dir === 'bidi' && sideOf(x) === 'B' && x.color === 'purple'));
+    assert.ok(D('novastar-cvt4k-s').ports.every(x => x.dir === 'bidi' && sideOf(x) === 'A' && x.color === 'blue'));
+    const p = show();
+    const h = place(p, 'novastar-h5', 'H5', 'truck'), c = place(p, 'novastar-cvt4k-s', 'CVT 1', 'foh');
+    const rows = firstOfPairs(matchPorts(p, h, c).map(m => ({ ...m, on: !!m.b })));
+    // the first two OPTs feed the CVT's two main OPTs; its backups start unticked
+    const on = rows.filter(r => r.on).map(r => [r.a.name, r.b.name]);
+    assert.deepEqual(on, [['Card 1 OPT 1', 'OPT 1'], ['Card 1 OPT 2', 'OPT 2']]);
+    rows.filter(r => r.on).forEach(r => p.runs.push(makeRun(h, r.a, { rack: c, port: r.b })));
+    syncFibers(p, { locName: id => id, uid: () => Math.random().toString(36).slice(2) });
+    const r = autoAssign(p);
+    assert.equal(p.channels.length, 2);
+    assert.ok(p.channels.every(ch => r.assignments[ch.id].strands.length === 1));
+    assert.ok(!r.problems.some(x => x.level !== 'warn'));
 });
