@@ -577,7 +577,7 @@ const deviceOptions = (sel, filter = () => true) => CATEGORIES.map(cat => {
 
 function devicesPanelBody() {
     const racks = project.racks || [];
-    if (!racks.length) return '<div class="empty">Place your gear at each location: a CV Shed, an AJA FiDO, a BiDi SFP… Build or browse devices in the Device library.</div>';
+    if (!racks.length) return '<div class="empty">Place your gear at each location: a camera shed, an AJA FiDO, a BiDi SFP… Build or browse devices in the Device library.</div>';
     const used = usedPorts(project);
     return project.locations.map(l => {
         const here = racks.filter(r => r.locId === l.id);
@@ -659,10 +659,10 @@ function placeForm(r) {
       ${isNew ? `<label class="f full"><span>Device</span><select name="deviceId">${deviceOptions(r.deviceId)}</select></label>
         <p class="hint full" id="dev-info"></p>`
         : `<p class="hint full">${esc(r.model || r.deviceName)} · ${r.ports.length} ports. Its ports are a copy from the library. <button type="button" class="btn btn-sm" id="btn-refresh-ports">Reload ports from the library</button></p>`}
-      <label class="f"><span>Name in this show</span><input type="text" name="name" value="${esc(r.name)}" placeholder="e.g. CV Shed 1"></label>
+      <label class="f"><span>Name in this show</span><input type="text" name="name" value="${esc(r.name)}" placeholder="e.g. Camera Shed 1"></label>
       <label class="f"><span>Location</span><select name="locId">${locOptions(r.locId)}</select></label>
       ${isNew ? `<label class="f"><span>How many</span><input type="number" name="count" min="1" max="24" value="1"></label>
-        <p class="hint" style="align-self:end">More than one numbers them (CV Shed 1, CV Shed 2…).</p>` : ''}`;
+        <p class="hint" style="align-self:end">More than one numbers them (Camera Shed 1, Camera Shed 2…).</p>` : ''}`;
     const wire = root => {
         const sel = root.querySelector('[name=deviceId]');
         const info = () => {
@@ -935,7 +935,7 @@ function libraryForm(selectId) {
                 <td class="acts"><button type="button" class="btn btn-icon" data-up="${i}" title="Move up">↑</button><button type="button" class="btn btn-icon" data-copy="${i}" title="Duplicate (number steps up)">⧉</button><button type="button" class="btn btn-icon btn-danger" data-rm="${i}" title="Remove">✕</button></td></tr>`;
             ed.innerHTML = `
               <div class="lib-fields">
-                <label class="f"><span>Name</span><input type="text" data-d="name" value="${esc(d.name)}" placeholder="e.g. CV Shed"></label>
+                <label class="f"><span>Name</span><input type="text" data-d="name" value="${esc(d.name)}" placeholder="e.g. Camera Shed"></label>
                 <label class="f"><span>Manufacturer</span><input type="text" data-d="manufacturer" value="${esc(d.manufacturer || '')}" placeholder="e.g. AJA"></label>
                 <label class="f"><span>Model</span><input type="text" data-d="model" value="${esc(d.model || '')}" placeholder="e.g. FiDO-4T-ST"></label>
                 <label class="f"><span>Category</span><select data-d="category">${CATEGORIES.map(c => opt(c, categoryLabel(c), d.category || 'Other')).join('')}</select></label>

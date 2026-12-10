@@ -64,23 +64,10 @@ export function builtinLibrary() {
             : [P('p1', `SDI ${dir === 'tx' ? 'TX' : dir === 'rx' ? 'RX' : 'TRX'}`, dir === 'duplex' ? 'sdi-trx' : 'sdi', dir, conn, { note: rate })],
         { notes: name });
     return [
-        // house:begin (left out of the public release)
-        // As the panel reads: TX 1, RX 1 ... RX 4, Audio A/B, Network A/B on
-        // ST, then the three MultiDyne HUT-CP U2 camera units below.
-        dev('cv-shed', 'CV Shed', 'Control Video', 'Camera shed', 'Rack', 'rack', [
-            ...nums(4, n => [P(`tx${n}`, `TX ${n}`, 'sdi-12g', 'tx', 'ST'), P(`rx${n}`, `RX ${n}`, 'sdi-12g', 'rx', 'ST')]).flat(),
-            P('auda', 'Audio A', 'audio', 'bidi', 'ST', { side: 'A', note: SESCOM }),
-            P('audb', 'Audio B', 'audio', 'bidi', 'ST', { side: 'B', note: SESCOM }),
-            P('neta', 'Network A', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', side: 'A', color: 'blue', note: 'BiDi SFP' }),
-            P('netb', 'Network B', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', side: 'B', color: 'purple', note: 'BiDi SFP' }),
-            ...nums(3, n => P(`hut${n}`, `HUT ${n}`, 'camera', 'duplex', 'ST', { note: 'MultiDyne HUT-CP U2, fiber A + B' })),
-        ], { notes: 'Fiber panel all ST. Put one at each end, or one at the truck: its A ends meet the B ends of the other. '
-            + 'Copper on the front, not on the fiber: SDI IN/OUT 1–4 (BNC), Audio IN/OUT 1–4 (XLR), Network PoE ×7 + Network (etherCON) on a TP-Link Omada 8-port PoE switch.' }),
-        // house:end
         dev('multidyne-hut', 'MultiDyne HUT-CP U2', 'MultiDyne', 'HUT-CP U2 camera unit', 'Camera', 'single',
             [P('p1', 'HUT', 'camera', 'duplex', 'ST', { note: 'Fiber A + B' })]),
         // SDI boxes: eight each way on ST, no camera units.
-        ...[['12G', 'sdi-12g'], ['3G', 'sdi-3g']].map(([g, type]) => dev(`sdi-box-${g.toLowerCase()}`, `SDI Box ${g}`, 'Control Video', `SDI box, 8 × ${g}-SDI each way`, 'Rack', 'rack',
+        ...[['12G', 'sdi-12g'], ['3G', 'sdi-3g']].map(([g, type]) => dev(`sdi-box-${g.toLowerCase()}`, `SDI Box ${g}`, 'Generic', `SDI box, 8 × ${g}-SDI each way`, 'Rack', 'rack',
             nums(8, n => [P(`tx${n}`, `TX ${n}`, type, 'tx', 'ST'), P(`rx${n}`, `RX ${n}`, type, 'rx', 'ST')]).flat(),
             { notes: `8 × ${g}-SDI TX and 8 × RX on ST. No HUTs.` })),
         ...sdi('ST', '3G/12G-SDI'),

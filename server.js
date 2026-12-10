@@ -70,7 +70,8 @@ function getLibrary() {
     lib.devices = lib.devices.flatMap(d => {
         if (!d.builtin || d.edited) return [d];
         const now = latest.get(d.id);
-        if (!now) { changed = true; return []; }
+        // Gone from the code: keep the saved copy as the user's own device.
+        if (!now) { changed = true; return [{ ...d, builtin: false }]; }
         if ((d.rev || 1) < (now.rev || 1)) { changed = true; return [now]; }
         return [d];
     });
