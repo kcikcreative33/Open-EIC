@@ -87,6 +87,10 @@ fiber out again from strand 1 in channel order. A duplex pair transmits on
 its odd strand at the fiber's A end, so at the far end it is listed the
 other way round (TX/RX flip between ends).
 
+## NovaStar LED
+
+The library has the NovaStar H5 (one H_4xfiber sending card, OPT 1–4) and H9 (two cards, Card 1–2 OPT 1–4), and the CVT4K-S (OPT 1–2, with OPT 3–4 as their backups) and CVT10-S (OPT 1, OPT 2 backup) fiber converters. Every OPT is an LED signal on a duplex LC pair. Connecting an H5 to a CVT pairs OPT 1 with OPT 1, OPT 2 with OPT 2; backup ports start unticked. Add or remove OPT ports on the H5/H9 to match the cards fitted.
+
 ## One of each A/B pair
 
 Connecting two devices ticks only one end of each A/B pair to start: Network A but not Network B, Audio A but not Audio B. The other one is still listed in the Connect window, unticked, so you can add it whenever it's needed.

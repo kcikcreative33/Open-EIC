@@ -92,6 +92,22 @@ export function builtinLibrary() {
         aja('FiDO-TR', '3G-SDI single-mode LC fiber transceiver', 'duplex', 1, 'LC duplex', '3G-SDI'),
         aja('FiDO-T-12G', '12G-SDI to single-mode LC fiber transmitter', 'tx', 1, 'LC', '12G-SDI'),
         aja('FiDO-R-12G', 'Single-mode LC fiber to 12G-SDI receiver', 'rx', 1, 'LC', '12G-SDI'),
+        // NovaStar LED: the processors send on 10G OPT ports (duplex LC, SFP+);
+        // a CVT turns one OPT back into the Ethernet ports the LED panels take.
+        ...[['h5', 'H5', 1], ['h9', 'H9', 2]].map(([id, m, cards]) => dev(`novastar-${id}`, `NovaStar ${m}`, 'NovaStar', `${m} video wall splicer`, 'LED', 'rack',
+            nums(cards, c => nums(4, o => P(`c${c}o${o}`, cards > 1 ? `Card ${c} OPT ${o}` : `OPT ${o}`, 'led', 'duplex', 'LC duplex',
+                { note: `H_4xfiber sending card${cards > 1 ? ` ${c}` : ''}, 10G SFP+` }))).flat(),
+            { notes: `Set up with ${cards === 1 ? 'one H_4xfiber sending card (4 OPT)' : `two H_4xfiber sending cards (4 OPT each)`}. Add or remove OPT ports to match the cards fitted; an H_16xRJ45+2xfiber card adds 2 OPT. Each OPT is one duplex pair to a CVT or a panel.` })),
+        dev('novastar-cvt4k-s', 'NovaStar CVT4K-S', 'NovaStar', 'CVT4K-S fiber converter, single mode', 'LED', 'rack', [
+            P('o1', 'OPT 1', 'led', 'duplex', 'LC duplex', { note: 'Ethernet 1–8' }),
+            P('o2', 'OPT 2', 'led', 'duplex', 'LC duplex', { note: 'Ethernet 9–16' }),
+            P('o3', 'OPT 3', 'led', 'duplex', 'LC duplex', { note: 'Backup of OPT 1' }),
+            P('o4', 'OPT 4', 'led', 'duplex', 'LC duplex', { note: 'Backup of OPT 2' }),
+        ], { notes: '16 Ethernet (Neutrik) to the panels. 1310 nm, OS2, up to 10 km. Backup OPTs start unticked when you connect.' }),
+        dev('novastar-cvt10-s', 'NovaStar CVT10-S', 'NovaStar', 'CVT10-S fiber converter, single mode', 'LED', 'rack', [
+            P('o1', 'OPT 1', 'led', 'duplex', 'LC duplex', { note: 'Ethernet 1–10' }),
+            P('o2', 'OPT 2', 'led', 'duplex', 'LC duplex', { note: 'Backup of OPT 1' }),
+        ], { notes: '10 Gigabit Ethernet to the panels. 1310 nm, OS2, up to 10 km. Backup OPT starts unticked when you connect.' }),
         dev('bidi-sfp', 'BiDi SFP (A end)', 'Generic', 'BiDi SFP, single strand, A end', 'Network', 'single', [P('p1', 'SFP', 'sfp-bidi', 'bidi', 'LC', { side: 'A' })],
             { notes: 'BiDi optics come in pairs: an A end meets a B end.' }),
         dev('bidi-sfp-b', 'BiDi SFP (B end)', 'Generic', 'BiDi SFP, single strand, B end', 'Network', 'single', [P('p1', 'SFP', 'sfp-bidi', 'bidi', 'LC', { side: 'B' })],
@@ -247,6 +263,7 @@ export function matchPorts(project, rackA, rackB) {
 export function firstOfPairs(rows) {
     const seen = new Set();
     for (const r of rows) {
+        if (/^backup\b/i.test(r.a.note || '') || /^backup\b/i.test(r.b?.note || '')) { r.on = false; continue; }
         const side = sideOf(r.a);
         if (!side || !r.on) continue;
         const key = `${r.a.type}|${r.a.name.replace(/\b[AB]\b/g, '').replace(/\s+/g, ' ').trim().toLowerCase()}`;
