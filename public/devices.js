@@ -44,7 +44,7 @@ const P = (id, name, type, dir, connector, extra = {}) => ({
 });
 const nums = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1));
 const dev = (id, name, manufacturer, model, category, kind, ports, extra = {}) => ({
-    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 6,
+    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 7,
     ports: ports.map(p => { tidyPort(p); return p; }), ...extra,
 });
 
