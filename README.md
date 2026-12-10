@@ -89,7 +89,7 @@ other way round (TX/RX flip between ends).
 
 ## NovaStar LED
 
-The library has the NovaStar H5 (one H_4xfiber sending card, OPT 1–4) and H9 (two cards, Card 1–2 OPT 1–4), and the CVT4K-S (OPT 1–2, with OPT 3–4 as their backups) and CVT10-S (OPT 1, OPT 2 backup) fiber converters. Every OPT is an LED signal on a duplex LC pair. Connecting an H5 to a CVT pairs OPT 1 with OPT 1, OPT 2 with OPT 2; backup ports start unticked. Add or remove OPT ports on the H5/H9 to match the cards fitted.
+The library has the NovaStar H5 (three H_16xRJ45+2xfiber sending cards, Card 1–3 OPT 1–2) and H9 (five of those cards), and the CVT4K-S (OPT 1–2, with OPT 3–4 as their backups) and CVT10-S (OPT 1, OPT 2 backup) fiber converters. Every OPT is an LED signal on a duplex LC pair. Connecting an H5 to a CVT pairs Card 1 OPT 1 with OPT 1 and Card 1 OPT 2 with OPT 2; backup ports start unticked. Delete the OPT ports of cards that aren't fitted.
 
 ## One of each A/B pair
 

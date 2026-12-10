@@ -354,14 +354,15 @@ test('connecting two sheds starts with one Network and one Audio, not both A and
 });
 
 test('NovaStar H5 to a CVT4K-S: OPT to OPT on duplex pairs, backups start unticked', () => {
-    assert.equal(deviceStrands(D('novastar-h5')), 8);
-    assert.equal(deviceStrands(D('novastar-h9')), 16);
+    assert.equal(deviceStrands(D('novastar-h5')), 12);
+    assert.equal(deviceStrands(D('novastar-h9')), 20);
     assert.equal(deviceStrands(D('novastar-cvt10-s')), 4);
     const p = show();
     const h = place(p, 'novastar-h5', 'H5', 'truck'), c = place(p, 'novastar-cvt4k-s', 'CVT 1', 'foh');
     const rows = firstOfPairs(matchPorts(p, h, c).map(m => ({ ...m, on: !!m.b })));
-    assert.deepEqual(rows.map(r => [r.a.name, r.b && r.b.name, r.on]),
-        [['OPT 1', 'OPT 1', true], ['OPT 2', 'OPT 2', true], ['OPT 3', 'OPT 3', false], ['OPT 4', 'OPT 4', false]]);
+    // the first two OPTs feed the CVT's two main OPTs; its backups start unticked
+    const on = rows.filter(r => r.on).map(r => [r.a.name, r.b.name]);
+    assert.deepEqual(on, [['Card 1 OPT 1', 'OPT 1'], ['Card 1 OPT 2', 'OPT 2']]);
     rows.filter(r => r.on).forEach(r => p.runs.push(makeRun(h, r.a, { rack: c, port: r.b })));
     syncFibers(p, { locName: id => id, uid: () => Math.random().toString(36).slice(2) });
     const r = autoAssign(p);

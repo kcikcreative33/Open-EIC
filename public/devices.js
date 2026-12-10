@@ -94,10 +94,11 @@ export function builtinLibrary() {
         aja('FiDO-R-12G', 'Single-mode LC fiber to 12G-SDI receiver', 'rx', 1, 'LC', '12G-SDI'),
         // NovaStar LED: the processors send on 10G OPT ports (duplex LC, SFP+);
         // a CVT turns one OPT back into the Ethernet ports the LED panels take.
-        ...[['h5', 'H5', 1], ['h9', 'H9', 2]].map(([id, m, cards]) => dev(`novastar-${id}`, `NovaStar ${m}`, 'NovaStar', `${m} video wall splicer`, 'LED', 'rack',
-            nums(cards, c => nums(4, o => P(`c${c}o${o}`, cards > 1 ? `Card ${c} OPT ${o}` : `OPT ${o}`, 'led', 'duplex', 'LC duplex',
-                { note: `H_4xfiber sending card${cards > 1 ? ` ${c}` : ''}, 10G SFP+` }))).flat(),
-            { notes: `Set up with ${cards === 1 ? 'one H_4xfiber sending card (4 OPT)' : `two H_4xfiber sending cards (4 OPT each)`}. Add or remove OPT ports to match the cards fitted; an H_16xRJ45+2xfiber card adds 2 OPT. Each OPT is one duplex pair to a CVT or a panel.` })),
+        // These carry H_16xRJ45+2xfiber sending cards: 2 OPT a card.
+        ...[['h5', 'H5', 3], ['h9', 'H9', 5]].map(([id, m, cards]) => dev(`novastar-${id}`, `NovaStar ${m}`, 'NovaStar', `${m} video wall splicer`, 'LED', 'rack',
+            nums(cards, c => nums(2, o => P(`c${c}o${o}`, `Card ${c} OPT ${o}`, 'led', 'duplex', 'LC duplex',
+                { note: `16xRJ45+2xfiber card ${c}, 10G SFP+` }))).flat(),
+            { notes: `Set up with ${cards} H_16xRJ45+2xfiber sending cards, 2 OPT each (the 16 RJ45 are copper). Delete the OPT ports of cards that aren't fitted. Each OPT is one duplex pair to a CVT.` })),
         dev('novastar-cvt4k-s', 'NovaStar CVT4K-S', 'NovaStar', 'CVT4K-S fiber converter, single mode', 'LED', 'rack', [
             P('o1', 'OPT 1', 'led', 'duplex', 'LC duplex', { note: 'Ethernet 1–8' }),
             P('o2', 'OPT 2', 'led', 'duplex', 'LC duplex', { note: 'Ethernet 9–16' }),
