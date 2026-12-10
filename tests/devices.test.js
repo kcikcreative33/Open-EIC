@@ -18,7 +18,7 @@ test('the library has the CV Shed, generic SDI ST/LC and the AJA ST fiber minis'
     // in panel order, as labelled
     assert.deepEqual(D('cv-shed').ports.map(x => x.name), ['TX 1', 'RX 1', 'TX 2', 'RX 2', 'TX 3', 'RX 3', 'TX 4', 'RX 4',
         'Audio A', 'Audio B', 'Network A', 'Network B', 'HUT 1', 'HUT 2', 'HUT 3']);
-    assert.equal(D('cv-shed').rev, 8);
+    assert.equal(D('cv-shed').rev, 9);
     for (const id of ['gen-sdi-tx-st', 'gen-sdi-rx-st', 'gen-sdi-tx-lc', 'gen-sdi-rx-lc', 'aja-fido-t-st', 'aja-fido-r-st', 'aja-fido-4t-st', 'aja-fido-4r-st']) assert.ok(D(id), id);
     assert.equal(D('aja-fido-4t-st').ports.length, 4);
     assert.ok(D('aja-fido-4t-st').ports.every(x => x.dir === 'tx' && x.connector === 'ST'));

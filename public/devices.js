@@ -44,7 +44,7 @@ const P = (id, name, type, dir, connector, extra = {}) => ({
 });
 const nums = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1));
 const dev = (id, name, manufacturer, model, category, kind, ports, extra = {}) => ({
-    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 8,
+    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 9,
     ports: ports.map(p => { tidyPort(p); return p; }), ...extra,
 });
 
@@ -105,6 +105,10 @@ export function builtinLibrary() {
             dev(`novastar-${id}`, `NovaStar ${m}`, 'NovaStar', `${m} fiber converter`, 'LED', 'rack',
                 opts.map(([name, note], i) => P(`o${i + 1}`, name, 'led', 'bidi', 'LC', { equip: 'LC', side: 'A', color: 'blue', note: `${note} · BiDi SFP A end` })),
                 { notes: `${eth} to the panels. Each OPT holds a BiDi SFP, blue A end, one strand to an H5/H9's purple B end. Backup OPTs start unticked when you connect.` })),
+        dev('bmd-mc-optical-12g', 'Blackmagic Mini Converter Optical Fiber 12G', 'Blackmagic Design', 'Mini Converter Optical Fiber 12G', 'Video', 'single', [
+            P('tx', 'Fiber TX', 'sdi-12g', 'tx', 'LC', { note: 'SDI in, out on fiber' }),
+            P('rx', 'Fiber RX', 'sdi-12g', 'rx', 'LC', { note: 'In from fiber, SDI out' }),
+        ], { notes: 'One 12G-SDI each way on a duplex LC SFP. TX and RX are their own strands, so they can go to different places.' }),
         dev('bidi-sfp', 'BiDi SFP (A end)', 'Generic', 'BiDi SFP, single strand, A end', 'Network', 'single', [P('p1', 'SFP', 'sfp-bidi', 'bidi', 'LC', { side: 'A' })],
             { notes: 'BiDi optics come in pairs: an A end meets a B end.' }),
         dev('bidi-sfp-b', 'BiDi SFP (B end)', 'Generic', 'BiDi SFP, single strand, B end', 'Network', 'single', [P('p1', 'SFP', 'sfp-bidi', 'bidi', 'LC', { side: 'B' })],
