@@ -47,12 +47,66 @@ View › Copy Phone View Link gives the address to open on a phone.
    strands on that fiber (a pair starts on an odd strand) and keeps them.
    Name what it plugs into at each end of the fiber, and the port.
 
+4. **Devices** – place your gear at a location: a single channel (an AJA
+   FiDO, a BiDi SFP, a generic SDI ST or LC module) or a rack of ports (the
+   built-in **CV Shed**, in the order its panel reads: TX 1, RX 1 … TX 4,
+   RX 4 (12G-SDI), Audio A and B on Sescom SES-X-FA2LXBT01 2+2 XLR units,
+   Network A and B on BiDi SFPs behind the ST panel, and 3 × MultiDyne
+   HUT-CP U2 camera units).
+   **Device library** in the menu bar browses them by maker and category
+   and builds your own: name, maker, model, category, single or multimode,
+   and each port's signal, way (TX out of the device, RX in, BiDi, or a
+   duplex pair), panel connector and the gear's connector behind it. BiDi
+   optics and converters come in pairs, so a BiDi port is an **A** or a
+   **B** end, read from its name ("NET B 2" is a B end). A BiDi SFP or
+   audio-over-fiber port is always BiDi, so pick the signal and the rest
+   follows. SDI ports can be 12G-SDI or 3G-SDI: a run is named by its
+   slower end, so it reads 12G-SDI only when both ends are 12G (a 3G truck
+   to a 12G shed is 3G-SDI). Built in: the SDI Box 12G and SDI Box 3G, 8 ×
+   SDI each way on ST. The library lives in `data/library.json`.
+5. **Runs** – **Connect devices** joins a device to its twin at another
+   location: each TX meets the matching RX, and a BiDi A end meets a B end
+   (a CV Shed's Network A meets the other shed's Network B). Every BiDi end
+   is marked A or B on the drawing and the strand map, and a run with an A
+   at both ends is flagged in Issues.
+   **Single run** adds one add-on run either way, to a device port or to an
+   open end (a patch, the truck).
+6. **The fiber is added for you** – one fiber per pair of locations, sized
+   to the strands the runs need (a CV Shed to a CV Shed is a 24), its ends
+   the connector most ports use (ST, LC…), a converter noted where a port
+   differs. Strands are numbered device by device: TX first, then RX, then
+   BiDi, then pairs on odd strands, each device starting on a fresh pair,
+   and a run keeps its strands when others are added. Add your own fiber
+   between two locations and the runs use it instead; if it's full it says
+   so rather than splitting.
+
 Drag a channel onto another on the diagram or the strand map to swap their
 strands, or onto a spare strand on the strand map to move it there. Marking
 a strand bad moves only the channel on it. "Re-pack every fiber" lays every
 fiber out again from strand 1 in channel order. A duplex pair transmits on
 its odd strand at the fiber's A end, so at the far end it is listed the
 other way round (TX/RX flip between ends).
+
+## One of each A/B pair
+
+Connecting two devices ticks only one end of each A/B pair to start: Network A but not Network B, Audio A but not Audio B. The other one is still listed in the Connect window, unticked, so you can add it whenever it's needed.
+
+## Saving, undo and shortcuts
+
+Every change saves itself about a quarter second later; the menu bar shows "Saving…" then "✓ Saved" (or "Not saved" if the server can't be reached). Undo and Redo in the menu bar, or ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y on Windows/Linux), step back through the last 100 changes. Changes less than a moment apart, such as typing a name, undo together. Inside a text box, ⌘Z undoes the typing instead.
+
+| Key | Does |
+| --- | --- |
+| ⌘Z / ⇧⌘Z | Undo / redo |
+| ⌘S | Save now |
+| ⌘P | Print / PDF |
+| 1 2 3 | Diagram, Strand map, Issues |
+| D | Place a device |
+| C | Connect two devices |
+| R | Add a single run |
+| L | Device library |
+| ? | Show the shortcuts |
+| Esc | Close a window or popup |
 
 ## Tests
 

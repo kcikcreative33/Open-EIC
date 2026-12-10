@@ -86,6 +86,8 @@ export const GRADES = { SM: ['OS2', 'OS1'], MM: ['OM4', 'OM3', 'OM5', 'OM2', 'OM
 // takes (`strands`) and how they run (`flow`).
 export const CHANNEL_TYPES = [
     { id: 'sdi', label: 'SDI / BNC (one way)', short: 'SDI', strands: 1, flow: 'a2b' },
+    { id: 'sdi-12g', label: '12G-SDI (one way)', short: '12G-SDI', strands: 1, flow: 'a2b' },
+    { id: 'sdi-3g', label: '3G-SDI (one way)', short: '3G-SDI', strands: 1, flow: 'a2b' },
     { id: 'sdi-trx', label: 'SDI / BNC transceiver (TX + RX)', short: 'SDI TRX', strands: 2, flow: 'duplex' },
     { id: 'sfp', label: 'SFP / SFP+ (duplex)', short: 'SFP', strands: 2, flow: 'duplex' },
     { id: 'sfp-bidi', label: 'BiDi SFP (single strand)', short: 'BiDi SFP', strands: 1, flow: 'bidi' },
@@ -93,6 +95,7 @@ export const CHANNEL_TYPES = [
     { id: 'network', label: 'Network / Ethernet', short: 'Network', strands: 2, flow: 'duplex' },
     { id: 'dante', label: 'Dante / AES67', short: 'Dante', strands: 2, flow: 'duplex' },
     { id: 'madi', label: 'MADI', short: 'MADI', strands: 2, flow: 'duplex' },
+    { id: 'audio', label: 'Analog audio over fiber', short: 'Audio', strands: 1, flow: 'bidi' },
     { id: 'intercom', label: 'Intercom', short: 'Intercom', strands: 2, flow: 'duplex' },
     { id: 'camera', label: 'Camera (fiber camera / CCU)', short: 'Camera', strands: 2, flow: 'duplex' },
     { id: 'led', label: 'LED processor (OPT)', short: 'LED', strands: 2, flow: 'duplex' },
@@ -160,7 +163,10 @@ export function connectorText(c) {
 export function strandRole(link, i, end) {
     const n = link.strands || 1;
     const flow = link.flow || (n === 1 ? 'a2b' : 'duplex');
-    if (flow === 'bidi') return n > 1 ? `BiDi ${i + 1}` : 'BiDi';
+    if (flow === 'bidi') {
+        const side = end === 'a' ? link.aSide : end === 'b' ? link.bSide : '';
+        return n > 1 ? `BiDi ${i + 1}` : side ? `BiDi ${side}` : 'BiDi';
+    }
     if (flow === 'a2b' || flow === 'b2a') {
         const sends = (flow === 'a2b') === (end === 'a');
         return (sends ? 'TX' : 'RX') + (n > 1 ? ` ${i + 1}` : '');
@@ -243,12 +249,32 @@ export function autoAssign(project) {
     };
     const count = ch => Math.max(1, parseInt(ch.strands, 10) || 1);
 
+    // A channel that lost only some of its strands (one strand of a pair
+    // marked bad) keeps the good ones; only the lost ones are replaced.
+    const partial = new Map();
     for (const ch of channels) {
         const c = cables.find(x => x.id === ch.cableId);
         const want = (ch.assigned || []).map(Number);
-        if (!c || want.length !== count(ch)) continue;
+        if (!c || want.length !== count(ch) || new Set(want).size !== want.length || !want.every(s => s >= 1 && s <= c.strands)) continue;
         const busy = unavailable(c);
-        if (want.every(s => s >= 1 && s <= c.strands && !busy.has(s)) && new Set(want).size === want.length) take(ch, c, want);
+        const good = want.filter(s => !busy.has(s));
+        if (good.length === want.length) take(ch, c, want);
+        else if (good.length) { good.forEach(s => { usage[c.id][s] = ch.id; }); partial.set(ch.id, { c, want, good: new Set(good) }); }
+    }
+    for (const [id, { c, want, good }] of partial) {
+        const ch = channels.find(x => x.id === id);
+        const busy = unavailable(c);
+        const out = [], lost = [], now = [];
+        for (const s of want) {
+            if (good.has(s)) { out.push(s); continue; }
+            let r = 1;
+            while (r <= c.strands && (busy.has(r) || out.includes(r))) r++;
+            if (r > c.strands) break;
+            busy.add(r); out.push(r); lost.push(s); now.push(r);
+        }
+        if (out.length !== want.length) { good.forEach(s => { delete usage[c.id][s]; }); continue; }
+        take(ch, c, out, { split: true, moved: true });
+        problems.push({ linkId: ch.id, level: 'warn', msg: `Strand ${lost.join(', ')} ${lost.length > 1 ? 'were' : 'was'} bad or taken, so ${now.join(', ')} took ${lost.length > 1 ? 'their' : 'its'} place. The other strands stay.` });
     }
     for (const ch of channels) {
         if (assignments[ch.id]) continue;

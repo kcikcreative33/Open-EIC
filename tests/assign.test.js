@@ -53,7 +53,7 @@ test('a strand going bad moves only the channel on it', () => {
     p.cables[0].bad = [1];
     r = autoAssign(p);
     assert.deepEqual(r.assignments.k2.strands, [3, 4]);
-    assert.deepEqual(r.assignments.k1.strands, [5, 6]);
+    assert.deepEqual(r.assignments.k1.strands, [5, 2], 'only the bad strand is replaced');
     assert.ok(r.assignments.k1.moved);
     assert.ok(r.problems.some(x => x.linkId === 'k1' && x.level === 'warn'));
 });
