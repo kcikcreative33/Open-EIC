@@ -1,20 +1,23 @@
-// Open EIC - the device library and "Apply fiber".
+// Open EIC - devices, runs and the fiber that is added for them.
 //
-// A device is either one channel of something (a BiDi SFP, an SDI
-// transmitter) or a rack holding many. Each port says what it carries, which
-// way it runs from the rack it is in, how many strands it takes and the
-// connector on its panel. A show places devices at a location, names what is
-// at the far end, then applies a fiber to one or more of them: every port
-// becomes a channel on that fiber with its strands numbered for you.
-import { channelTypeOf, connectorAt } from './shared.js';
+// The workflow: add locations, place devices at a location (a device is one
+// channel of something, or a rack of many ports), connect them with runs
+// (a whole rack to its twin, or a single add-on run either way), and the
+// fiber between each pair of locations is added for you: sized to the
+// strands the runs need, its ends the connector most of the ports use (ST,
+// LC...), every strand numbered. Each run becomes an ordinary channel, so
+// the diagram, strand map, print and phone view draw it as before.
+import { channelTypeOf, connectorAt, kindOf } from './shared.js';
 
-// How a port runs, seen from the rack it is in.
+// How a port runs, seen from the device it is on.
 export const PORT_DIRS = {
-    tx: { label: 'TX (sends out of this rack)', short: 'TX', strands: 1 },
-    rx: { label: 'RX (comes into this rack)', short: 'RX', strands: 1 },
+    tx: { label: 'TX (sends out of this device)', short: 'TX', strands: 1 },
+    rx: { label: 'RX (comes into this device)', short: 'RX', strands: 1 },
     bidi: { label: 'BiDi (both ways on one strand)', short: 'BiDi', strands: 1 },
     duplex: { label: 'Duplex pair (TX + RX)', short: 'Duplex', strands: 2 },
 };
+
+export const CATEGORIES = ['Rack', 'Video', 'Network', 'Audio', 'Camera', 'Intercom', 'LED', 'Other'];
 
 // Label colours a port can wear on the rack (Network A blue, B purple...).
 export const PORT_COLORS = {
@@ -26,180 +29,303 @@ export const PORT_COLOR_HEX = {
     orange: '#F28020', white: '#F5F5F5', black: '#1A1A1A', gray: '#8A8A8A',
 };
 
-const pid = (() => { let n = 0; return p => `${p}${(++n).toString(36)}${Math.random().toString(36).slice(2, 6)}`; })();
-
-const port = (name, type, dir, connector, extra = {}) => ({
-    id: pid('p'), name, type, dir, strands: PORT_DIRS[dir].strands, connector, equip: '', color: '', ...extra,
-});
-
-// The devices every new library starts with.
-export function builtinLibrary() {
-    const hut = n => port(`HUT ${n}`, 'camera', 'duplex', 'ST', { note: 'Multidyne HUT' });
-    return [
-        {
-            id: 'cv-shed', name: 'CV Shed', kind: 'rack', builtin: true,
-            notes: 'Control Video camera shed rack. All fiber ports are ST.',
-            ports: [
-                ...[1, 2, 3, 4].map(n => port(`SDI TX ${n}`, 'sdi', 'tx', 'ST', { note: '12G-SDI' })),
-                ...[1, 2, 3, 4].map(n => port(`SDI RX ${n}`, 'sdi', 'rx', 'ST', { note: '12G-SDI' })),
-                port('Network A', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', color: 'blue', note: 'BiDi SFP' }),
-                port('Network B', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', color: 'purple', note: 'BiDi SFP' }),
-                port('Audio A', 'audio', 'bidi', 'ST', { note: '2x2 analog XLR' }),
-                port('Audio B', 'audio', 'bidi', 'ST', { note: '2x2 analog XLR' }),
-                hut(1), hut(2), hut(3),
-            ],
-        },
-        { id: 'multidyne-hut', name: 'Multidyne HUT', kind: 'single', builtin: true, notes: '', ports: [port('HUT', 'camera', 'duplex', 'ST')] },
-        { id: 'bidi-sfp', name: 'BiDi SFP', kind: 'single', builtin: true, notes: '', ports: [port('SFP', 'sfp-bidi', 'bidi', 'LC')] },
-        { id: 'sdi-tx', name: 'SDI fiber TX', kind: 'single', builtin: true, notes: '', ports: [port('SDI TX', 'sdi', 'tx', 'ST')] },
-        { id: 'sdi-rx', name: 'SDI fiber RX', kind: 'single', builtin: true, notes: '', ports: [port('SDI RX', 'sdi', 'rx', 'ST')] },
-    ];
-}
+let seq = 0;
+export const newId = p => `${p}${(++seq).toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
 export const portStrands = p => (p.dir === 'duplex' ? 2 : 1);
 export const deviceStrands = d => (d.ports || []).reduce((n, p) => n + portStrands(p), 0);
 
-// The name a port has at the far end: TX there is RX here, and back.
+// ---- Built-in library ------------------------------------------------------
+// Ids are fixed so a library saved on disk picks up new built-ins later.
+const P = (id, name, type, dir, connector, extra = {}) => ({
+    id, name, type, dir, strands: PORT_DIRS[dir].strands, connector, equip: '', color: '', note: '', ...extra,
+});
+const nums = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1));
+const dev = (id, name, manufacturer, model, category, kind, ports, extra = {}) => ({
+    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 2, ports, ...extra,
+});
+
+export function builtinLibrary() {
+    const sdi = (conn, rate) => [
+        dev(`gen-sdi-tx-${conn.toLowerCase()}`, `SDI fiber TX (${conn})`, 'Generic', `SDI to fiber transmitter, ${conn}`, 'Video', 'single',
+            [P('p1', 'SDI TX', 'sdi', 'tx', conn, { note: rate })]),
+        dev(`gen-sdi-rx-${conn.toLowerCase()}`, `SDI fiber RX (${conn})`, 'Generic', `Fiber to SDI receiver, ${conn}`, 'Video', 'single',
+            [P('p1', 'SDI RX', 'sdi', 'rx', conn, { note: rate })]),
+        dev(`gen-sdi-tr-${conn.toLowerCase()}`, `SDI fiber transceiver (${conn})`, 'Generic', `SDI fiber transceiver, ${conn}`, 'Video', 'single',
+            [P('p1', 'SDI TRX', 'sdi-trx', 'duplex', conn === 'LC' ? 'LC duplex' : conn, { note: rate })]),
+    ];
+    const aja = (model, name, dir, n, conn, rate) => dev(`aja-${model.toLowerCase()}`, `AJA ${model}`, 'AJA', model, 'Video', n > 1 ? 'rack' : 'single',
+        n > 1 ? nums(n, i => P(`p${i}`, `SDI ${dir === 'tx' ? 'TX' : 'RX'} ${i}`, 'sdi', dir, conn, { note: rate }))
+            : [P('p1', `SDI ${dir === 'tx' ? 'TX' : dir === 'rx' ? 'RX' : 'TRX'}`, dir === 'duplex' ? 'sdi-trx' : 'sdi', dir, conn, { note: rate })],
+        { notes: name });
+    return [
+        dev('cv-shed', 'CV Shed', 'Control Video', 'Camera shed rack', 'Rack', 'rack', [
+            ...nums(4, n => P(`tx${n}`, `SDI TX ${n}`, 'sdi', 'tx', 'ST', { note: '12G-SDI' })),
+            ...nums(4, n => P(`rx${n}`, `SDI RX ${n}`, 'sdi', 'rx', 'ST', { note: '12G-SDI' })),
+            P('neta', 'Network A', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', color: 'blue', note: 'BiDi SFP' }),
+            P('netb', 'Network B', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', color: 'purple', note: 'BiDi SFP' }),
+            P('auda', 'Audio A', 'audio', 'bidi', 'ST', { note: '2x2 analog XLR' }),
+            P('audb', 'Audio B', 'audio', 'bidi', 'ST', { note: '2x2 analog XLR' }),
+            ...nums(3, n => P(`hut${n}`, `HUT ${n}`, 'camera', 'duplex', 'ST', { note: 'Multidyne HUT' })),
+        ], { notes: 'All fiber ports are ST. Put one at each end, or one at the truck.' }),
+        dev('multidyne-hut', 'Multidyne HUT', 'Multidyne', 'HUT', 'Camera', 'single', [P('p1', 'HUT', 'camera', 'duplex', 'ST')]),
+        ...sdi('ST', '3G/12G-SDI'),
+        ...sdi('LC', '3G/12G-SDI'),
+        aja('FiDO-T-ST', '1-channel 3G-SDI to single-mode ST fiber transmitter', 'tx', 1, 'ST', '3G-SDI'),
+        aja('FiDO-R-ST', '1-channel single-mode ST fiber to 3G-SDI receiver', 'rx', 1, 'ST', '3G-SDI'),
+        aja('FiDO-4T-ST', '4-channel 3G-SDI to single-mode ST fiber transmitter', 'tx', 4, 'ST', '3G-SDI'),
+        aja('FiDO-4R-ST', '4-channel single-mode ST fiber to 3G-SDI receiver', 'rx', 4, 'ST', '3G-SDI'),
+        aja('FiDO-T', '1-channel 3G-SDI to single-mode LC fiber transmitter', 'tx', 1, 'LC', '3G-SDI'),
+        aja('FiDO-R', '1-channel single-mode LC fiber to 3G-SDI receiver', 'rx', 1, 'LC', '3G-SDI'),
+        aja('FiDO-TR', '3G-SDI single-mode LC fiber transceiver', 'duplex', 1, 'LC duplex', '3G-SDI'),
+        aja('FiDO-T-12G', '12G-SDI to single-mode LC fiber transmitter', 'tx', 1, 'LC', '12G-SDI'),
+        aja('FiDO-R-12G', 'Single-mode LC fiber to 12G-SDI receiver', 'rx', 1, 'LC', '12G-SDI'),
+        dev('bidi-sfp', 'BiDi SFP', 'Generic', 'BiDi SFP, single strand', 'Network', 'single', [P('p1', 'SFP', 'sfp-bidi', 'bidi', 'LC')]),
+        dev('duplex-sfp', 'Duplex SFP', 'Generic', 'SFP / SFP+ duplex', 'Network', 'single', [P('p1', 'SFP', 'sfp', 'duplex', 'LC duplex')]),
+    ];
+}
+
+// ---- Names -------------------------------------------------------------------
+// The name a port has at the other end: TX there is RX here, and back.
 export function mirrorName(name) {
     return String(name || '').replace(/\b(TX|RX|Tx|Rx|tx|rx)\b/g, m => (
         { TX: 'RX', RX: 'TX', Tx: 'Rx', Rx: 'Tx', tx: 'rx', rx: 'tx' }[m]));
 }
 
-// Ports grouped the way strands are numbered: everything that sends first,
-// then everything that receives, then single-strand BiDi, then duplex pairs
-// (each pair on an odd strand). Panel order holds inside each group.
-const GROUP = { tx: 0, rx: 1, bidi: 2, duplex: 3 };
-export function numberingOrder(ports) {
-    return ports.map((p, i) => ({ p, i })).sort((x, y) => (GROUP[x.p.dir] - GROUP[y.p.dir]) || (x.i - y.i)).map(x => x.p);
+// "Network A (LC → ST)": what the gear plugs in with when the panel converts it.
+export function portLabel(p) {
+    return p.equip && p.equip !== p.connector ? `${p.name} (${p.equip} → ${p.connector})` : p.name;
 }
 
-// A placed device: the ports it holds (a copy, so the show opens anywhere),
-// where it is and what is at the far end.
-export function placeDevice(device, { name, locId, farLocId, farName, farDeviceId }) {
+// Two ports can meet on a run when one sends what the other takes.
+export function compatible(a, b) {
+    const pair = { tx: 'rx', rx: 'tx', bidi: 'bidi', duplex: 'duplex' };
+    return pair[a.dir] === b.dir;
+}
+
+// A device placed in a show: a copy of its ports (so the show opens anywhere)
+// at one location.
+export function placeDevice(device, { name, locId }) {
     return {
-        id: pid('r'), deviceId: device.id, deviceName: device.name, kind: device.kind,
-        name: name || device.name, locId: locId || '', farLocId: farLocId || '', farName: farName || '',
-        farDeviceId: farDeviceId || '',
+        id: newId('r'), deviceId: device.id, deviceName: device.name,
+        model: [device.manufacturer, device.model].filter(Boolean).join(' '),
+        kind: device.kind, mode: device.mode || 'SM',
+        name: name || device.name, locId: locId || '',
         ports: (device.ports || []).map(p => ({ ...p })),
     };
 }
 
-// The free, good strands of a fiber, given the channels already on it.
-export function freeStrands(project, cable, ignoreChannelIds = new Set()) {
-    const busy = new Set((cable.bad || []).map(Number));
-    for (const ch of project.channels || []) {
-        if (ch.cableId === cable.id && !ignoreChannelIds.has(ch.id)) (ch.assigned || []).forEach(s => busy.add(Number(s)));
+// Ports of a device already on a run.
+export function usedPorts(project) {
+    const used = new Set();
+    for (const r of project.runs || []) {
+        used.add(`${r.a.rackId}:${r.a.portId}`);
+        if (r.b.rackId) used.add(`${r.b.rackId}:${r.b.portId}`);
     }
+    return used;
+}
+
+// Pair every free port of A with the free port of B that has its mirrored
+// name (SDI TX 1 -> SDI RX 1, Network A -> Network A); failing that, the
+// next free compatible port of B, in panel order.
+export function matchPorts(project, rackA, rackB) {
+    const used = usedPorts(project);
+    const freeB = (rackB ? rackB.ports : []).filter(p => !used.has(`${rackB.id}:${p.id}`));
+    const taken = new Set();
     const out = [];
-    for (let s = 1; s <= cable.strands; s++) if (!busy.has(s)) out.push(s);
+    for (const p of rackA.ports) {
+        if (used.has(`${rackA.id}:${p.id}`)) continue;
+        if (!rackB) { out.push({ a: p, b: null }); continue; }
+        const want = mirrorName(p.name).toLowerCase();
+        let q = freeB.find(x => !taken.has(x.id) && compatible(p, x) && x.name.toLowerCase() === want);
+        if (!q) q = freeB.find(x => !taken.has(x.id) && compatible(p, x) && x.name.toLowerCase() === p.name.toLowerCase());
+        if (!q) q = freeB.find(x => !taken.has(x.id) && compatible(p, x));
+        if (q) taken.add(q.id);
+        out.push({ a: p, b: q || null });
+    }
     return out;
 }
 
-// Which end of a fiber a placed device sits at: 'a', 'b' or null.
-export function endOf(cable, rack) {
-    if (cable.fromLoc === rack.locId && (!rack.farLocId || cable.toLoc === rack.farLocId)) return 'a';
-    if (cable.toLoc === rack.locId && (!rack.farLocId || cable.fromLoc === rack.farLocId)) return 'b';
-    return null;
-}
-
-// Works out what applying fibers to placed devices would do, without
-// changing anything. `racks` in the order picked; `cableIds` the fibers to
-// fill, in order (a second one only when the user agreed to split).
-// Options: align (1 or 2: each device starts on a fresh pair; 12: on the
-// next 12-strand boundary).
-// Returns { rows:[{rack, port, cableId, strands}], needed, free, fits,
-//   short, split, problems:[...] }.
-export function planApply(project, racks, cableIds, opts = {}) {
-    const align = opts.align || 2;
-    const cables = cableIds.map(id => (project.cables || []).find(c => c.id === id)).filter(Boolean);
-    const problems = [];
-    const ignore = new Set((project.channels || []).filter(ch => racks.some(r => r.id === ch.rackId)).map(ch => ch.id));
-    const pool = cables.map(c => ({ c, free: new Set(freeStrands(project, c, ignore)), cursor: 1 }));
-    const needed = racks.reduce((n, r) => n + deviceStrands(r), 0);
-    const free = pool.reduce((n, x) => n + x.free.size, 0);
-    for (const r of racks) {
-        for (const x of pool) if (!endOf(x.c, r)) problems.push(`${x.c.name} doesn't run between ${r.name}'s location and its far end.`);
-    }
-    const rows = [];
-    let at = 0;
-    const roundUp = (s, a) => (a <= 1 ? s : Math.ceil((s - 1) / a) * a + 1);
-    const take = (x, n, start) => {
-        for (let s = start; s + n - 1 <= x.c.strands; s += (n === 2 ? 2 : 1)) {
-            if (n === 2 && s % 2 === 0) continue;
-            const run = Array.from({ length: n }, (_, k) => s + k);
-            if (run.every(v => x.free.has(v))) return run;
-        }
-        return null;
-    };
-    let short = 0;
-    for (const r of racks) {
-        let first = true;
-        for (const p of numberingOrder(r.ports || [])) {
-            const n = portStrands(p);
-            let got = null;
-            while (at < pool.length && !got) {
-                const x = pool[at];
-                const start = first ? roundUp(x.cursor, align) : x.cursor;
-                got = take(x, n, start);
-                if (!got && first && start !== x.cursor) got = take(x, n, x.cursor);
-                if (!got) got = take(x, n, 1);
-                if (got) {
-                    got.forEach(s => x.free.delete(s));
-                    x.cursor = got[got.length - 1] + 1;
-                    rows.push({ rack: r, port: p, cableId: x.c.id, strands: got });
-                } else at++;
-            }
-            if (!got) { short += n; rows.push({ rack: r, port: p, cableId: '', strands: [] }); }
-            first = false;
-        }
-    }
-    const used = new Set(rows.filter(x => x.cableId).map(x => x.cableId));
-    return { rows, needed, free, fits: short === 0, short, split: used.size > 1, problems: [...new Set(problems)] };
-}
-
-// The channel a planned row becomes. The device's end of the fiber gets its
-// own name and port; the far end gets the far name and the mirrored port.
-export function channelFromRow(project, row) {
-    const { rack: r, port: p } = row;
-    const c = (project.cables || []).find(x => x.id === row.cableId);
-    const end = c ? endOf(c, r) || 'a' : 'a';
-    const t = channelTypeOf(p.type);
-    let flow = p.dir === 'duplex' ? 'duplex' : p.dir === 'bidi' ? 'bidi' : null;
-    if (!flow) flow = (p.dir === 'tx') === (end === 'a') ? 'a2b' : 'b2a';
-    const here = { name: r.name, port: portLabel(p) };
-    const there = { name: r.farName || '', port: r.farDeviceId || r.farName ? mirrorPortLabel(p) : '' };
-    const [A, B] = end === 'a' ? [here, there] : [there, here];
-    const conv = cableEnd => {
-        if (!c) return '';
-        const atDevice = cableEnd === end;
-        if (!atDevice && !r.farDeviceId) return '';
-        return p.connector && p.connector !== connectorAt(c, cableEnd) ? p.connector : '';
-    };
+export function makeRun(rackA, portA, far) {
     return {
-        id: pid('c'), rackId: r.id, portId: p.id,
-        name: `${r.name} ${p.name}`, type: p.type || 'other', strands: portStrands(p), flow,
-        cableId: row.cableId, assigned: [...row.strands],
-        aName: A.name, aPort: A.port, bName: B.name, bPort: B.port,
-        aConv: conv('a'), bConv: conv('b'),
-        color: p.color || '',
+        id: newId('u'),
+        a: { rackId: rackA.id, portId: portA.id },
+        b: far.rack ? { rackId: far.rack.id, portId: far.port.id, locId: far.rack.locId, name: '' }
+            : { rackId: '', portId: '', locId: far.locId, name: far.name || '' },
     };
 }
 
-// "Network A (LC → ST)": a port shows what the gear plugs in with when the
-// panel converts it.
-export function portLabel(p) {
-    return p.equip && p.equip !== p.connector ? `${p.name} (${p.equip} → ${p.connector})` : p.name;
-}
-function mirrorPortLabel(p) { return portLabel({ ...p, name: mirrorName(p.name) }); }
+// ---- Fiber -------------------------------------------------------------------
+const pairKey = (x, y) => [x, y].sort().join('|');
+const cableKey = c => pairKey(c.fromLoc, c.toLoc);
+const GROUP = { tx: 0, rx: 1, bidi: 2, duplex: 3 };
+const MAX_AUTO = 144;
 
-// Apply a plan: the devices' old channels go and the new ones take their
-// place, each holding its strands.
-export function applyPlan(project, plan) {
-    const ids = new Set(plan.rows.map(x => x.rack.id));
-    project.channels = (project.channels || []).filter(ch => !ids.has(ch.rackId));
-    const made = plan.rows.filter(x => x.cableId).map(row => channelFromRow(project, row));
-    project.channels.push(...made);
-    return made;
+// A run with its ends looked up; null when an end is gone.
+export function runEnds(project, run) {
+    const racks = project.racks || [];
+    const rackA = racks.find(r => r.id === run.a.rackId);
+    const portA = rackA && rackA.ports.find(p => p.id === run.a.portId);
+    if (!rackA || !portA) return null;
+    const rackB = run.b.rackId ? racks.find(r => r.id === run.b.rackId) : null;
+    const portB = rackB ? rackB.ports.find(p => p.id === run.b.portId) : null;
+    if (run.b.rackId && (!rackB || !portB)) return null;
+    const locA = rackA.locId, locB = rackB ? rackB.locId : run.b.locId;
+    if (!locA || !locB || locA === locB) return null;
+    return { run, rackA, portA, rackB, portB, locA, locB, farName: rackB ? rackB.name : run.b.name };
+}
+
+// The connector most of the strands at one end of a fiber plug into.
+function commonConnector(list) {
+    const tally = new Map();
+    list.forEach(([conn, n]) => { if (conn) tally.set(conn, (tally.get(conn) || 0) + n); });
+    let best = '', most = 0;
+    for (const [k, v] of tally) if (v > most) { best = k; most = v; }
+    return best;
+}
+// "LC duplex" and "LC" are the same connector on a fan-out end.
+const sameConn = (x, y) => String(x || '').replace(/ duplex$/, '') === String(y || '').replace(/ duplex$/, '');
+
+// Brings the fiber in line with the runs. For each pair of locations the
+// runs need, the runs go on the fibers the user added between them; if there
+// are none, on one fiber added for them (auto), sized to fit. A run keeps
+// the strands it holds; a new one takes the next free ones: device by
+// device, TX first, then RX, then BiDi, then pairs on odd strands, each
+// device starting on a fresh pair. Returns the problems.
+export function syncFibers(project, { locName = id => id, uid = () => newId('c') } = {}) {
+    const p = project;
+    p.runs = p.runs || []; p.channels = p.channels || []; p.cables = p.cables || []; p.racks = p.racks || [];
+    const problems = [];
+    const ends = p.runs.map(r => runEnds(p, r)).filter(Boolean);
+    const live = new Set(ends.map(e => e.run.id));
+    p.channels = p.channels.filter(ch => !ch.runId || live.has(ch.runId));
+    const chOf = new Map(p.channels.filter(ch => ch.runId).map(ch => [ch.runId, ch]));
+    const rackOrder = new Map(p.racks.map((r, i) => [r.id, i]));
+
+    const groups = new Map();
+    ends.forEach(e => { const k = pairKey(e.locA, e.locB); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); });
+
+    for (const [key, list] of groups) {
+        const manual = p.cables.filter(c => !c.auto && cableKey(c) === key);
+        let auto = p.cables.find(c => c.auto && cableKey(c) === key);
+        if (!manual.length && !auto) {
+            const e0 = list[0];
+            auto = { id: uid(), auto: true, autoSize: true, name: `${locName(e0.locA)} ⇄ ${locName(e0.locB)}`, kind: 'tac', strands: 12,
+                mode: 'SM', grade: 'OS2', unit: 'ft', length: '', connA: '', connB: '', fromLoc: e0.locA, toLoc: e0.locB,
+                labels: 'colors', subunits: false, bad: [], notes: '' };
+            p.cables.push(auto);
+        }
+        const pool = [...manual, ...(manual.length ? [] : [auto])];
+        const runIds = new Set(list.map(e => e.run.id));
+        const cap = c => (c.auto && c.autoSize !== false ? MAX_AUTO : c.strands);
+        const busy = new Map(pool.map(c => {
+            const s = new Set((c.bad || []).map(Number));
+            p.channels.forEach(ch => { if (ch.cableId === c.id && !runIds.has(ch.runId)) (ch.assigned || []).forEach(v => s.add(Number(v))); });
+            return [c.id, s];
+        }));
+        // Runs that hold good strands on a fiber of this pair keep them.
+        const fresh = [];
+        for (const e of list) {
+            const ch = chOf.get(e.run.id);
+            const n = portStrands(e.portA);
+            const c = ch && pool.find(x => x.id === ch.cableId);
+            const want = ch ? (ch.assigned || []).map(Number) : [];
+            if (c && want.length === n && want.every(s => s >= 1 && s <= cap(c) && !busy.get(c.id).has(s))) {
+                want.forEach(s => busy.get(c.id).add(s));
+                e.cable = c; e.strands = want;
+            } else fresh.push(e);
+        }
+        // New runs, in numbering order.
+        fresh.sort((x, y) => ((rackOrder.get(x.rackA.id) ?? 0) - (rackOrder.get(y.rackA.id) ?? 0))
+            || (GROUP[x.portA.dir] - GROUP[y.portA.dir]) || (x.rackA.ports.indexOf(x.portA) - y.rackA.ports.indexOf(y.portA)));
+        const cursor = new Map(pool.map(c => [c.id, 1]));
+        let lastRack = null;
+        for (const e of fresh) {
+            const n = portStrands(e.portA);
+            const newDevice = e.rackA.id !== lastRack;
+            lastRack = e.rackA.id;
+            let got = null;
+            for (const c of pool) {
+                const free = s => s >= 1 && s <= cap(c) && !busy.get(c.id).has(s);
+                const from = start => {
+                    for (let s = start; s + n - 1 <= cap(c); s++) {
+                        if (n === 2 && s % 2 === 0) continue;
+                        const run = Array.from({ length: n }, (_, k) => s + k);
+                        if (run.every(free)) return run;
+                    }
+                    return null;
+                };
+                let start = cursor.get(c.id);
+                if (newDevice && start % 2 === 0) start++;
+                got = from(start) || from(1);
+                if (got) { e.cable = c; e.strands = got; got.forEach(s => busy.get(c.id).add(s)); cursor.set(c.id, got[got.length - 1] + 1); break; }
+            }
+            if (!got) {
+                e.cable = null; e.strands = [];
+                const names = pool.map(c => c.name).join(' and ');
+                problems.push({ runId: e.run.id, msg: `${names} ${pool.length > 1 ? 'are' : 'is'} full. Add another fiber between ${locName(e.locA)} and ${locName(e.locB)}.` });
+            }
+        }
+        // The auto fiber: its strand count and its end connectors.
+        if (auto && !manual.length && auto.autoSize !== false) {
+            const top = Math.max(0, ...list.filter(e => e.cable === auto).flatMap(e => e.strands));
+            const counts = kindOf(auto.kind).counts.length > 1 ? kindOf(auto.kind).counts : kindOf('tac').counts;
+            auto.strands = counts.find(n => n >= top) || top;
+            const at = end => list.filter(e => e.cable === auto).flatMap(e => {
+                const out = [];
+                const aEnd = e.locA === auto.fromLoc ? 'a' : 'b';
+                if (aEnd === end) out.push([e.portA.connector, portStrands(e.portA)]);
+                else if (e.portB) out.push([e.portB.connector, portStrands(e.portB)]);
+                return out;
+            });
+            const cA = commonConnector(at('a')), cB = commonConnector(at('b'));
+            auto.connA = cA || cB || auto.connA || 'ST';
+            auto.connB = cB && cB !== auto.connA ? cB : '';
+            if (list.every(e => e.rackA.mode === 'MM' && (!e.rackB || e.rackB.mode === 'MM'))) { auto.mode = 'MM'; if (!/^OM/.test(auto.grade)) auto.grade = 'OM4'; }
+        }
+        // Each run's channel.
+        for (const e of list) {
+            let ch = chOf.get(e.run.id);
+            if (!ch) { ch = { id: uid(), runId: e.run.id }; p.channels.push(ch); chOf.set(e.run.id, ch); }
+            const c = e.cable;
+            const aEnd = !c || e.locA === c.fromLoc ? 'a' : 'b';
+            const dir = e.portA.dir;
+            const flow = dir === 'duplex' ? 'duplex' : dir === 'bidi' ? 'bidi' : (dir === 'tx') === (aEnd === 'a') ? 'a2b' : 'b2a';
+            const here = { name: e.rackA.name, port: portLabel(e.portA), conn: e.portA.connector };
+            const there = { name: e.farName || locName(e.locB), port: e.portB ? portLabel(e.portB) : mirrorName(e.portA.name), conn: e.portB ? e.portB.connector : '' };
+            const [A, B] = aEnd === 'a' ? [here, there] : [there, here];
+            const conv = (side, end) => (c && side.conn && !sameConn(side.conn, connectorAt(c, end)) ? side.conn : '');
+            Object.assign(ch, {
+                name: e.run.name || `${e.rackA.name} ${e.portA.name}`,
+                type: e.portA.type || 'other', strands: portStrands(e.portA), flow,
+                cableId: c ? c.id : '', assigned: [...e.strands],
+                aName: A.name, aPort: A.port, bName: B.name, bPort: B.port,
+                aConv: conv(A, 'a'), bConv: conv(B, 'b'), color: e.portA.color || '',
+                rackId: e.rackA.id, portId: e.portA.id,
+            });
+        }
+    }
+    // An auto fiber with nothing left on it goes.
+    const hasManual = k => p.cables.some(c => !c.auto && cableKey(c) === k);
+    p.cables = p.cables.filter(c => !c.auto || (groups.has(cableKey(c)) && !hasManual(cableKey(c))) || p.channels.some(ch => ch.cableId === c.id));
+    return problems;
+}
+
+// Shows from the first device build placed a device with a far end and
+// applied a fiber to it. Each of its channels becomes a run to that far end.
+export function migrateDevices(project) {
+    const p = project;
+    if (Array.isArray(p.runs) || !Array.isArray(p.racks) || !p.racks.length) return false;
+    p.runs = [];
+    for (const ch of p.channels || []) {
+        const r = p.racks.find(x => x.id === ch.rackId);
+        if (!r || !ch.portId) continue;
+        const run = { id: newId('u'), a: { rackId: r.id, portId: ch.portId }, b: { rackId: '', portId: '', locId: r.farLocId || '', name: r.farName || '' } };
+        p.runs.push(run);
+        ch.runId = run.id;
+    }
+    p.racks.forEach(r => { delete r.farLocId; delete r.farName; delete r.farDeviceId; });
+    return true;
 }
 
 // Strand ranges as people say them: "1-4, 9, 13-18".
@@ -214,3 +340,5 @@ export function rangeText(strands) {
     }
     return out.join(', ');
 }
+
+export { channelTypeOf };

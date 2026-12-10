@@ -55,13 +55,33 @@ function listProjects() {
 }
 
 // The device library is shared by every show. It starts with the built-in
-// devices (the CV Shed, a Multidyne HUT...) and keeps whatever is added.
+// devices (the CV Shed, AJA FiDO, generic SDI ST/LC...) and keeps whatever
+// is added or changed. Built-ins added in a later version join an existing
+// library, unless the user removed them.
 function getLibrary() {
-    const lib = readJSON(LIBRARY, null);
-    if (lib && Array.isArray(lib.devices)) return lib;
-    const fresh = { devices: builtinLibrary(), updated: new Date().toISOString() };
-    writeJSON(LIBRARY, fresh);
-    return fresh;
+    const lib = readJSON(LIBRARY, null) || { devices: [], removed: [] };
+    if (!Array.isArray(lib.devices)) lib.devices = [];
+    const removed = new Set(lib.removed || []);
+    const builtins = builtinLibrary();
+    const latest = new Map(builtins.map(d => [d.id, d]));
+    // A built-in the user never edited follows the newest version of it.
+    let changed = false;
+    lib.devices = lib.devices.flatMap(d => {
+        if (!d.builtin || d.edited) return [d];
+        const now = latest.get(d.id);
+        if (!now) { changed = true; return []; }
+        if ((d.rev || 1) < (now.rev || 1)) { changed = true; return [now]; }
+        return [d];
+    });
+    const have = new Set(lib.devices.map(d => d.id));
+    const add = builtins.filter(d => !have.has(d.id) && !removed.has(d.id));
+    if (add.length || changed || !fs.existsSync(LIBRARY)) {
+        lib.devices.push(...add);
+        lib.removed = [...removed];
+        lib.updated = new Date().toISOString();
+        writeJSON(LIBRARY, lib);
+    }
+    return lib;
 }
 
 function getState() { return readJSON(STATE, { activeId: null }); }
@@ -159,7 +179,7 @@ async function handle(req, res) {
     if (p === '/api/library' && req.method === 'PUT') {
         const body = await readBody(req);
         if (!body || !Array.isArray(body.devices)) return send(res, 400, { error: 'devices missing' });
-        const saved = { devices: body.devices, updated: new Date().toISOString() };
+        const saved = { devices: body.devices, removed: Array.isArray(body.removed) ? body.removed : (getLibrary().removed || []), updated: new Date().toISOString() };
         writeJSON(LIBRARY, saved);
         broadcast({ type: 'library', clientId: req.headers['x-client-id'] || null });
         return send(res, 200, { updated: saved.updated });

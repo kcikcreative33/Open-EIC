@@ -42,7 +42,7 @@ button, input, select, textarea { font:inherit; color:inherit; }
 .btn-danger:hover { background:linear-gradient(#7a2a2a,#5a1f1f); }
 
 /* ---- fields ---- */
-input[type=text], input[type=number], select, textarea {
+input[type=text], input[type=search], input[type=number], select, textarea {
   background:var(--ps-inset); border:1px solid var(--ps-dark); border-radius:2px;
   box-shadow:inset 0 1px 2px rgba(0,0,0,.5); padding:4px 6px; min-width:0; }
 input:focus, select:focus, textarea:focus { border-color:var(--ps-accent); outline:none;
@@ -202,6 +202,8 @@ table.pull td:first-child, table.pull th:first-child { text-align:center; }
 .ports-table th { text-align:left; color:var(--ps-faint); font-weight:600; font-size:10.5px; text-transform:uppercase; padding:3px 4px; border-bottom:1px solid var(--ps-dark); }
 .ports-table td { padding:2px 3px; border-bottom:1px solid var(--ps-dark); vertical-align:middle; }
 .ports-table td input, .ports-table td select { width:100%; min-width:0; }
+.ports-table select[data-k=dir], .ports-table select[data-k=color], .ports-table select[data-k=type] { min-width:84px; }
+.ports-table input[data-k=name] { min-width:96px; }
 .ports-table td.num { text-align:center; width:56px; }
 .ports-table td.acts { white-space:nowrap; width:1%; }
 .ports-table.preview td { padding:4px 6px; }
@@ -209,7 +211,34 @@ table.pull td:first-child, table.pull th:first-child { text-align:center; }
 .rack-card .top input[type=checkbox] { margin:0; }
 .rack-card.picked { border-color:var(--ps-accent); }
 .rack-card .sw { margin-left:2px; vertical-align:-2px; }
-.lib-list { display:flex; flex-direction:column; gap:6px; }
+.modal.tall { height:88vh; max-height:88vh; }
+.modal.tall .modal-body { flex:1; }
+.lib-wrap { display:grid; grid-template-columns:260px 1fr; gap:12px; min-height:0; height:100%; }
+.lib-left { display:flex; flex-direction:column; gap:6px; min-height:0; border-right:1px solid var(--ps-dark); padding-right:10px; }
+.lib-new { display:flex; gap:4px; } .lib-new .btn { flex:1; }
+.lib-list { display:flex; flex-direction:column; gap:2px; overflow-y:auto; min-height:0; flex:1; }
+.lib-item { padding:4px 6px; border-radius:3px; cursor:pointer; display:flex; flex-direction:column; border:1px solid transparent; }
+.lib-item b { font-weight:600; } .lib-item span { color:var(--ps-dim); font-size:11px; }
+.lib-item:hover { background:var(--ps-tile-hi); } .lib-item.on { background:var(--ps-tile); border-color:var(--ps-accent); }
+.lib-right { min-width:0; overflow-y:auto; }
+.lib-fields { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+.lib-fields .wide2 { grid-column:span 3; }
+.port-tools { display:flex; gap:5px; align-items:center; flex-wrap:wrap; margin-top:8px; }
+.lib-actions { display:flex; gap:6px; align-items:center; margin-top:12px; padding-top:8px; border-top:1px solid var(--ps-dark); }
+.lib-actions .grow, .grow { flex:1; }
+.sub-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+.run-card summary { list-style:none; cursor:pointer; }
+.run-card summary::-webkit-details-marker { display:none; }
+.run-card summary .name::before { content:'▸ '; color:var(--ps-faint); }
+.run-card[open] summary .name::before { content:'▾ '; }
+table.run-list { width:100%; border-collapse:collapse; font-size:11px; margin-top:4px; }
+table.run-list td { padding:2px 3px; border-top:1px solid var(--ps-dark); white-space:nowrap; }
+table.run-list td .sw { width:10px; height:10px; vertical-align:-1px; margin-right:2px; }
+table.run-list .dim, .dim { color:var(--ps-faint); }
+.run-btns { display:flex; gap:6px; margin-bottom:4px; }
+.chip.auto { color:#9fd0ff; border-color:#2a4a6a; }
+.chip.ok { color:#a6e3a6; }
+label.f.check { display:flex; flex-direction:row; align-items:center; gap:6px; }
 .strand-grid { display:flex; flex-wrap:wrap; gap:4px; }
 .strand-grid button { display:flex; align-items:center; gap:4px; padding:3px 6px; font-size:11px; background:var(--ps-inset); border:1px solid var(--ps-dark); border-radius:3px; cursor:pointer; }
 .strand-grid button.bad { background:#4a1515; border-color:#a33; color:#ffb4b4; text-decoration:line-through; }

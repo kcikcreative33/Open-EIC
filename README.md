@@ -47,17 +47,27 @@ View › Copy Phone View Link gives the address to open on a phone.
    strands on that fiber (a pair starts on an odd strand) and keeps them.
    Name what it plugs into at each end of the fiber, and the port.
 
-4. **Devices & racks** – the quicker way to fill a fiber. Open **Device
-   library** to build your gear once: a single channel (a BiDi SFP, an SDI
-   transmitter) or a rack of ports (the built-in **CV Shed**: 4 × 12G-SDI
-   TX, 4 × RX, Network A and B on BiDi SFPs behind an ST panel, Audio A and
-   B 2x2 analog, 3 × Multidyne HUT). Each port has its signal, which way it
-   runs from the rack (TX out, RX in, BiDi, or a duplex pair), and its panel
-   connector. Place devices in the show at a location, name the far end,
-   tick them and **Apply fiber**. Strands are numbered TX first, then RX,
-   then BiDi, then pairs on odd strands, each device starting on a fresh
-   pair. If they don't fit it stops and says so; it only splits onto a
-   second fiber you pick. The library lives in `data/library.json`.
+4. **Devices** – place your gear at a location: a single channel (an AJA
+   FiDO, a BiDi SFP, a generic SDI ST or LC module) or a rack of ports (the
+   built-in **CV Shed**: 4 × 12G-SDI TX, 4 × RX, Network A and B on BiDi
+   SFPs behind an ST panel, Audio A and B 2x2 analog, 3 × Multidyne HUT).
+   **Device library** in the menu bar browses them by maker and category
+   and builds your own: name, maker, model, category, single or multimode,
+   and each port's signal, way (TX out of the device, RX in, BiDi, or a
+   duplex pair), panel connector and the gear's connector behind it. The
+   library lives in `data/library.json`.
+5. **Runs** – **Connect devices** joins a device to its twin at another
+   location: each TX meets the matching RX, Network A meets Network A.
+   **Single run** adds one add-on run either way, to a device port or to an
+   open end (a patch, the truck).
+6. **The fiber is added for you** – one fiber per pair of locations, sized
+   to the strands the runs need (a CV Shed to a CV Shed is a 24), its ends
+   the connector most ports use (ST, LC…), a converter noted where a port
+   differs. Strands are numbered device by device: TX first, then RX, then
+   BiDi, then pairs on odd strands, each device starting on a fresh pair,
+   and a run keeps its strands when others are added. Add your own fiber
+   between two locations and the runs use it instead; if it's full it says
+   so rather than splitting.
 
 Drag a channel onto another on the diagram or the strand map to swap their
 strands, or onto a spare strand on the strand map to move it there. Marking

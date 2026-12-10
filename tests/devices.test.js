@@ -1,94 +1,135 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { autoAssign } from '../public/shared.js';
-import { builtinLibrary, placeDevice, planApply, applyPlan, deviceStrands, mirrorName, numberingOrder, rangeText } from '../public/devices.js';
+import { builtinLibrary, placeDevice, matchPorts, makeRun, syncFibers, deviceStrands, mirrorName, rangeText, migrateDevices } from '../public/devices.js';
 
 const lib = builtinLibrary();
-const shedDev = lib.find(d => d.id === 'cv-shed');
-const show = (cables) => ({
-    locations: [{ id: 'shed', name: 'Shed' }, { id: 'truck', name: 'Truck' }],
-    cables, channels: [],
+const D = id => lib.find(d => d.id === id);
+const show = () => ({
+    locations: [{ id: 'vv', name: 'Video Village' }, { id: 'foh', name: 'FOH' }, { id: 'truck', name: 'Truck' }],
+    cables: [], channels: [], racks: [], runs: [],
 });
-const tac = (id, strands, extra = {}) => ({ id, name: `TAC ${strands}`, kind: 'tac', strands, mode: 'SM', fromLoc: 'shed', toLoc: 'truck', connA: 'ST', bad: [], ...extra });
+const place = (p, id, name, locId) => { const r = placeDevice(D(id), { name, locId }); p.racks.push(r); return r; };
+const connect = (p, a, b) => matchPorts(p, a, b).filter(m => m.b).forEach(m => p.runs.push(makeRun(a, m.a, { rack: b, port: m.b })));
+const at = (p, name) => p.channels.find(ch => ch.name === name);
 
-test('the CV Shed takes 18 strands', () => {
-    assert.equal(deviceStrands(shedDev), 18);
-    assert.ok(shedDev.ports.every(p => p.connector === 'ST'));
-});
-
-test('CV Shed on a 24: TX first, then RX, BiDi, then HUT pairs on odd strands', () => {
-    const p = show([tac('c', 24)]);
-    const r = placeDevice(shedDev, { name: 'CV Shed 1', locId: 'shed', farLocId: 'truck', farName: 'Truck' });
-    const plan = planApply(p, [r], ['c']);
-    assert.ok(plan.fits);
-    const at = name => plan.rows.find(x => x.port.name === name).strands;
-    assert.deepEqual([1, 2, 3, 4].map(n => at(`SDI TX ${n}`)), [[1], [2], [3], [4]]);
-    assert.deepEqual([1, 2, 3, 4].map(n => at(`SDI RX ${n}`)), [[5], [6], [7], [8]]);
-    assert.deepEqual(['Network A', 'Network B', 'Audio A', 'Audio B'].map(at), [[9], [10], [11], [12]]);
-    assert.deepEqual([1, 2, 3].map(n => at(`HUT ${n}`)), [[13, 14], [15, 16], [17, 18]]);
+test('the library has the CV Shed, generic SDI ST/LC and the AJA ST fiber minis', () => {
+    assert.equal(deviceStrands(D('cv-shed')), 18);
+    for (const id of ['gen-sdi-tx-st', 'gen-sdi-rx-st', 'gen-sdi-tx-lc', 'gen-sdi-rx-lc', 'aja-fido-t-st', 'aja-fido-r-st', 'aja-fido-4t-st', 'aja-fido-4r-st']) assert.ok(D(id), id);
+    assert.equal(D('aja-fido-4t-st').ports.length, 4);
+    assert.ok(D('aja-fido-4t-st').ports.every(x => x.dir === 'tx' && x.connector === 'ST'));
 });
 
-test('applied channels keep their strands through auto-assign; TX runs out of the rack', () => {
-    const p = show([tac('c', 24)]);
-    const r = placeDevice(shedDev, { name: 'CV Shed 1', locId: 'shed', farLocId: 'truck', farName: 'Truck' });
-    applyPlan(p, planApply(p, [r], ['c']));
-    assert.equal(p.channels.length, 15);
-    const res = autoAssign(p);
-    assert.equal(res.problems.length, 0);
-    const tx = p.channels.find(ch => ch.name === 'CV Shed 1 SDI TX 1');
+test('shed to shed: every port meets its mirror, one ST fiber is added and numbered', () => {
+    const p = show();
+    const a = place(p, 'cv-shed', 'CV Shed 1', 'vv'), b = place(p, 'cv-shed', 'CV Shed 2', 'foh');
+    connect(p, a, b);
+    assert.equal(p.runs.length, 15);
+    const problems = syncFibers(p);
+    assert.equal(problems.length, 0);
+    assert.equal(p.cables.length, 1);
+    const c = p.cables[0];
+    assert.ok(c.auto);
+    assert.equal(c.strands, 24);
+    assert.equal(c.connA, 'ST');
+    assert.equal(c.connB, '');
+    assert.deepEqual([1, 2, 3, 4].map(n => at(p, `CV Shed 1 SDI TX ${n}`).assigned), [[1], [2], [3], [4]]);
+    assert.deepEqual([1, 2, 3, 4].map(n => at(p, `CV Shed 1 SDI RX ${n}`).assigned), [[5], [6], [7], [8]]);
+    assert.deepEqual(['Network A', 'Network B', 'Audio A', 'Audio B'].map(n => at(p, `CV Shed 1 ${n}`).assigned), [[9], [10], [11], [12]]);
+    assert.deepEqual([1, 2, 3].map(n => at(p, `CV Shed 1 HUT ${n}`).assigned), [[13, 14], [15, 16], [17, 18]]);
+    const tx = at(p, 'CV Shed 1 SDI TX 1');
     assert.equal(tx.flow, 'a2b');
-    assert.equal(tx.aName, 'CV Shed 1');
-    assert.equal(tx.bName, 'Truck');
+    assert.equal(tx.bName, 'CV Shed 2');
     assert.equal(tx.bPort, 'SDI RX 1');
-    const net = p.channels.find(ch => ch.name === 'CV Shed 1 Network A');
-    assert.equal(net.aPort, 'Network A (LC → ST)');
-    assert.equal(net.flow, 'bidi');
+    assert.equal(tx.aConv, '');
+    assert.equal(autoAssign(p).problems.length, 0);
 });
 
-test('a shed at the far end of the fiber still sends on its TX', () => {
-    const p = show([tac('c', 24, { fromLoc: 'truck', toLoc: 'shed' })]);
-    const r = placeDevice(shedDev, { name: 'Shed', locId: 'shed', farLocId: 'truck', farName: 'Truck' });
-    applyPlan(p, planApply(p, [r], ['c']));
-    const tx = p.channels.find(ch => ch.name === 'Shed SDI TX 1');
-    assert.equal(tx.flow, 'b2a');
-    assert.equal(tx.bName, 'Shed');
+test('a single add-on run either way shares the fiber and keeps everyone else in place', () => {
+    const p = show();
+    const a = place(p, 'cv-shed', 'Shed VV', 'vv'), b = place(p, 'cv-shed', 'Shed FOH', 'foh');
+    connect(p, a, b);
+    syncFibers(p);
+    const before = p.channels.map(ch => [ch.name, ch.assigned.join()]);
+    const t = place(p, 'aja-fido-t-st', 'FiDO TX', 'foh'), r = place(p, 'aja-fido-r-st', 'FiDO RX', 'vv');
+    p.runs.push(makeRun(t, t.ports[0], { rack: r, port: r.ports[0] }));
+    syncFibers(p);
+    for (const [name, s] of before) assert.equal(at(p, name).assigned.join(), s);
+    const add = at(p, 'FiDO TX SDI TX');
+    assert.deepEqual(add.assigned, [19]);
+    assert.equal(add.flow, 'b2a');
+    assert.equal(add.aName, 'FiDO RX');
+    assert.equal(p.cables.length, 1);
+    assert.equal(p.cables[0].strands, 24);
 });
 
-test('a fiber that is too small is flagged short, and a second fiber takes the rest', () => {
-    const p = show([tac('a', 12), tac('b', 12)]);
-    const r = placeDevice(shedDev, { name: 'Shed', locId: 'shed', farLocId: 'truck', farName: 'Truck' });
-    const one = planApply(p, [r], ['a']);
-    assert.equal(one.fits, false);
-    assert.equal(one.short, 6);
-    const two = planApply(p, [r], ['a', 'b']);
-    assert.ok(two.fits);
-    assert.ok(two.split);
-    assert.deepEqual(two.rows.filter(x => x.cableId === 'b').map(x => x.strands), [[1, 2], [3, 4], [5, 6]]);
+test('the fiber grows to the next size and takes the connector most ports use', () => {
+    const p = show();
+    for (let i = 1; i <= 3; i++) {
+        const x = place(p, 'cv-shed', `A${i}`, 'vv'), y = place(p, 'cv-shed', `B${i}`, 'foh');
+        connect(p, x, y);
+    }
+    syncFibers(p);
+    assert.equal(p.cables[0].strands, 72);
+    const q = show();
+    const t = place(q, 'aja-fido-t', 'T', 'vv'), rr = place(q, 'aja-fido-r', 'R', 'truck');
+    q.runs.push(makeRun(t, t.ports[0], { rack: rr, port: rr.ports[0] }));
+    const s = place(q, 'gen-sdi-tx-st', 'S', 'vv');
+    q.runs.push(makeRun(s, s.ports[0], { locId: 'truck', name: 'Truck patch' }));
+    syncFibers(q);
+    const c = q.cables[0];
+    assert.equal(c.connA, 'LC');
+    assert.equal(at(q, 'S SDI TX').aConv, 'ST');
+    assert.equal(at(q, 'S SDI TX').bName, 'Truck patch');
+    assert.equal(at(q, 'S SDI TX').bPort, 'SDI RX');
 });
 
-test('bad and used strands are skipped, a second device starts on a fresh pair', () => {
-    const p = show([tac('c', 24, { bad: [3] })]);
-    const bidi = lib.find(d => d.id === 'bidi-sfp');
-    const r1 = placeDevice(bidi, { name: 'SFP 1', locId: 'shed', farLocId: 'truck' });
-    const r2 = placeDevice(lib.find(d => d.id === 'multidyne-hut'), { name: 'HUT', locId: 'shed', farLocId: 'truck' });
-    const plan = planApply(p, [r1, r2], ['c']);
-    assert.deepEqual(plan.rows.map(x => x.strands), [[1], [5, 6]]);
-    applyPlan(p, plan);
-    const r3 = placeDevice(bidi, { name: 'SFP 2', locId: 'shed', farLocId: 'truck' });
-    assert.deepEqual(planApply(p, [r3], ['c']).rows[0].strands, [2]);
+test('a fiber the user added is used first, and a full one warns instead of splitting', () => {
+    const p = show();
+    p.cables.push({ id: 'tac12', name: 'TAC 12', kind: 'tac', strands: 12, mode: 'SM', fromLoc: 'vv', toLoc: 'foh', connA: 'ST', bad: [3] });
+    const a = place(p, 'cv-shed', 'A', 'vv'), b = place(p, 'cv-shed', 'B', 'foh');
+    connect(p, a, b);
+    const problems = syncFibers(p);
+    assert.equal(p.cables.length, 1);
+    assert.ok(problems.length > 0);
+    assert.match(problems[0].msg, /full/);
+    assert.ok(!p.channels.some(ch => ch.assigned.includes(3)));
 });
 
-test('re-applying a device replaces its channels instead of adding more', () => {
-    const p = show([tac('c', 24)]);
-    const r = placeDevice(shedDev, { name: 'Shed', locId: 'shed', farLocId: 'truck' });
-    applyPlan(p, planApply(p, [r], ['c']));
-    applyPlan(p, planApply(p, [r], ['c']));
-    assert.equal(p.channels.length, 15);
-    assert.equal(rangeText(p.channels.flatMap(ch => ch.assigned)), '1–18');
+test('removing runs frees their strands; with no runs left the auto fiber goes', () => {
+    const p = show();
+    const a = place(p, 'cv-shed', 'A', 'vv'), b = place(p, 'cv-shed', 'B', 'foh');
+    connect(p, a, b);
+    syncFibers(p);
+    p.runs = p.runs.slice(1);
+    syncFibers(p);
+    assert.equal(p.channels.length, 14);
+    assert.equal(rangeText(p.channels.flatMap(ch => ch.assigned)), '2–18');
+    p.runs = [];
+    syncFibers(p);
+    assert.equal(p.cables.length, 0);
+    assert.equal(p.channels.length, 0);
 });
 
-test('names mirror and ports order TX, RX, BiDi, duplex', () => {
+test('a port is on one run only; names mirror', () => {
+    const p = show();
+    const a = place(p, 'cv-shed', 'A', 'vv'), b = place(p, 'cv-shed', 'B', 'foh'), c = place(p, 'cv-shed', 'C', 'truck');
+    connect(p, a, b);
+    assert.equal(matchPorts(p, a, c).length, 0);
     assert.equal(mirrorName('SDI TX 3'), 'SDI RX 3');
     assert.equal(mirrorName('Network A'), 'Network A');
-    assert.deepEqual(numberingOrder([{ dir: 'duplex' }, { dir: 'rx' }, { dir: 'tx' }]).map(x => x.dir), ['tx', 'rx', 'duplex']);
+});
+
+test('shows from the first device build become runs', () => {
+    const p = show();
+    const r = place(p, 'cv-shed', 'Shed', 'vv');
+    r.farLocId = 'truck'; r.farName = 'Truck';
+    p.cables.push({ id: 'c', name: 'TAC 24', kind: 'tac', strands: 24, fromLoc: 'vv', toLoc: 'truck', connA: 'ST', bad: [] });
+    p.channels = r.ports.map((x, i) => ({ id: `k${i}`, rackId: r.id, portId: x.id, cableId: 'c', assigned: [i + 1], strands: 1 }));
+    delete p.runs;
+    assert.ok(migrateDevices(p));
+    assert.equal(p.runs.length, 15);
+    syncFibers(p);
+    assert.equal(p.cables.length, 1);
+    assert.equal(at(p, 'Shed SDI TX 1').bName, 'Truck');
 });

@@ -5,7 +5,8 @@ import {
 } from './shared.js';
 import { renderDiagram, renderStrandMap, drawFans } from './render.js';
 import {
-    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, placeDevice, planApply, applyPlan, channelFromRow, endOf, deviceStrands, portStrands, rangeText,
+    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, mirrorName, portLabel,
+    syncFibers, migrateDevices, deviceStrands, portStrands, rangeText,
 } from './devices.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -57,8 +58,15 @@ function toast(msg) {
 // channel keeps its strands from then on and only moves when it must.
 function recompute() {
     if (!project) return;
-    for (const k of ['locations', 'cables', 'channels', 'racks']) project[k] = project[k] || [];
+    for (const k of ['locations', 'cables', 'channels', 'racks', 'runs']) project[k] = project[k] || [];
+    const runProblems = syncFibers(project, { locName, uid });
     result = autoAssign(project);
+    for (const pr of runProblems) {
+        const ch = project.channels.find(x => x.runId === pr.runId);
+        if (!ch) continue;
+        result.problems = result.problems.filter(x => x.linkId !== ch.id);
+        result.problems.push({ linkId: ch.id, msg: pr.msg });
+    }
     for (const ch of project.channels) {
         const a = result.assignments[ch.id];
         ch.assigned = a ? [...a.strands] : [];
@@ -84,6 +92,8 @@ async function openProject(id) {
     project = await api('GET', `/api/projects/${id}`);
     await api('POST', '/api/active', { id });
     const migrated = migrateToChannels(project);
+    const runsMade = migrateDevices(project);
+    if (runsMade) setTimeout(() => { save(); toast('Devices now sit at one location: their channels became runs to their far end.'); }, 0);
     recompute();
     renderAll();
     if (migrated) { save(); toast('This show was converted to channels: each link is now a channel on its fiber.'); }
@@ -133,7 +143,7 @@ function renderSidebar() {
             <button class="btn btn-icon btn-danger" data-del-cable="${esc(c.id)}" title="Remove">✕</button></span></div>
           <div class="sub">${esc([cableTitle(c), connectorText(c), [MODES[c.mode], c.grade].filter(Boolean).join(' '), lengthText(c)].filter(Boolean).join(' · '))}</div>
           <div class="sub">${esc(locName(c.fromLoc))} ⇄ ${esc(locName(c.toLoc))}</div>
-          <div><span class="chip">${used}/${c.strands} used</span> ${bad ? `<span class="chip bad">${bad} bad</span>` : ''}</div>
+          <div><span class="chip">${used}/${c.strands} used</span> ${bad ? `<span class="chip bad">${bad} bad</span>` : ''} ${c.auto ? `<span class="chip auto" title="Added for the runs between these locations">${c.autoSize === false ? 'Auto, size fixed' : 'Auto'}</span>` : ''}</div>
         </div>`;
     }).join('') : '<div class="empty">Add each fiber run: its type, strand count, mode, ends and length.</div>';
 
@@ -149,8 +159,9 @@ function renderSidebar() {
     $('#sidebar').innerHTML =
         panel('project', 'Project', null, projectBody) +
         panel('locations', 'Locations', p.locations.length, locBody, 'Location') +
+        panel('racks', 'Devices', (p.racks || []).length, devicesPanelBody(), 'Device') +
+        panel('runs', 'Runs', (p.runs || []).length, runsPanelBody()) +
         panel('cables', 'Fiber cables', p.cables.length, cableBody, 'Cable') +
-        panel('racks', 'Devices & racks', (p.racks || []).length, racksPanelBody(), 'Device') +
         panel('channels', 'Channels', p.channels.length,
             (p.channels.length ? '<div class="hint">A new channel takes the first free strands on its fiber and keeps them. Drag a channel onto another on the diagram or strand map to swap them. <button class="btn btn-sm" data-repack="1">Re-pack every fiber</button></div>' : '') + chBody, 'Channel');
 }
@@ -215,7 +226,7 @@ function renderAll() {
 // ---- modal -----------------------------------------------------------------
 let modalSave = null;
 function openModal(title, html, onSave, wire) {
-    $('#modal-back .modal').classList.remove('wide'); $('#modal-ok').textContent = 'Save';
+    $('#modal-back .modal').classList.remove('wide', 'tall'); $('#modal-ok').textContent = 'Save';
     $('#modal-title').textContent = title;
     $('#modal-body').innerHTML = html;
     modalSave = onSave;
@@ -226,7 +237,7 @@ function openModal(title, html, onSave, wire) {
 }
 function closeModal() {
     $('#modal-back').classList.remove('open'); modalSave = null;
-    $('#modal-back .modal').classList.remove('wide'); $('#modal-ok').textContent = 'Save';
+    $('#modal-back .modal').classList.remove('wide', 'tall'); $('#modal-ok').textContent = 'Save';
 }
 $('#modal-cancel').onclick = closeModal;
 $('#modal-ok').onclick = async () => {
@@ -258,6 +269,7 @@ function cableForm(c) {
     };
     const html = `
       <label class="f full"><span>Name / ID</span><input type="text" name="name" value="${esc(c.name || '')}" placeholder="e.g. TAC A, TAC 24 Red"></label>
+      ${c.auto ? `<label class="f full check"><input type="checkbox" name="autoSize"${c.autoSize === false ? '' : ' checked'}> <span>Set the strand count and end connectors from the runs (added for the runs between these locations)</span></label>` : ''}
       <label class="f"><span>Type</span><select name="kind">${CABLE_KINDS.map(k => opt(k.id, k.label, c.kind)).join('')}</select></label>
       <label class="f"><span>Strands</span><select data-strands></select><input type="number" name="strands" min="1" max="864" value="${c.strands}" placeholder="Type a count" style="display:none"></label>
       <label class="f"><span>Mode</span><div class="seg" data-seg="mode">${Object.entries(MODES).map(([k, v]) => `<button type="button" class="btn${c.mode === k ? ' on' : ''}" data-v="${k}">${v}</button>`).join('')}</div><input type="hidden" name="mode" value="${c.mode}"></label>
@@ -341,6 +353,7 @@ function cableForm(c) {
             labels: labels === 'numbers' ? 'numbers' : 'colors', subunits: labels === 'subunits',
             bad: [...bad].filter(s => s <= strands).sort((x, y) => x - y),
         };
+        if (c.auto) out.autoSize = root.querySelector('[name=autoSize]').checked;
         if (!out.name) out.name = `${kindOf(out.kind).short} ${String.fromCharCode(65 + project.cables.length % 26)}`;
         const i = project.cables.findIndex(x => x.id === out.id);
         if (i >= 0) project.cables[i] = out; else project.cables.push(out);
@@ -452,283 +465,443 @@ function moveChannel(id, cableId, start) {
     changed();
 }
 
-// ---- device library and placed devices --------------------------------------
-// The library is shared by every show (saved on the server). A show places
-// devices at a location, then "Apply fiber" numbers their strands.
+// ---- devices, runs and the library ----------------------------------------------
+// Locations, then devices placed at a location, then runs between them; the
+// fiber between each pair of locations is added for the runs.
 let library = [];
-const picked = new Set();
+let libraryRemoved = [];
 async function loadLibrary() {
-    try { library = (await api('GET', '/api/library')).devices || []; } catch { library = []; }
+    try { const l = await api('GET', '/api/library'); library = l.devices || []; libraryRemoved = l.removed || []; } catch { library = []; }
 }
 async function saveLibrary() {
-    try { await api('PUT', '/api/library', { devices: library }); } catch (e) { toast(`Library not saved: ${e.message}`); }
+    try { await api('PUT', '/api/library', { devices: library, removed: libraryRemoved }); } catch (e) { toast(`Library not saved: ${e.message}`); }
 }
 const libDevice = id => library.find(d => d.id === id);
+const rackOf = id => (project.racks || []).find(r => r.id === id);
+const dirShort = p => (PORT_DIRS[p.dir] || {}).short || '';
+const deviceOptions = (sel, filter = () => true) => CATEGORIES.map(cat => {
+    const list = library.filter(d => (d.category || 'Other') === cat && filter(d));
+    return list.length ? `<optgroup label="${esc(cat)}">${list.map(d => opt(d.id, `${d.name}${d.manufacturer && !d.name.startsWith(d.manufacturer) ? ` · ${d.manufacturer}` : ''} · ${d.ports.length} port${d.ports.length === 1 ? '' : 's'}, ${deviceStrands(d)} strands`, sel)).join('')}</optgroup>` : '';
+}).join('') + (() => {
+    const rest = library.filter(d => !CATEGORIES.includes(d.category || 'Other') && filter(d));
+    return rest.length ? `<optgroup label="Other">${rest.map(d => opt(d.id, d.name, sel)).join('')}</optgroup>` : '';
+})();
 
-function rackCard(r) {
-    const chs = project.channels.filter(ch => ch.rackId === r.id);
-    const byCable = {};
-    chs.forEach(ch => { (byCable[ch.cableId] = byCable[ch.cableId] || []).push(...(ch.assigned || [])); });
-    const on = Object.entries(byCable).map(([cid, s]) => {
-        const c = project.cables.find(x => x.id === cid);
-        return `<span class="chip">${esc(c ? c.name : 'No fiber')}: ${esc(rangeText(s))}</span>`;
-    }).join(' ');
-    const colors = r.ports.filter(p => p.color).map(p => `<i class="sw" title="${esc(p.name)}" style="background:${PORT_COLOR_HEX[p.color] || '#777'}"></i>`).join('');
-    return `<div class="card rack-card${picked.has(r.id) ? ' picked' : ''}" data-edit-rack="${esc(r.id)}">
-      <div class="top"><input type="checkbox" data-pick-rack="${esc(r.id)}"${picked.has(r.id) ? ' checked' : ''} title="Select to apply a fiber">
-        <span class="name">${esc(r.name)}</span>
-        <span class="acts"><button class="btn btn-icon" data-dup-rack="${esc(r.id)}" title="Duplicate">⧉</button>
-        <button class="btn btn-icon btn-danger" data-del-rack="${esc(r.id)}" title="Remove">✕</button></span></div>
-      <div class="sub">${esc(r.deviceName || '')} · ${r.ports.length} port${r.ports.length === 1 ? '' : 's'} · ${deviceStrands(r)} strands ${colors}</div>
-      <div class="sub">${esc(locName(r.locId))} → ${esc(r.farName || locName(r.farLocId))}${r.farName && r.farLocId && r.farName !== locName(r.farLocId) ? ` (${esc(locName(r.farLocId))})` : ''}</div>
-      <div>${on || '<span class="chip">Not on a fiber yet</span>'}</div>
-    </div>`;
-}
-
-function racksPanelBody() {
+function devicesPanelBody() {
     const racks = project.racks || [];
-    if (!racks.length) return '<div class="empty">Place a device or rack from your library (a CV Shed, a BiDi SFP…), then tick it and apply a fiber.</div>';
-    const n = racks.filter(r => picked.has(r.id)).length;
-    return `<div class="hint"><button class="btn btn-sm btn-primary" data-apply-fiber="1"${n ? '' : ' disabled'}>Apply fiber${n ? ` to ${n} selected` : ''}…</button>
-        Tick the devices to put on one fiber. Strands are numbered TX first, then RX, BiDi, then pairs.</div>`
-        + racks.map(rackCard).join('');
+    if (!racks.length) return '<div class="empty">Place your gear at each location: a CV Shed, an AJA FiDO, a BiDi SFP… Build or browse devices in the Device library.</div>';
+    const used = usedPorts(project);
+    return project.locations.map(l => {
+        const here = racks.filter(r => r.locId === l.id);
+        if (!here.length) return '';
+        return `<div class="group-label">${esc(l.name || 'Unnamed')}</div>` + here.map(r => {
+            const on = r.ports.filter(x => used.has(`${r.id}:${x.id}`)).length;
+            const colors = r.ports.filter(x => x.color).map(x => `<i class="sw" title="${esc(x.name)}" style="background:${PORT_COLOR_HEX[x.color] || '#777'}"></i>`).join('');
+            return `<div class="card rack-card" data-edit-rack="${esc(r.id)}">
+              <div class="top"><span class="name">${esc(r.name)}</span>
+                <span class="acts"><button class="btn btn-icon" data-dup-rack="${esc(r.id)}" title="Duplicate">⧉</button>
+                <button class="btn btn-icon btn-danger" data-del-rack="${esc(r.id)}" title="Remove">✕</button></span></div>
+              <div class="sub">${esc(r.model || r.deviceName || '')}${colors ? ' ' + colors : ''}</div>
+              <div><span class="chip${on < r.ports.length ? '' : ' ok'}">${on}/${r.ports.length} ports connected</span> <span class="chip">${deviceStrands(r)} strand${deviceStrands(r) === 1 ? '' : 's'}</span></div>
+            </div>`;
+        }).join('');
+    }).join('') + (() => {
+        const lost = racks.filter(r => !project.locations.some(l => l.id === r.locId));
+        return lost.length ? '<div class="group-label">No location</div>' + lost.map(r => `<div class="card err" data-edit-rack="${esc(r.id)}"><div class="top"><span class="name">${esc(r.name)}</span></div><div class="msg err">Pick its location.</div></div>`).join('') : '';
+    })();
 }
 
-// Place (or edit) a device from the library in this show.
+// Runs, by the pair of locations they join, then by the two devices.
+function runsPanelBody() {
+    const runs = project.runs || [];
+    const head = `<div class="hint run-btns"><button class="btn btn-sm btn-primary" data-connect="1">+ Connect devices</button> <button class="btn btn-sm" data-single="1">+ Single run</button></div>`;
+    if (!runs.length) return head + '<div class="empty">Connect a device to its twin at another location (every TX meets an RX), or add a single run for an add-on, either way. The fiber is added for you.</div>';
+    const ends = runs.map(r => runEnds(project, r)).filter(Boolean);
+    const pairs = new Map();
+    ends.forEach(e => {
+        const k = [e.locA, e.locB].sort().join('|');
+        if (!pairs.has(k)) pairs.set(k, []);
+        pairs.get(k).push(e);
+    });
+    const chOf = id => project.channels.find(ch => ch.runId === id);
+    let html = head;
+    for (const [, list] of pairs) {
+        const cabIds = [...new Set(list.map(e => chOf(e.run.id)?.cableId).filter(Boolean))];
+        const cabs = cabIds.map(id => project.cables.find(c => c.id === id)).filter(Boolean);
+        html += `<div class="group-label">${esc(locName(list[0].locA))} ⇄ ${esc(locName(list[0].locB))} · ${cabs.map(c => `${c.auto ? '' : esc(c.name) + ' · '}${esc(cableTitle(c))} ${esc(connectorText(c))}${c.auto ? ' · auto' : ''}`).join(', ') || 'no fiber'}</div>`;
+        const bundles = new Map();
+        list.forEach(e => {
+            const k = `${e.rackA.id}>${e.rackB ? e.rackB.id : 'open:' + e.locB + ':' + e.farName}`;
+            if (!bundles.has(k)) bundles.set(k, []);
+            bundles.get(k).push(e);
+        });
+        for (const [k, b] of bundles) {
+            const e0 = b[0];
+            const strands = b.flatMap(e => chOf(e.run.id)?.assigned || []);
+            const bad = b.filter(e => !(chOf(e.run.id)?.assigned || []).length).length;
+            html += `<details class="card run-card${bad ? ' err' : ''}"${openBundles.has(k) ? ' open' : ''} data-bundle="${esc(k)}"><summary class="top">
+                <span class="name">${esc(e0.rackA.name)} → ${esc(e0.farName || locName(e0.locB))}</span>
+                <span class="acts"><button class="btn btn-icon btn-danger" data-del-bundle="${esc(b.map(e => e.run.id).join(','))}" title="Remove these runs">✕</button></span></summary>
+                <div class="sub">${b.length} run${b.length === 1 ? '' : 's'} · ${strands.length} strand${strands.length === 1 ? '' : 's'}${strands.length ? ` · ${esc(rangeText(strands))}` : ''}</div>
+                ${bad ? `<div class="msg err">${bad} run${bad === 1 ? " doesn't" : "s don't"} fit. Add another fiber between these locations.</div>` : ''}
+                <table class="run-list">${b.map(e => {
+                    const ch = chOf(e.run.id);
+                    const c = ch && project.cables.find(x => x.id === ch.cableId);
+                    const s = (ch?.assigned || []).map(v => `${swatchHTML(v, c)}${esc(String(v))}`).join(' ');
+                    return `<tr><td>${esc(e.portA.name)}</td><td class="dim">${esc(dirShort(e.portA))}</td><td>${esc(e.portB ? e.portB.name : mirrorName(e.portA.name))}</td><td>${s || '<b>—</b>'}</td>
+                        <td><button class="btn btn-icon btn-danger" data-del-run="${esc(e.run.id)}" title="Remove this run">✕</button></td></tr>`;
+                }).join('')}</table></details>`;
+        }
+    }
+    const broken = runs.length - ends.length;
+    if (broken) html += `<div class="msg err">${broken} run${broken === 1 ? ' has' : 's have'} lost a device or location. <button class="btn btn-sm" data-prune-runs="1">Remove ${broken === 1 ? 'it' : 'them'}</button></div>`;
+    return html;
+}
+const openBundles = new Set();
+
+// Place (or edit) a device from the library at a location.
 function placeForm(r) {
     const isNew = !r;
     if (!library.length) return toast('The device library is empty. Add a device to it first.');
-    r = r || { deviceId: library[0].id, name: '', locId: project.locations[0]?.id || '', farLocId: project.locations[1]?.id || '', farName: '', farDeviceId: '' };
-    const devOpts = sel => library.map(d => opt(d.id, `${d.name}${d.kind === 'rack' ? ' (rack)' : ''} · ${deviceStrands(d)} strands`, sel)).join('');
+    r = r || { deviceId: localGet('ofp.lastDevice', '') || library[0].id, name: '', locId: localGet('ofp.lastLoc', '') };
+    if (!project.locations.some(l => l.id === r.locId)) r.locId = project.locations[0]?.id || '';
     const html = `
-      ${isNew ? `<label class="f full"><span>Device</span><select name="deviceId">${devOpts(r.deviceId)}</select></label>`
-        : `<p class="hint full">${esc(r.deviceName)} · ${r.ports.length} ports. Its ports are a copy from the library: <button type="button" class="btn btn-sm" id="btn-refresh-ports">Reload ports from the library</button></p>`}
-      <label class="f full"><span>Name in this show</span><input type="text" name="name" value="${esc(r.name)}" placeholder="e.g. CV Shed 1"></label>
+      ${isNew ? `<label class="f full"><span>Device</span><select name="deviceId">${deviceOptions(r.deviceId)}</select></label>
+        <p class="hint full" id="dev-info"></p>`
+        : `<p class="hint full">${esc(r.model || r.deviceName)} · ${r.ports.length} ports. Its ports are a copy from the library. <button type="button" class="btn btn-sm" id="btn-refresh-ports">Reload ports from the library</button></p>`}
+      <label class="f"><span>Name in this show</span><input type="text" name="name" value="${esc(r.name)}" placeholder="e.g. CV Shed 1"></label>
       <label class="f"><span>Location</span><select name="locId">${locOptions(r.locId)}</select></label>
-      <label class="f"><span>Far end location</span><select name="farLocId">${locOptions(r.farLocId, '— any —')}</select></label>
-      <label class="f"><span>Far end device</span><select name="farDeviceId">${opt('', 'None / not in the library', r.farDeviceId)}${devOpts(r.farDeviceId)}</select></label>
-      <label class="f"><span>Far end name</span><input type="text" name="farName" value="${esc(r.farName)}" placeholder="e.g. Truck, CV Shed 2"></label>
-      <p class="hint full">At the far end, each port is named the other way round: this rack's SDI TX 1 lands on SDI RX 1 there.</p>
       ${isNew ? `<label class="f"><span>How many</span><input type="number" name="count" min="1" max="24" value="1"></label>
         <p class="hint" style="align-self:end">More than one numbers them (CV Shed 1, CV Shed 2…).</p>` : ''}`;
     const wire = root => {
+        const sel = root.querySelector('[name=deviceId]');
+        const info = () => {
+            const d = libDevice(sel.value); if (!d) return;
+            root.querySelector('#dev-info').textContent = [d.manufacturer, d.model].filter(Boolean).join(' ') + ` · ${d.ports.map(x => x.name).join(', ')}`;
+        };
+        if (sel) { sel.onchange = info; info(); }
         const b = root.querySelector('#btn-refresh-ports');
         if (b) b.onclick = () => {
             const d = libDevice(r.deviceId);
             if (!d) return toast('That device is no longer in the library.');
-            r.ports = d.ports.map(p => ({ ...p }));
-            toast(`Reloaded ${r.ports.length} ports. Apply the fiber again to renumber.`);
+            const keep = new Set(r.ports.map(x => x.id));
+            r.ports = d.ports.map(x => ({ ...x }));
+            const gone = [...keep].filter(id => !r.ports.some(x => x.id === id)).length;
+            toast(`Reloaded ${r.ports.length} ports${gone ? `; ${gone} run${gone === 1 ? '' : 's'} lost a port` : ''}.`);
         };
     };
     openModal(isNew ? 'Place a device' : `Edit ${r.name}`, html, root => {
-        const locId = val(root, 'locId'), farLocId = val(root, 'farLocId');
+        const locId = val(root, 'locId');
         if (!locId) { toast('Pick where the device is.'); return false; }
-        if (locId === farLocId) { toast('The far end is a different location.'); return false; }
-        const farDeviceId = val(root, 'farDeviceId');
-        const farName = val(root, 'farName') || (farDeviceId ? libDevice(farDeviceId)?.name || '' : '') || (farLocId ? locName(farLocId) : '');
-        project.racks = project.racks || [];
-        if (!isNew) {
-            Object.assign(r, { name: val(root, 'name') || r.name, locId, farLocId, farName, farDeviceId });
-            refreshRackChannels(r);
-            return changed();
-        }
+        localSet('ofp.lastLoc', locId);
+        if (!isNew) { Object.assign(r, { name: val(root, 'name') || r.name, locId }); return changed(); }
         const d = libDevice(val(root, 'deviceId'));
+        localSet('ofp.lastDevice', d.id);
         const n = Math.max(1, parseInt(val(root, 'count'), 10) || 1);
         const base = val(root, 'name') || d.name;
         const already = project.racks.filter(x => x.deviceId === d.id).length;
         for (let i = 0; i < n; i++) {
-            const name = n > 1 || already ? `${base} ${already + i + 1}` : base;
-            const placed = placeDevice(d, { name, locId, farLocId, farName, farDeviceId });
-            project.racks.push(placed);
-            picked.add(placed.id);
+            const name = n > 1 || (already && !val(root, 'name')) ? `${base} ${already + i + 1}` : base;
+            project.racks.push(placeDevice(d, { name, locId }));
         }
         changed();
     }, wire);
 }
 
-// A device renamed or moved: its channels follow, on the strands they hold.
-function refreshRackChannels(r) {
-    const chs = project.channels.filter(ch => ch.rackId === r.id);
-    if (!chs.length) return;
-    const rows = chs.map(ch => ({ rack: r, port: r.ports.find(p => p.id === ch.portId), cableId: ch.cableId, strands: ch.assigned || [] })).filter(x => x.port);
-    const fresh = rows.map(row => channelFromRow(project, row));
-    project.channels = project.channels.filter(ch => ch.rackId !== r.id);
-    project.channels.push(...fresh);
+// The far end of a run: a device at another location, or an open end (a
+// patch panel, the truck) named at a location.
+function farFields(rackA) {
+    const others = project.racks.filter(r => r.id !== rackA?.id && r.locId && r.locId !== rackA?.locId);
+    return `<label class="f"><span>To</span><select name="toRack">${others.map(r => opt(r.id, `${r.name} · ${locName(r.locId)}`, '')).join('')}${opt('__open', 'An open end (not a device)…', others.length ? '' : '__open')}</select></label>
+        <label class="f open-only"><span>Open end at</span><select name="openLoc">${locOptions(project.locations.find(l => l.id !== rackA?.locId)?.id, '— location —')}</select></label>
+        <label class="f open-only full"><span>Open end name</span><input type="text" name="openName" placeholder="e.g. Truck patch, Router"></label>`;
 }
 
-// Apply a fiber to the ticked devices: pick the fiber, see the numbering,
-// confirm. If it won't fit, it stops and says so; a second fiber is used
-// only when picked here.
-function applyFiberForm() {
-    const racks = (project.racks || []).filter(r => picked.has(r.id));
-    if (!racks.length) return toast('Tick the devices to put on the fiber first.');
-    const fits = c => racks.every(r => endOf(c, r));
-    const cables = project.cables.filter(fits);
-    if (!cables.length) {
-        return toast(`No fiber runs between ${locName(racks[0].locId)} and ${racks[0].farLocId ? locName(racks[0].farLocId) : 'another location'}. Add one under Fiber cables.`);
-    }
-    const cableOpt = (sel, blank) => (blank ? opt('', blank, sel) : '') + cables.map(c => opt(c.id, `${c.name} · ${cableTitle(c)} · ${locName(c.fromLoc)} ⇄ ${locName(c.toLoc)}`, sel)).join('');
-    const had = project.channels.filter(ch => racks.some(r => r.id === ch.rackId));
-    const first = had[0]?.cableId && cables.some(c => c.id === had[0].cableId) ? had[0].cableId : cables[0].id;
+function connectForm() {
+    const racks = project.racks || [];
+    if (racks.length < 1) return toast('Place a device first.');
     const html = `
-      <p class="hint full">${esc(racks.map(r => r.name).join(', '))}: ${racks.reduce((n, r) => n + deviceStrands(r), 0)} strands.${had.length ? ` Their ${had.length} current channels are replaced.` : ''}</p>
-      <label class="f"><span>Fiber</span><select name="cableId">${cableOpt(first)}</select></label>
-      <label class="f"><span>Each device starts on</span><select name="align">${opt(2, 'The next free pair', 2)}${opt(12, 'The next 12-strand boundary', 2)}</select></label>
-      <div class="full" id="apply-warn"></div>
-      <label class="f full" id="split-row" style="display:none"><span>Split onto a second fiber</span><select name="cable2"></select></label>
-      <div class="full" id="apply-preview"></div>`;
-    let plan = null;
+      <label class="f"><span>From</span><select name="fromRack">${racks.map(r => opt(r.id, `${r.name} · ${locName(r.locId)}`, '')).join('')}</select></label>
+      <div class="full" id="far"></div>
+      <p class="hint full">Each free port meets its mirror: SDI TX 1 lands on SDI RX 1, Network A on Network A, HUT 1 on HUT 1. Untick any you don't want.</p>
+      <div class="full" id="match"></div>`;
+    let rows = [];
     const wire = root => {
-        const sel = root.querySelector('[name=cableId]'), sel2 = root.querySelector('[name=cable2]'), al = root.querySelector('[name=align]');
-        const draw = () => {
-            const ids = [sel.value, sel2.value].filter(Boolean);
-            plan = planApply(project, racks, ids, { align: +al.value });
-            const one = planApply(project, racks, [sel.value], { align: +al.value });
-            const c = project.cables.find(x => x.id === sel.value);
-            const others = cables.filter(x => x.id !== sel.value);
-            root.querySelector('#split-row').style.display = one.fits ? 'none' : '';
-            if (one.fits) sel2.value = '';
-            const keep2 = sel2.value;
-            sel2.innerHTML = opt('', '— don\'t split —', keep2) + others.map(x => opt(x.id, `${x.name} · ${cableTitle(x)}`, keep2)).join('');
-            const warn = root.querySelector('#apply-warn');
-            warn.innerHTML = one.fits ? ''
-                : `<div class="msg err">Not enough strands: ${esc(racks.length === 1 ? racks[0].name : 'these devices')} need${racks.length === 1 ? 's' : ''} ${one.needed}, and ${esc(c.name)} has ${one.free} free. ${others.length ? 'Pick a second fiber to split onto, or a bigger fiber.' : 'Pick a bigger fiber, or add a second fiber between these locations to split onto.'}</div>`;
-            if (plan.fits && plan.split) warn.innerHTML += '<div class="msg warn">This splits the devices across two fibers.</div>';
-            plan.problems.forEach(m => { warn.innerHTML += `<div class="msg err">${esc(m)}</div>`; });
-            const rows = plan.rows.map(x => {
-                const cab = project.cables.find(y => y.id === x.cableId);
-                const strands = x.strands.map(s => `${swatchHTML(s, cab)}${esc(strandName(s, cab))}`).join(' · ');
-                return `<tr><td>${esc(x.rack.name)}</td><td>${esc(x.port.name)}</td><td>${esc(PORT_DIRS[x.port.dir]?.short || '')}</td>
-                    <td>${cab ? esc(cab.name) : '<b>none</b>'}</td><td>${strands || '<b>won\'t fit</b>'}</td></tr>`;
-            }).join('');
-            root.querySelector('#apply-preview').innerHTML = `<table class="ports-table preview"><thead><tr><th>Device</th><th>Port</th><th>Way</th><th>Fiber</th><th>Strands</th></tr></thead><tbody>${rows}</tbody></table>`;
+        const from = root.querySelector('[name=fromRack]');
+        const drawFar = () => {
+            root.querySelector('#far').outerHTML = `<div class="full sub-grid" id="far">${farFields(rackOf(from.value))}</div>`;
+            const far = root.querySelector('#far');
+            far.querySelectorAll('select,input').forEach(x => { x.onchange = x.oninput = drawMatch; });
+            drawMatch();
         };
-        sel.onchange = draw; sel2.onchange = draw; al.onchange = draw;
-        draw();
+        const drawMatch = () => {
+            const a = rackOf(from.value), toSel = root.querySelector('[name=toRack]');
+            const open = toSel.value === '__open';
+            root.querySelectorAll('.open-only').forEach(x => { x.style.display = open ? '' : 'none'; });
+            const b = open ? null : rackOf(toSel.value);
+            rows = matchPorts(project, a, b);
+            root.querySelector('#match').innerHTML = rows.length ? `<table class="ports-table preview"><thead><tr><th></th><th>${esc(a.name)}</th><th>Way</th><th>${open ? 'Open end' : esc(b.name)}</th><th>Strands</th></tr></thead><tbody>${rows.map((m, i) => `
+                <tr><td><input type="checkbox" data-row="${i}"${open || m.b ? ' checked' : ' disabled'}></td><td>${esc(portLabel(m.a))}</td><td>${esc(dirShort(m.a))}</td>
+                <td>${open ? esc(mirrorName(m.a.name)) : m.b ? esc(portLabel(m.b)) : '<span class="dim">no matching port</span>'}</td><td>${portStrands(m.a)}</td></tr>`).join('')}</tbody></table>`
+                : '<div class="empty">Every port on this device is already connected.</div>';
+        };
+        from.onchange = drawFar;
+        drawFar();
     };
-    openModal('Apply fiber', html, () => {
-        if (!plan || !plan.fits) { toast('It doesn\'t fit. Pick a bigger fiber, or a second fiber to split onto.'); return false; }
-        if (plan.problems.length) { toast(plan.problems[0]); return false; }
-        const made = applyPlan(project, plan);
-        toast(`${made.length} channel${made.length === 1 ? '' : 's'} on ${[...new Set(made.map(ch => project.cables.find(c => c.id === ch.cableId)?.name))].join(' and ')}.`);
-        picked.clear();
+    openModal('Connect devices', html, root => {
+        const a = rackOf(val(root, 'fromRack'));
+        const to = val(root, 'toRack');
+        const open = to === '__open';
+        const openLoc = open ? val(root, 'openLoc') : '';
+        if (open && (!openLoc || openLoc === a.locId)) { toast('Pick the location of the open end: not where the device is.'); return false; }
+        const pick = rows.filter((m, i) => root.querySelector(`[data-row="${i}"]`)?.checked && (open || m.b));
+        if (!pick.length) { toast('Nothing to connect.'); return false; }
+        const name = open ? val(root, 'openName') || locName(openLoc) : '';
+        pick.forEach(m => project.runs.push(makeRun(a, m.a, open ? { locId: openLoc, name } : { rack: rackOf(to), port: m.b })));
+        toast(`${pick.length} run${pick.length === 1 ? '' : 's'} added.`);
         changed();
     }, wire);
     $('#modal-back .modal').classList.add('wide');
-    $('#modal-ok').textContent = 'Apply';
+    $('#modal-ok').textContent = 'Connect';
 }
 
-// The library: every device, and an editor for its ports.
-function libraryForm() {
-    const list = library.map(d => `<div class="card" data-lib-edit="${esc(d.id)}">
-        <div class="top"><span class="name">${esc(d.name)}</span>
-          <span class="acts"><button type="button" class="btn btn-icon" data-lib-dup="${esc(d.id)}" title="Duplicate">⧉</button>
-          <button type="button" class="btn btn-icon btn-danger" data-lib-del="${esc(d.id)}" title="Remove">✕</button></span></div>
-        <div class="sub">${d.kind === 'rack' ? 'Rack' : 'Single channel'} · ${d.ports.length} port${d.ports.length === 1 ? '' : 's'} · ${deviceStrands(d)} strands${d.notes ? ` · ${esc(d.notes)}` : ''}</div></div>`).join('');
-    const html = `<div class="full lib-list">${list || '<div class="empty">No devices yet.</div>'}</div>
-        <div class="full"><button type="button" class="btn btn-sm" data-lib-new="rack">+ New rack</button> <button type="button" class="btn btn-sm" data-lib-new="single">+ New single channel</button></div>`;
-    openModal('Device library', html, () => {}, root => {
-        root.onclick = async e => {
-            const b = e.target.closest('[data-lib-new],[data-lib-dup],[data-lib-del],[data-lib-edit]');
+// One run: one port of a device to one port at the far end, either way.
+function singleRunForm() {
+    const racks = project.racks || [];
+    if (!racks.length) return toast('Place a device first.');
+    const used = usedPorts(project);
+    const freePorts = r => r.ports.filter(x => !used.has(`${r.id}:${x.id}`));
+    const withFree = racks.filter(r => freePorts(r).length);
+    if (!withFree.length) return toast('Every port is already on a run.');
+    const html = `
+      <label class="f"><span>From device</span><select name="fromRack">${withFree.map(r => opt(r.id, `${r.name} · ${locName(r.locId)}`, '')).join('')}</select></label>
+      <label class="f"><span>Port</span><select name="fromPort"></select></label>
+      <div class="full sub-grid" id="far"></div>
+      <label class="f to-port"><span>To port</span><select name="toPort"></select></label>
+      <label class="f full"><span>Run name (optional)</span><input type="text" name="runName" placeholder="e.g. Program return, Cam 4 add-on"></label>
+      <p class="hint full" id="run-hint"></p>`;
+    const wire = root => {
+        const from = root.querySelector('[name=fromRack]'), fp = root.querySelector('[name=fromPort]');
+        const fillPorts = () => {
+            fp.innerHTML = freePorts(rackOf(from.value)).map(x => opt(x.id, `${portLabel(x)} · ${dirShort(x)} · ${x.connector}`, '')).join('');
+            root.querySelector('#far').innerHTML = farFields(rackOf(from.value));
+            root.querySelectorAll('#far select, #far input').forEach(x => { x.onchange = x.oninput = fillTo; });
+            pickFar();
+            fillTo();
+        };
+        const fillTo = () => {
+            const a = rackOf(from.value), pa = a.ports.find(x => x.id === fp.value);
+            const toSel = root.querySelector('[name=toRack]'), open = toSel.value === '__open';
+            root.querySelectorAll('.open-only').forEach(x => { x.style.display = open ? '' : 'none'; });
+            root.querySelector('.to-port').style.display = open ? 'none' : '';
+            const b = open ? null : rackOf(toSel.value);
+            const tp = root.querySelector('[name=toPort]');
+            const ok = b ? freePorts(b).filter(x => pa && compatible(pa, x)) : [];
+            const want = pa ? mirrorName(pa.name).toLowerCase() : '';
+            const best = ok.find(x => x.name.toLowerCase() === want) || ok[0];
+            tp.innerHTML = ok.map(x => opt(x.id, `${portLabel(x)} · ${dirShort(x)} · ${x.connector}`, best?.id)).join('');
+            const hint = root.querySelector('#run-hint');
+            if (!pa) hint.textContent = '';
+            else if (b && !ok.length) hint.textContent = `${b.name} has no free port that takes ${dirShort(pa)}.`;
+            else hint.textContent = pa.dir === 'tx' ? `Sends from ${a.name} (${locName(a.locId)}) to the far end.`
+                : pa.dir === 'rx' ? `Comes into ${a.name} (${locName(a.locId)}) from the far end.` : `${PORT_DIRS[pa.dir].label}.`;
+        };
+        // The far device that has a free port taking this signal, if any.
+        const pickFar = () => {
+            const a = rackOf(from.value), pa = a.ports.find(x => x.id === fp.value);
+            const toSel = root.querySelector('[name=toRack]');
+            const fits = [...toSel.options].map(o => o.value).filter(v => v !== '__open').find(v => pa && freePorts(rackOf(v)).some(x => compatible(pa, x)));
+            toSel.value = fits || '__open';
+        };
+        from.onchange = fillPorts; fp.onchange = () => { pickFar(); fillTo(); };
+        fillPorts();
+    };
+    openModal('Single run', html, root => {
+        const a = rackOf(val(root, 'fromRack')), pa = a.ports.find(x => x.id === val(root, 'fromPort'));
+        if (!pa) { toast('Pick the port.'); return false; }
+        const to = val(root, 'toRack');
+        let run;
+        if (to === '__open') {
+            const loc = val(root, 'openLoc');
+            if (!loc || loc === a.locId) { toast('Pick the location of the far end: not where the device is.'); return false; }
+            run = makeRun(a, pa, { locId: loc, name: val(root, 'openName') || locName(loc) });
+        } else {
+            const b = rackOf(to), pb = b && b.ports.find(x => x.id === val(root, 'toPort'));
+            if (!pb) { toast('Pick a port at the far end that takes this signal.'); return false; }
+            run = makeRun(a, pa, { rack: b, port: pb });
+        }
+        if (val(root, 'runName')) run.name = val(root, 'runName');
+        project.runs.push(run);
+        changed();
+    }, wire);
+}
+
+// ---- the library: browse on the left, edit on the right ----------------------
+function libraryForm(selectId) {
+    let current = selectId ? structuredClone(libDevice(selectId)) : null;
+    let dirty = false;
+    let query = '', cat = '';
+    const html = `<div class="full lib-wrap">
+        <div class="lib-left">
+          <input type="search" id="lib-q" placeholder="Search devices">
+          <select id="lib-cat">${opt('', 'All categories', '')}${CATEGORIES.map(c => opt(c, c, '')).join('')}</select>
+          <div class="lib-new"><button type="button" class="btn btn-sm" data-lib-new="rack">+ New rack</button><button type="button" class="btn btn-sm" data-lib-new="single">+ New single</button></div>
+          <div id="lib-list" class="lib-list"></div>
+        </div>
+        <div class="lib-right" id="lib-edit"></div></div>`;
+    const wire = body => {
+        const root = body.querySelector('.lib-wrap');
+        const list = root.querySelector('#lib-list'), ed = root.querySelector('#lib-edit');
+        const drawList = () => {
+            const q = query.toLowerCase();
+            const shown = library.filter(d => (!cat || (d.category || 'Other') === cat)
+                && (!q || [d.name, d.manufacturer, d.model, d.notes].join(' ').toLowerCase().includes(q)));
+            const makers = [...new Set(shown.map(d => d.manufacturer || 'Custom'))].sort((x, y) => x.localeCompare(y));
+            list.innerHTML = makers.map(m => `<div class="group-label">${esc(m)}</div>` + shown.filter(d => (d.manufacturer || 'Custom') === m).map(d =>
+                `<div class="lib-item${current && current.id === d.id ? ' on' : ''}" data-lib-pick="${esc(d.id)}"><b>${esc(d.name)}</b>
+                  <span>${esc(d.kind === 'rack' ? 'Rack' : 'Single')} · ${d.ports.length}p · ${deviceStrands(d)}s</span></div>`).join('')).join('')
+                || '<div class="empty">Nothing matches.</div>';
+        };
+        const drawEdit = () => {
+            if (!current) { ed.innerHTML = '<div class="empty">Pick a device to see or change it, or make a new one.</div>'; return; }
+            const d = current;
+            const connOpts = (sel, blank) => (blank ? opt('', blank, sel) : '') + CONNECTORS.map(x => opt(x, x, sel)).join('');
+            const row = (x, i) => `<tr data-i="${i}">
+                <td><input type="text" data-k="name" value="${esc(x.name)}"></td>
+                <td><select data-k="type">${CHANNEL_TYPES.map(t => opt(t.id, t.short, x.type)).join('')}</select></td>
+                <td><select data-k="dir">${Object.entries(PORT_DIRS).map(([k, v]) => opt(k, v.short, x.dir)).join('')}</select></td>
+                <td class="num">${portStrands(x)}</td>
+                <td><select data-k="connector">${connOpts(x.connector)}</select></td>
+                <td><select data-k="equip">${connOpts(x.equip, 'Same')}</select></td>
+                <td><select data-k="color">${Object.entries(PORT_COLORS).map(([k, v]) => opt(k, v, x.color)).join('')}</select></td>
+                <td><input type="text" data-k="note" value="${esc(x.note || '')}" placeholder="e.g. 12G-SDI"></td>
+                <td class="acts"><button type="button" class="btn btn-icon" data-up="${i}" title="Move up">↑</button><button type="button" class="btn btn-icon" data-copy="${i}" title="Duplicate (number steps up)">⧉</button><button type="button" class="btn btn-icon btn-danger" data-rm="${i}" title="Remove">✕</button></td></tr>`;
+            ed.innerHTML = `
+              <div class="lib-fields">
+                <label class="f"><span>Name</span><input type="text" data-d="name" value="${esc(d.name)}" placeholder="e.g. CV Shed"></label>
+                <label class="f"><span>Manufacturer</span><input type="text" data-d="manufacturer" value="${esc(d.manufacturer || '')}" placeholder="e.g. AJA"></label>
+                <label class="f"><span>Model</span><input type="text" data-d="model" value="${esc(d.model || '')}" placeholder="e.g. FiDO-4T-ST"></label>
+                <label class="f"><span>Category</span><select data-d="category">${CATEGORIES.map(c => opt(c, c, d.category || 'Other')).join('')}</select></label>
+                <label class="f"><span>Kind</span><select data-d="kind">${opt('rack', 'Rack (many ports)', d.kind)}${opt('single', 'Single channel', d.kind)}</select></label>
+                <label class="f"><span>Fiber</span><select data-d="mode">${opt('SM', 'Single mode', d.mode || 'SM')}${opt('MM', 'Multimode', d.mode)}</select></label>
+                <label class="f wide2"><span>Notes</span><input type="text" data-d="notes" value="${esc(d.notes || '')}"></label>
+              </div>
+              <div class="lbl" style="margin:8px 0 4px">Ports in panel order · ${d.ports.length} ports, ${deviceStrands(d)} strands. TX sends out of this device, RX comes into it. Connector is what the fiber plugs into; Gear is what the equipment uses behind it (a BiDi SFP is LC behind an ST panel).</div>
+              <table class="ports-table"><thead><tr><th>Port</th><th>Signal</th><th>Way</th><th>Strands</th><th>Connector</th><th>Gear</th><th>Colour</th><th>Note</th><th></th></tr></thead><tbody id="ports-body">${d.ports.map(row).join('')}</tbody></table>
+              <div class="port-tools">
+                <button type="button" class="btn btn-sm" id="port-add">+ Port</button>
+                <span class="hint">Add</span><input type="number" id="qa-n" min="1" max="96" value="4" style="width:52px">
+                <input type="text" id="qa-name" value="SDI TX" style="width:90px" title="Ports are numbered after this name">
+                <select id="qa-type">${CHANNEL_TYPES.map(t => opt(t.id, t.short, 'sdi')).join('')}</select>
+                <select id="qa-dir">${Object.entries(PORT_DIRS).map(([k, v]) => opt(k, v.short, 'tx')).join('')}</select>
+                <select id="qa-conn">${connOpts('ST')}</select>
+                <button type="button" class="btn btn-sm" id="qa-go">Add ports</button>
+                <span class="hint">or the ports of</span><select id="port-from">${library.filter(x => x.id !== d.id).map(x => opt(x.id, x.name, '')).join('')}</select>
+                <button type="button" class="btn btn-sm" id="port-from-add">Add</button>
+              </div>
+              <div class="lib-actions">${dirty ? '<span class="msg warn">Not saved yet</span>' : ''}<span class="grow"></span>
+                ${library.some(x => x.id === d.id) ? `<button type="button" class="btn btn-sm" data-lib-dup="1">Duplicate</button><button type="button" class="btn btn-sm btn-danger" data-lib-del="1">Remove from library</button>` : ''}
+                <button type="button" class="btn btn-sm btn-primary" data-lib-save="1">Save device</button></div>`;
+        };
+        const touch = () => { if (!dirty) { dirty = true; drawEdit(); } };
+        const leave = () => !dirty || confirm('Discard the changes to this device?');
+        root.querySelector('#lib-q').oninput = e => { query = e.target.value; drawList(); };
+        root.querySelector('#lib-cat').onchange = e => { cat = e.target.value; drawList(); };
+        root.addEventListener('input', e => {
+            const t = e.target;
+            if (!current) return;
+            if (t.dataset.d) { current[t.dataset.d] = t.value; dirty = true; return; }
+            const tr = t.closest('#ports-body tr[data-i]');
+            if (tr && t.dataset.k) { current.ports[+tr.dataset.i][t.dataset.k] = t.value; dirty = true; }
+        });
+        root.addEventListener('change', e => {
+            const t = e.target;
+            if (!current) return;
+            if (t.dataset.d) touch();
+            const tr = t.closest('#ports-body tr[data-i]');
+            if (tr && t.dataset.k) {
+                const x = current.ports[+tr.dataset.i];
+                x[t.dataset.k] = t.value;
+                if (t.dataset.k === 'type') {
+                    const ty = channelTypeOf(x.type);
+                    x.dir = ty.flow === 'bidi' ? 'bidi' : ty.strands >= 2 ? 'duplex' : x.dir === 'rx' ? 'rx' : 'tx';
+                    if (x.dir === 'duplex' && x.connector === 'LC') x.connector = 'LC duplex';
+                }
+                x.strands = portStrands(x);
+                dirty = true; drawEdit();
+            }
+        });
+        root.addEventListener('click', async e => {
+            const b = e.target.closest('button, [data-lib-pick]');
             if (!b) return;
             const d = b.dataset;
-            if (d.libNew) return deviceForm(null, d.libNew);
+            const bump = v => (/\d+$/.test(v || '') ? v.replace(/\d+$/, m => String(+m + 1)) : `${v} 2`);
+            if (d.libPick) { if (!leave()) return; current = structuredClone(libDevice(d.libPick)); dirty = false; drawList(); return drawEdit(); }
+            if (d.libNew) {
+                if (!leave()) return;
+                current = { id: uid(), name: '', manufacturer: '', model: '', category: d.libNew === 'rack' ? 'Rack' : 'Video', kind: d.libNew, mode: 'SM', notes: '',
+                    ports: [{ id: uid(), name: d.libNew === 'rack' ? 'SDI TX 1' : 'SDI TX', type: 'sdi', dir: 'tx', strands: 1, connector: 'ST', equip: '', color: '', note: '' }] };
+                dirty = true; drawList(); drawEdit();
+                ed.querySelector('[data-d=name]').focus();
+                return;
+            }
+            if (!current) return;
+            const ports = current.ports;
+            if (d.rm != null) { ports.splice(+d.rm, 1); dirty = true; return drawEdit(); }
+            if (d.up != null && +d.up > 0) { const i = +d.up; [ports[i - 1], ports[i]] = [ports[i], ports[i - 1]]; dirty = true; return drawEdit(); }
+            if (d.copy != null) { const i = +d.copy; ports.splice(i + 1, 0, { ...ports[i], id: uid(), name: bump(ports[i].name) }); dirty = true; return drawEdit(); }
+            if (b.id === 'port-add') {
+                const last = ports[ports.length - 1];
+                ports.push(last ? { ...last, id: uid(), name: bump(last.name) } : { id: uid(), name: 'Port 1', type: 'sdi', dir: 'tx', strands: 1, connector: 'ST', equip: '', color: '', note: '' });
+                dirty = true; return drawEdit();
+            }
+            if (b.id === 'qa-go') {
+                const n = Math.max(1, parseInt(ed.querySelector('#qa-n').value, 10) || 1);
+                const name = ed.querySelector('#qa-name').value.trim() || 'Port';
+                const dir = ed.querySelector('#qa-dir').value;
+                const start = ports.filter(x => x.name.replace(/\s*\d+$/, '') === name).length;
+                for (let i = 1; i <= n; i++) ports.push({ id: uid(), name: `${name} ${start + i}`, type: ed.querySelector('#qa-type').value, dir,
+                    strands: PORT_DIRS[dir].strands, connector: ed.querySelector('#qa-conn').value, equip: '', color: '', note: '' });
+                dirty = true; return drawEdit();
+            }
+            if (b.id === 'port-from-add') {
+                const src = libDevice(ed.querySelector('#port-from').value); if (!src) return;
+                const same = ports.filter(x => x.note === src.name).length / Math.max(1, src.ports.length);
+                src.ports.forEach(x => ports.push({ ...x, id: uid(), name: src.ports.length === 1 ? `${x.name} ${same + 1}` : x.name, note: x.note || src.name }));
+                dirty = true; return drawEdit();
+            }
+            if (d.libSave) {
+                current.name = current.name.trim();
+                if (!current.name) return toast('Give the device a name.');
+                current.ports = current.ports.filter(x => x.name.trim());
+                if (!current.ports.length) return toast('A device needs at least one port.');
+                current.edited = true;
+                const i = library.findIndex(x => x.id === current.id);
+                if (i >= 0) library[i] = structuredClone(current); else library.push(structuredClone(current));
+                dirty = false; await saveLibrary(); drawList(); drawEdit();
+                return toast(`${current.name} saved to the library.`);
+            }
             if (d.libDup) {
-                const src = libDevice(d.libDup);
-                library.push({ ...structuredClone(src), id: uid(), name: `${src.name} copy`, builtin: false, ports: src.ports.map(p => ({ ...p, id: uid() })) });
-                await saveLibrary(); return libraryForm();
+                if (!leave()) return;
+                const src = libDevice(current.id);
+                current = { ...structuredClone(src), id: uid(), name: `${src.name} copy`, builtin: false, edited: true, ports: src.ports.map(x => ({ ...x, id: uid() })) };
+                dirty = true; drawList(); return drawEdit();
             }
             if (d.libDel) {
-                const src = libDevice(d.libDel);
-                if (!confirm(`Remove ${src.name} from the library? Devices already placed in shows keep their ports.`)) return;
-                library = library.filter(x => x.id !== d.libDel);
-                await saveLibrary(); return libraryForm();
+                if (!confirm(`Remove ${current.name} from the library? Devices already placed in shows keep their ports.`)) return;
+                if (current.builtin) libraryRemoved = [...new Set([...libraryRemoved, current.id])];
+                library = library.filter(x => x.id !== current.id);
+                current = null; dirty = false;
+                await saveLibrary(); drawList(); return drawEdit();
             }
-            if (d.libEdit) deviceForm(libDevice(d.libEdit));
-        };
-    });
-    $('#modal-ok').textContent = 'Done';
-    $('#modal-back .modal').classList.add('wide');
-}
-
-function deviceForm(dev, kind) {
-    const isNew = !dev;
-    const d = dev ? structuredClone(dev) : { id: uid(), name: '', kind: kind || 'rack', notes: '', ports: [] };
-    if (!d.ports.length) d.ports.push({ id: uid(), name: d.kind === 'rack' ? 'Port 1' : 'Port', type: 'sdi', dir: 'tx', strands: 1, connector: 'ST', equip: '', color: '' });
-    const typeOpts = sel => CHANNEL_TYPES.map(t => opt(t.id, t.short, sel)).join('');
-    const connOpts = (sel, blank) => (blank ? opt('', blank, sel) : '') + CONNECTORS.map(x => opt(x, x, sel)).join('');
-    const row = (p, i) => `<tr data-i="${i}">
-        <td><input type="text" data-k="name" value="${esc(p.name)}"></td>
-        <td><select data-k="type">${typeOpts(p.type)}</select></td>
-        <td><select data-k="dir">${Object.entries(PORT_DIRS).map(([k, v]) => opt(k, v.short, p.dir)).join('')}</select></td>
-        <td class="num">${portStrands(p)}</td>
-        <td><select data-k="connector">${connOpts(p.connector)}</select></td>
-        <td><select data-k="equip">${connOpts(p.equip, 'Same')}</select></td>
-        <td><select data-k="color">${Object.entries(PORT_COLORS).map(([k, v]) => opt(k, v, p.color)).join('')}</select></td>
-        <td><input type="text" data-k="note" value="${esc(p.note || '')}" placeholder="e.g. 12G-SDI"></td>
-        <td class="acts"><button type="button" class="btn btn-icon" data-up="${i}" title="Move up">↑</button><button type="button" class="btn btn-icon" data-copy="${i}" title="Duplicate (numbers step up)">⧉</button><button type="button" class="btn btn-icon btn-danger" data-rm="${i}" title="Remove">✕</button></td></tr>`;
-    const html = `
-      <label class="f"><span>Name</span><input type="text" name="name" value="${esc(d.name)}" placeholder="e.g. CV Shed"></label>
-      <label class="f"><span>Kind</span><select name="kind">${opt('rack', 'Rack (many ports)', d.kind)}${opt('single', 'Single channel', d.kind)}</select></label>
-      <label class="f full"><span>Notes</span><input type="text" name="notes" value="${esc(d.notes || '')}"></label>
-      <div class="full"><div class="lbl" style="margin-bottom:4px">Ports, in panel order. TX sends out of this rack, RX comes into it. Connector is the panel the fiber plugs into; "Gear" is what the equipment uses when the panel converts it (a BiDi SFP is LC behind an ST panel).</div>
-        <table class="ports-table"><thead><tr><th>Port</th><th>Signal</th><th>Way</th><th>Strands</th><th>Connector</th><th>Gear</th><th>Colour</th><th>Note</th><th></th></tr></thead><tbody id="ports-body"></tbody></table>
-        <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button type="button" class="btn btn-sm" id="port-add">+ Port</button>
-        <span class="hint">Add the ports of</span><select id="port-from">${library.filter(x => x.id !== d.id).map(x => opt(x.id, x.name, '')).join('')}</select>
-        <span class="hint">×</span><input type="number" id="port-from-n" min="1" max="48" value="1" style="width:54px"><button type="button" class="btn btn-sm" id="port-from-add">Add</button></div>
-        <p class="hint" id="port-total"></p></div>`;
-    const wire = root => {
-        const body = root.querySelector('#ports-body');
-        const draw = () => {
-            body.innerHTML = d.ports.map(row).join('');
-            root.querySelector('#port-total').textContent = `${d.ports.length} port${d.ports.length === 1 ? '' : 's'}, ${deviceStrands(d)} strands.`;
-        };
-        body.oninput = body.onchange = e => {
-            const tr = e.target.closest('tr[data-i]'); const k = e.target.dataset.k;
-            if (!tr || !k) return;
-            const p = d.ports[+tr.dataset.i];
-            p[k] = e.target.value;
-            if (k === 'dir') { p.strands = PORT_DIRS[p.dir].strands; tr.querySelector('.num').textContent = p.strands; root.querySelector('#port-total').textContent = `${d.ports.length} ports, ${deviceStrands(d)} strands.`; }
-            if (k === 'type' && e.type === 'change') {
-                const t = channelTypeOf(p.type);
-                const dir = t.flow === 'bidi' ? 'bidi' : t.strands >= 2 ? 'duplex' : p.dir === 'rx' ? 'rx' : 'tx';
-                p.dir = dir; p.strands = PORT_DIRS[dir].strands; draw();
-            }
-        };
-        body.onclick = e => {
-            const b = e.target.closest('button'); if (!b) return;
-            const bump = v => (/\d+$/.test(v || '') ? v.replace(/\d+$/, m => String(+m + 1)) : `${v} 2`);
-            if (b.dataset.rm != null) d.ports.splice(+b.dataset.rm, 1);
-            if (b.dataset.up != null && +b.dataset.up > 0) { const i = +b.dataset.up; [d.ports[i - 1], d.ports[i]] = [d.ports[i], d.ports[i - 1]]; }
-            if (b.dataset.copy != null) { const i = +b.dataset.copy; d.ports.splice(i + 1, 0, { ...d.ports[i], id: uid(), name: bump(d.ports[i].name) }); }
-            draw();
-        };
-        root.querySelector('#port-add').onclick = () => {
-            const last = d.ports[d.ports.length - 1];
-            d.ports.push(last ? { ...last, id: uid(), name: /\d+$/.test(last.name) ? last.name.replace(/\d+$/, m => String(+m + 1)) : `${last.name} 2` }
-                : { id: uid(), name: 'Port 1', type: 'sdi', dir: 'tx', strands: 1, connector: 'ST', equip: '', color: '' });
-            draw();
-        };
-        root.querySelector('#port-from-add').onclick = () => {
-            const src = libDevice(root.querySelector('#port-from').value); if (!src) return;
-            const n = Math.max(1, parseInt(root.querySelector('#port-from-n').value, 10) || 1);
-            for (let i = 1; i <= n; i++) src.ports.forEach(p => d.ports.push({ ...p, id: uid(), name: n > 1 || src.ports.length === 1 ? `${p.name} ${i}` : p.name }));
-            draw();
-        };
-        draw();
+        });
+        drawList(); drawEdit();
     };
-    openModal(isNew ? `New ${d.kind === 'rack' ? 'rack' : 'single channel'}` : `Edit ${d.name}`, html, async root => {
-        d.name = val(root, 'name');
-        if (!d.name) { toast('Give the device a name.'); return false; }
-        d.kind = val(root, 'kind'); d.notes = val(root, 'notes');
-        d.ports = d.ports.filter(p => p.name.trim());
-        if (!d.ports.length) { toast('A device needs at least one port.'); return false; }
-        const i = library.findIndex(x => x.id === d.id);
-        if (i >= 0) library[i] = d; else library.push(d);
-        await saveLibrary();
-        setTimeout(libraryForm);
+    openModal('Device library', html, () => {
+        if (dirty && !confirm('Close without saving the changes to this device?')) return false;
     }, wire);
-    $('#modal-back .modal').classList.add('wide');
+    $('#modal-back .modal').classList.add('wide', 'tall');
+    $('#modal-ok').textContent = 'Done';
 }
 
 // ---- events -----------------------------------------------------------------
@@ -760,14 +933,14 @@ $('#sidebar').addEventListener('click', e => {
         }
         if (d.add === 'cables') return project.locations.length < 2 ? toast('Add at least two locations first.') : cableForm();
         if (d.add === 'racks') return project.locations.length ? placeForm() : toast('Add a location first.');
-        if (d.applyFiber) return applyFiberForm();
+        if (d.connect) return project.locations.length > 1 ? connectForm() : toast('Add a second location first.');
+        if (d.single) return project.locations.length > 1 ? singleRunForm() : toast('Add a second location first.');
         if (d.delRack) {
             const r = project.racks.find(x => x.id === d.delRack);
-            const on = project.channels.filter(ch => ch.rackId === r.id).length;
-            if (!confirm(on ? `Remove ${r.name} and its ${on} channel${on > 1 ? 's' : ''}?` : `Remove ${r.name}?`)) return;
+            const runs = project.runs.filter(u => u.a.rackId === r.id || u.b.rackId === r.id);
+            if (!confirm(runs.length ? `Remove ${r.name} and its ${runs.length} run${runs.length > 1 ? 's' : ''}?` : `Remove ${r.name}?`)) return;
             project.racks = project.racks.filter(x => x.id !== r.id);
-            project.channels = project.channels.filter(ch => ch.rackId !== r.id);
-            picked.delete(r.id);
+            project.runs = project.runs.filter(u => !runs.includes(u));
             return changed();
         }
         if (d.dupRack) {
@@ -775,9 +948,16 @@ $('#sidebar').addEventListener('click', e => {
             const bump = v => (/\d+$/.test(v || '') ? v.replace(/\d+$/, m => String(+m + 1)) : `${v} 2`);
             const copy = { ...structuredClone(r), id: uid(), name: bump(r.name) };
             project.racks.splice(project.racks.indexOf(r) + 1, 0, copy);
-            picked.add(copy.id);
             return changed();
         }
+        if (d.delRun) { project.runs = project.runs.filter(u => u.id !== d.delRun); return changed(); }
+        if (d.delBundle) {
+            const ids = new Set(d.delBundle.split(','));
+            if (ids.size > 1 && !confirm(`Remove these ${ids.size} runs?`)) return;
+            project.runs = project.runs.filter(u => !ids.has(u.id));
+            return changed();
+        }
+        if (d.pruneRuns) { project.runs = project.runs.filter(u => runEnds(project, u)); return changed(); }
         if (d.add === 'channels') return project.cables.length ? channelForm() : toast('Add a fiber cable first.');
         if (d.delLoc) {
             const used = project.cables.some(c => c.fromLoc === d.delLoc || c.toLoc === d.delLoc);
@@ -785,6 +965,9 @@ $('#sidebar').addEventListener('click', e => {
             project.locations = project.locations.filter(x => x.id !== d.delLoc);
             project.cables.forEach(c => { if (c.fromLoc === d.delLoc) c.fromLoc = ''; if (c.toLoc === d.delLoc) c.toLoc = ''; });
             return changed();
+        }
+        if (d.delCable && project.cables.find(x => x.id === d.delCable)?.auto && project.channels.some(ch => ch.runId && ch.cableId === d.delCable)) {
+            return toast('This fiber is added for the runs between these locations. Remove the runs, or add your own fiber between them and it takes over.');
         }
         if (d.delCable) {
             const on = project.channels.filter(x => x.cableId === d.delCable).length;
@@ -807,10 +990,6 @@ $('#sidebar').addEventListener('click', e => {
             return changed();
         }
         return;
-    }
-    if (t.dataset.pickRack) {
-        t.checked ? picked.add(t.dataset.pickRack) : picked.delete(t.dataset.pickRack);
-        return renderSidebar();
     }
     const card = t.closest('[data-edit-cable],[data-edit-ch],[data-edit-rack]');
     if (card) {
@@ -900,7 +1079,9 @@ window.addEventListener('beforeprint', () => {
 let fanTimer = null;
 window.addEventListener('resize', () => { clearTimeout(fanTimer); fanTimer = setTimeout(() => drawFans($('#view')), 60); });
 window.addEventListener('afterprint', () => renderView());
-document.addEventListener('toggle', e => { if (e.target.classList?.contains('tbfields')) localSet('ofp.tbopen', e.target.open ? '1' : ''); }, true);
+document.addEventListener('toggle', e => {
+    const k = e.target.dataset?.bundle;
+    if (k) { e.target.open ? openBundles.add(k) : openBundles.delete(k); return; } if (e.target.classList?.contains('tbfields')) localSet('ofp.tbopen', e.target.open ? '1' : ''); }, true);
 
 $('#btn-library').onclick = () => libraryForm();
 $('#project-select').onchange = e => openProject(e.target.value);
