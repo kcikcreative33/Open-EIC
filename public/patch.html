@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2e2e2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Patch mode</title>
+<link rel="icon" href="app-icon.png" type="image/png"><link rel="apple-touch-icon" href="app-icon.png">
+<style>
+* { box-sizing:border-box; }
+html, body { height:100%; }
+body { margin:0; background:#262626; color:#f0f0f0; font:16px/1.35 -apple-system, 'Segoe UI', system-ui, sans-serif; -webkit-text-size-adjust:100%; display:flex; flex-direction:column; color-scheme:dark; }
+.top { display:flex; align-items:center; gap:6px; padding:6px 14px; padding-top:max(6px, env(safe-area-inset-top)); font-size:11px; color:#969696; background:#1f1f1f; }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#e04848; }
+.dot.on { background:#3fae5a; box-shadow:0 0 6px #3fae5a; }
+#root { flex:1; display:flex; flex-direction:column; }
+#root .pu { flex:1; }
+#root .pu-foot { position:sticky; bottom:0; background:#2e2e2e; padding-bottom:max(12px, env(safe-area-inset-bottom)); }
+#root .pu-big { grid-template-columns:1fr; }
+#err { color:#ff9a9a; font-size:13px; text-align:center; }
+</style>
+</head>
+<body>
+<div class="top"><span class="dot" id="dot"></span><span id="show">connecting…</span></div>
+<div id="err"></div>
+<div id="root"></div>
+<script type="module" src="patch.js"></script>
+</body>
+</html>

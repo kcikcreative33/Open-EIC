@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2e2e2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Fiber Patch</title>
+<link rel="icon" href="app-icon.png" type="image/png"><link rel="apple-touch-icon" href="app-icon.png">
+<style>
+:root { --panel:#2e2e2e; --panel2:#262626; --tile:#3c3c3c; --dark:#131313; --inset:#1c1c1c;
+  --text:#f0f0f0; --dim:#c0c0c0; --faint:#969696; --accent:#e22330; --ok:#3fae5a; --bad:#e04848; color-scheme:dark; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--panel2); color:var(--text); font:15px/1.35 -apple-system, 'Segoe UI', system-ui, sans-serif; -webkit-text-size-adjust:100%; }
+header { position:sticky; top:0; z-index:5; background:linear-gradient(#3a3a3a,#323232); border-bottom:2px solid var(--accent); padding:10px 16px 10px; padding-top:max(10px, env(safe-area-inset-top)); }
+.title { display:flex; align-items:center; gap:8px; }
+.title h1 { margin:0; font-size:17px; font-weight:700; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.live { font-size:11px; color:var(--faint); white-space:nowrap; }
+.dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--bad); margin-right:4px; }
+.dot.on { background:var(--ok); box-shadow:0 0 6px var(--ok); }
+.lbl { color:var(--dim); text-transform:uppercase; font-size:11px; letter-spacing:.05em; margin:8px 0 4px; }
+.locs { display:flex; gap:6px; overflow-x:auto; padding-bottom:2px; }
+.locs button { flex:none; font:inherit; font-size:14px; padding:7px 13px; border-radius:16px; border:1px solid var(--dark); background:var(--tile); color:var(--text); }
+.locs button.on { background:var(--accent); border-color:#8f1218; font-weight:600; }
+input[type=search] { width:100%; margin-top:8px; font:inherit; font-size:16px; padding:7px 10px; border-radius:4px; border:1px solid var(--dark); background:var(--inset); color:var(--text); }
+main { padding:12px 16px 40px; }
+.cable { background:var(--panel); border:1px solid var(--dark); border-radius:6px; margin-bottom:14px; overflow:hidden; }
+.ch { padding:9px 12px; background:linear-gradient(#3c3c3c,#343434); border-left:3px solid var(--accent); }
+.ch b { font-size:15px; } .ch div { font-size:12px; color:var(--dim); margin-top:2px; }
+.row { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; padding:9px 12px; border-top:1px solid var(--dark); }
+.row .sw { width:26px; height:26px; border-radius:5px; border:1px solid rgba(0,0,0,.6); grid-row:span 2; align-self:center; }
+.row .s { font-weight:700; font-size:15px; display:flex; gap:8px; align-items:baseline; flex-wrap:wrap; }
+.row .role { font-size:11px; font-weight:800; background:var(--inset); border-radius:4px; padding:1px 6px; color:var(--dim); }
+.row .role.tx { color:#9fd0ff; } .row .role.rx { color:#ffd08a; }
+.row .here { font-size:13px; }
+.row .far { font-size:12px; color:var(--faint); grid-column:2; }
+.row.spare { opacity:.55; } .row.spare .here { font-style:italic; }
+.row.bad { background:repeating-linear-gradient(135deg,#3a1a1a 0 8px,#2e2e2e 8px 16px); }
+.row.bad .s { color:#ff9a9a; text-decoration:line-through; }
+.row.pt { background:linear-gradient(90deg, rgba(63,174,90,.18), transparent 60%); }
+.badtag.ok { background:var(--ok); }
+.badtag { font-size:11px; font-weight:800; background:var(--bad); color:#fff; padding:1px 6px; border-radius:4px; text-decoration:none; display:inline-block; }
+.empty { color:var(--faint); text-align:center; padding:40px 10px; }
+.hl { outline:2px solid var(--accent); outline-offset:-2px; }
+.flash { animation:flash 1.2s ease-out; } @keyframes flash { from { background:#5a4a10; } }
+label.chk { display:flex; gap:6px; align-items:center; font-size:13px; color:var(--dim); margin-top:8px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="title"><h1 id="name">Fiber patch</h1><span class="live"><span class="dot" id="dot"></span><span id="ago">connecting…</span></span></div>
+  <div class="lbl">I'm standing at</div>
+  <div class="locs" id="locs"></div>
+  <input type="search" id="q" placeholder="Find a signal, device or colour">
+  <label class="chk"><input type="checkbox" id="spares"> Show spare strands</label>
+</header>
+<main id="list"><div class="empty">Loading…</div></main>
+<script type="module" src="view.js"></script>
+</body>
+</html>
