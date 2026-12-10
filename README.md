@@ -91,6 +91,10 @@ other way round (TX/RX flip between ends).
 
 The library has the NovaStar H5 (three H_16xRJ45+2xfiber sending cards, Card 1–3 OPT 1–2) and H9 (five of those cards), and the CVT4K-S (OPT 1–2, with OPT 3–4 as their backups) and CVT10-S (OPT 1, OPT 2 backup) fiber converters. Every OPT holds a BiDi SFP on one LC strand: the H5/H9 take the purple B end, the CVTs the blue A end. Connecting an H5 to a CVT pairs Card 1 OPT 1 with OPT 1 and Card 1 OPT 2 with OPT 2; backup ports start unticked. Delete the OPT ports of cards that aren't fitted.
 
+## Breakouts share a sheet
+
+Short fibers (12 strands or fewer) that fan out from one device to several places, like an H9 feeding CVTs at SL, Upstage and SR, are drawn together on one sheet: the device on the left, one bubble per fiber, each far device on the right. Longer fibers keep a sheet per pair of places.
+
 ## One of each A/B pair
 
 Connecting two devices ticks only one end of each A/B pair to start: Network A but not Network B, Audio A but not Audio B. The other one is still listed in the Connect window, unticked, so you can add it whenever it's needed.

@@ -89,6 +89,10 @@ function sections(project, result) {
         sec.rows.sort((x, y) => cableOrder.indexOf(x.asg.cableId) - cableOrder.indexOf(y.asg.cableId)
             || Math.min(...x.asg.strands) - Math.min(...y.asg.strands));
     }
+    // Breakouts: short fibers (12 strands or fewer) fanning out from one
+    // device to several places share a sheet, the device on the left.
+    const merged = breakouts(out);
+    out.length = 0; out.push(...merged);
     // A sheet holds 24 strands at most, one TAC 24's worth: a bigger fiber
     // goes on over more sheets, 1-24, 25-48..., and small fibers between the
     // same two places share a sheet while they fit.
@@ -119,6 +123,35 @@ function sections(project, result) {
     return pages;
 }
 
+const SHORT = 12, PER_SHEET = 24;
+const strandsOf = sec => sec.rows.reduce((n, r) => n + r.asg.strands.length, 0);
+function breakouts(secs) {
+    const hubsOf = sec => {
+        if (strandsOf(sec) > SHORT) return [];
+        const one = k => { const v = new Set(sec.rows.map(r => r[k])); return v.size === 1 ? [...v][0] : null; };
+        return [one('ld') && { side: 'l', key: `${sec.left}|${one('ld')}` }, one('rd') && { side: 'r', key: `${sec.right}|${one('rd')}` }].filter(Boolean);
+    };
+    const count = new Map();
+    for (const sec of secs) for (const h of hubsOf(sec)) count.set(h.key, (count.get(h.key) || 0) + 1);
+    const out = [], open = new Map();
+    for (const sec of secs) {
+        const hub = hubsOf(sec).filter(h => count.get(h.key) > 1).sort((x, y) => count.get(y.key) - count.get(x.key))[0];
+        if (!hub) { out.push(sec); continue; }
+        // put the shared device on the left
+        const s2 = hub.side === 'l' ? sec : { left: sec.right, right: sec.left,
+            rows: sec.rows.map(r => ({ ...r, leftEnd: r.rightEnd, rightEnd: r.leftEnd, ld: r.rd, rd: r.ld })) };
+        let g = open.get(hub.key);
+        if (!g || strandsOf(g) + strandsOf(s2) > PER_SHEET) {
+            g = { left: s2.left, right: s2.right, rights: [], rows: [], breakout: true };
+            open.set(hub.key, g); out.push(g);
+        }
+        g.rows.push(...s2.rows);
+        if (!g.rights.includes(s2.right)) g.rights.push(s2.right);
+    }
+    for (const g of out) if (g.breakout && g.rights.length < 2) delete g.breakout;
+    return out;
+}
+
 const hasConv = (sec, side) => sec.rows.some(r => {
     const end = side === 'left' ? r.leftEnd : r.rightEnd;
     return end === 'a' ? r.link.aConv : r.link.bConv;
@@ -132,7 +165,9 @@ export function renderDiagram(project, result) {
     let n = 0;
     for (const sec of sections(project, result)) {
         n++;
-        const ln = (L.loc[sec.left] || {}).name || '?', rn = (L.loc[sec.right] || {}).name || '?';
+        const ln = (L.loc[sec.left] || {}).name || '?';
+        const rn = sec.breakout ? 'far end' : (L.loc[sec.right] || {}).name || '?';
+        const rWhere = sec.breakout ? sec.rights.map(id => (L.loc[id] || {}).name || '?').join(', ') : rn;
         const spans = key => {
             const out = []; let start = 0;
             sec.rows.forEach((r, i) => {
@@ -172,10 +207,12 @@ export function renderDiagram(project, result) {
         });
         const body = `<div class="dg">
               <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">${hasConv(sec, 'left') ? 'Converter' : ''}</div><div class="dg-h">At the ${up(ln)}</div><div class="dg-h">Cable</div>
-              <div class="dg-h">At the ${up(rn)}</div><div class="dg-h">${hasConv(sec, 'right') ? 'Converter' : ''}</div><div class="dg-h">Port</div><div class="dg-h">${up(rn)}</div>
+              <div class="dg-h">At the ${up(rn)}</div><div class="dg-h">${hasConv(sec, 'right') ? 'Converter' : ''}</div><div class="dg-h">Port</div><div class="dg-h">${sec.breakout ? 'DEVICE' : up(rn)}</div>
               ${cells}
             </div>
-            ${callout(n, `Fiber · ${ln} to ${rn}${sec.part ? ` · ${sec.part}` : ''}`, 'One row per channel. Dashed: a converter at the fiber end. A duplex pair flips between its ends.')}`;
+            ${callout(n, `Fiber · ${ln} to ${rWhere}${sec.breakout ? ' · breakouts' : ''}${sec.part ? ` · ${sec.part}` : ''}`, sec.breakout
+                ? `Short fibers fanning out from one device, one bubble per fiber. One row per channel.`
+                : 'One row per channel. Dashed: a converter at the fiber end. A duplex pair flips between its ends.')}`;
         html += sheet(project, 'Fiber', `${project.sheetPrefix || ''}${n}`, body);
     }
 
