@@ -165,8 +165,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         file.addItem(item("Show Projects Folder", #selector(showData), ""))
 
         let edit = NSMenu(title: "Edit")
-        edit.addItem(item("Undo", Selector(("undo:")), "z"))
-        edit.addItem(item("Redo", Selector(("redo:")), "z", [.command, .shift]))
+        edit.addItem(item("Undo", #selector(pageUndo), "z"))
+        edit.addItem(item("Redo", #selector(pageRedo), "z", [.command, .shift]))
         edit.addItem(.separator())
         edit.addItem(item("Cut", #selector(NSText.cut(_:)), "x"))
         edit.addItem(item("Copy", #selector(NSText.copy(_:)), "c"))
@@ -203,6 +203,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
     }
     @objc func showData() { NSWorkspace.shared.activateFileViewerSelecting([dataDir.appendingPathComponent("projects")]) }
     @objc func reload() { web.reload() }
+    // Undo and Redo go to the page: it undoes typing in a box, or the last change to the show.
+    @objc func pageUndo() { web.evaluateJavaScript("window.eicEdit && window.eicEdit('undo')") }
+    @objc func pageRedo() { web.evaluateJavaScript("window.eicEdit && window.eicEdit('redo')") }
     @objc func zoomReset() { web.pageZoom = 1 }
     @objc func zoomIn() { web.pageZoom = min(2, web.pageZoom + 0.1) }
     @objc func zoomOut() { web.pageZoom = max(0.5, web.pageZoom - 0.1) }

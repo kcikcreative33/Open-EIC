@@ -33,19 +33,80 @@ async function api(method, url, body) {
     return data;
 }
 
-let saveTimer = null;
+// ---- saving and undo ------------------------------------------------------
+// Every change saves itself a moment later; the menu bar says when it's done.
+let saveTimer = null, saving = false, dirty = false;
 function changed() {
     recompute();
+    remember();
     renderAll();
+    dirty = true; saveState();
     clearTimeout(saveTimer);
     saveTimer = setTimeout(save, 250);
 }
 async function save() {
+    clearTimeout(saveTimer); saveTimer = null;
     if (!project) return;
+    if (saving) { saveTimer = setTimeout(save, 150); return; }
+    saving = true; dirty = false; saveState();
     try {
         const r = await api('PUT', `/api/projects/${project.id}`, project);
         project.rev = r.rev;
-    } catch (e) { toast(`Not saved: ${e.message}`); }
+        saving = false; saveState();
+    } catch (e) { saving = false; dirty = true; saveState(e.message); toast(`Not saved: ${e.message}`); }
+}
+function saveState(err) {
+    const el = $('#save-state');
+    if (!el) return;
+    const busy = dirty || saving;
+    el.textContent = err ? 'Not saved' : busy ? 'Saving…' : 'Saved';
+    el.className = err ? 'err' : busy ? 'busy' : 'ok';
+    el.title = err ? `Not saved: ${err}. Press ⌘S to try again.` : busy ? 'Saving your changes…' : 'Every change saves itself. ⌘S saves now.';
+}
+// Leaving the page with a save still waiting sends it right away.
+window.addEventListener('pagehide', () => {
+    if (!project || !saveTimer) return;
+    fetch(`/api/projects/${project.id}`, { method: 'PUT', keepalive: true,
+        headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId }, body: JSON.stringify(project) });
+});
+
+// Undo keeps snapshots of the show. Changes less than a moment apart (typing
+// a name) undo together.
+const HISTORY = 100, MERGE_MS = 800;
+let past = [], future = [], lastSnap = null, lastPush = 0;
+const snap = () => { const { rev, ...rest } = project; return JSON.stringify(rest); };
+function resetHistory() { past = []; future = []; lastSnap = project ? snap() : null; lastPush = 0; undoButtons(); }
+function remember() {
+    if (!project) return;
+    const now = snap();
+    if (now === lastSnap) return;
+    const t = Date.now();
+    if (lastSnap !== null && t - lastPush > MERGE_MS) {
+        past.push(lastSnap);
+        if (past.length > HISTORY) past.shift();
+    }
+    lastPush = t;
+    lastSnap = now;
+    future = [];
+    undoButtons();
+}
+function restore(from, to, what) {
+    if (!project || !from.length) return toast(`Nothing to ${what}.`);
+    closePop(); closeModal();
+    to.push(lastSnap);
+    const { id, rev } = project;
+    project = { ...JSON.parse(from.pop()), id, rev };
+    recompute();
+    lastSnap = snap(); lastPush = 0;
+    renderAll(); undoButtons();
+    dirty = true; saveState(); save();
+}
+const undo = () => restore(past, future, 'undo');
+const redo = () => restore(future, past, 'redo');
+function undoButtons() {
+    const u = $('#btn-undo'), r = $('#btn-redo');
+    if (u) u.disabled = !past.length;
+    if (r) r.disabled = !future.length;
 }
 
 function toast(msg) {
@@ -98,7 +159,9 @@ async function openProject(id) {
     if (tidied.length) setTimeout(() => { save(); toast(`${tidied.join(', ')}: Network and Audio ports set to BiDi, A or B from their names.`); }, 0);
     if (runsMade) setTimeout(() => { save(); toast('Devices now sit at one location: their channels became runs to their far end.'); }, 0);
     recompute();
+    resetHistory();
     renderAll();
+    saveState();
     if (migrated) { save(); toast('This show was converted to channels: each link is now a channel on its fiber.'); }
 }
 
@@ -244,7 +307,7 @@ function openModal(title, html, onSave, wire) {
     if (first) first.focus();
 }
 function closeModal() {
-    $('#modal-back').classList.remove('open'); modalSave = null;
+    $('#modal-back').classList.remove('open'); modalSave = null; $('#modal-cancel').hidden = false;
     $('#modal-back .modal').classList.remove('wide', 'tall'); $('#modal-ok').textContent = 'Save';
 }
 $('#modal-cancel').onclick = closeModal;
@@ -1363,6 +1426,70 @@ document.addEventListener('toggle', e => {
     if (k) { e.target.open ? openBundles.add(k) : openBundles.delete(k); return; } if (e.target.classList?.contains('tbfields')) localSet('ofp.tbopen', e.target.open ? '1' : ''); }, true);
 
 $('#btn-library').onclick = () => libraryForm();
+$('#btn-undo').onclick = () => undo();
+$('#btn-redo').onclick = () => redo();
+$('#btn-keys').onclick = () => keysForm();
+
+// ---- keyboard shortcuts ---------------------------------------------------------
+const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+const MOD = mac ? '⌘' : 'Ctrl';
+const KEYS = [
+    [[MOD, 'Z'], 'Undo'],
+    [mac ? ['⇧', '⌘', 'Z'] : ['Ctrl', 'Y'], 'Redo'],
+    [[MOD, 'S'], 'Save now (every change also saves itself)'],
+    [[MOD, 'P'], 'Print / PDF'],
+    [['1'], 'Diagram'], [['2'], 'Strand map'], [['3'], 'Issues'],
+    [['D'], 'Place a device'],
+    [['C'], 'Connect two devices'],
+    [['R'], 'Add a single run'],
+    [['L'], 'Device library'],
+    [['?'], 'This list'],
+    [['Esc'], 'Close a window or popup'],
+];
+function keysForm() {
+    openModal('Keyboard shortcuts', `<table class="keys">${KEYS.map(([k, what]) =>
+        `<tr><td>${k.map(x => `<kbd>${esc(x)}</kbd>`).join(' ')}</td><td>${esc(what)}</td></tr>`).join('')}</table>`, null);
+    $('#modal-ok').textContent = 'Close';
+    $('#modal-cancel').hidden = true;
+    $('#modal-ok').focus();
+}
+const typing = el => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+function showTab(name) {
+    tab = name; localSet('ofp.tab', tab);
+    renderView();
+}
+// The Mac app's Edit menu calls this, so ⌘Z undoes typing in a box and
+// undoes the show everywhere else.
+window.eicEdit = what => {
+    if (typing(document.activeElement)) return document.execCommand(what);
+    what === 'undo' ? undo() : redo();
+};
+document.addEventListener('keydown', e => {
+    if (!project || e.defaultPrevented) return;
+    const mod = mac ? e.metaKey : e.ctrlKey;
+    const k = e.key.toLowerCase();
+    if (mod && !e.altKey) {
+        if (k === 's') { e.preventDefault(); save(); return; }
+        if (k === 'p') { e.preventDefault(); $('#btn-print').click(); return; }
+        if (typing(e.target)) return;  // the text box undoes its own typing
+        if (k === 'z' || k === 'y') {
+            if ($('#modal-back').classList.contains('open')) return;
+            e.preventDefault();
+            (k === 'y' || e.shiftKey) ? redo() : undo();
+        }
+        return;
+    }
+    if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || $('#modal-back').classList.contains('open')) return;
+    const act = {
+        '1': () => showTab('diagram'), '2': () => showTab('map'), '3': () => showTab('issues'),
+        d: () => project.locations.length ? placeForm() : toast('Add a location first.'),
+        c: () => project.locations.length > 1 ? connectForm() : toast('Add a second location first.'),
+        r: () => project.locations.length > 1 ? singleRunForm() : toast('Add a second location first.'),
+        l: () => libraryForm(),
+        '?': () => keysForm(),
+    }[e.key === '?' ? '?' : k];
+    if (act) { e.preventDefault(); closePop(); act(); }
+});
 $('#project-select').onchange = e => openProject(e.target.value);
 $('#btn-new').onclick = async () => {
     const name = prompt('Name of the new show:', 'Untitled show');
@@ -1419,7 +1546,7 @@ function listen() {
         if (m.type === 'library' && m.clientId !== clientId) await loadLibrary();
         if (m.type === 'project' && project && m.id === project.id && m.clientId !== clientId && m.rev > (project.rev || 0)) {
             project = await api('GET', `/api/projects/${m.id}`);
-            recompute(); renderAll();
+            recompute(); resetHistory(); renderAll();
         }
     };
 }

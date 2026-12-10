@@ -87,6 +87,23 @@ fiber out again from strand 1 in channel order. A duplex pair transmits on
 its odd strand at the fiber's A end, so at the far end it is listed the
 other way round (TX/RX flip between ends).
 
+## Saving, undo and shortcuts
+
+Every change saves itself about a quarter second later; the menu bar shows "Saving…" then "✓ Saved" (or "Not saved" if the server can't be reached). Undo and Redo in the menu bar, or ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y on Windows/Linux), step back through the last 100 changes. Changes less than a moment apart, such as typing a name, undo together. Inside a text box, ⌘Z undoes the typing instead.
+
+| Key | Does |
+| --- | --- |
+| ⌘Z / ⇧⌘Z | Undo / redo |
+| ⌘S | Save now |
+| ⌘P | Print / PDF |
+| 1 2 3 | Diagram, Strand map, Issues |
+| D | Place a device |
+| C | Connect two devices |
+| R | Add a single run |
+| L | Device library |
+| ? | Show the shortcuts |
+| Esc | Close a window or popup |
+
 ## Tests
 
 `npm test`

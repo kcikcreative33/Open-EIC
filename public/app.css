@@ -23,6 +23,15 @@ button, input, select, textarea { font:inherit; color:inherit; }
 #menu-bar h1 { margin:0 8px 0 0; font-size:14px; font-weight:600; text-shadow:0 1px 0 #000; white-space:nowrap; }
 #menu-bar h1 span { color:var(--ps-faint); font-weight:400; }
 #menu-bar .spacer { flex:1; }
+#save-state { font-size:11px; white-space:nowrap; color:var(--ps-dim); min-width:58px; }
+#save-state.ok::before { content:'✓ '; color:#5cb85c; }
+#save-state.busy { color:var(--ps-text); }
+#save-state.err { color:#e8743b; font-weight:600; }
+#menu-bar .btn:disabled { opacity:.4; cursor:default; }
+.keys { border-collapse:collapse; width:100%; }
+.keys td { padding:4px 8px; border-bottom:1px solid rgba(255,255,255,.06); }
+.keys td:first-child { white-space:nowrap; width:1%; }
+.keys kbd { display:inline-block; min-width:18px; padding:1px 6px; border:1px solid rgba(255,255,255,.25); border-bottom-width:2px; border-radius:4px; font:11px/1.5 -apple-system, system-ui, sans-serif; text-align:center; }
 .lan { color:var(--ps-dim); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .lan a { color:var(--ps-text); }
 .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--ps-faint); margin-right:5px; vertical-align:middle; }
