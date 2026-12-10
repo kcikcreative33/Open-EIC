@@ -50,14 +50,20 @@ View › Copy Phone View Link gives the address to open on a phone.
 4. **Devices** – place your gear at a location: a single channel (an AJA
    FiDO, a BiDi SFP, a generic SDI ST or LC module) or a rack of ports (the
    built-in **CV Shed**: 4 × 12G-SDI TX, 4 × RX, Network A and B on BiDi
-   SFPs behind an ST panel, Audio A and B 2x2 analog, 3 × Multidyne HUT).
+   SFPs behind an ST panel, Audio A and B on Sescom SES-X-FA2LXBT01 2+2
+   XLR units, 3 × Multidyne HUT).
    **Device library** in the menu bar browses them by maker and category
    and builds your own: name, maker, model, category, single or multimode,
    and each port's signal, way (TX out of the device, RX in, BiDi, or a
-   duplex pair), panel connector and the gear's connector behind it. The
-   library lives in `data/library.json`.
+   duplex pair), panel connector and the gear's connector behind it. BiDi
+   optics and converters come in pairs, so a BiDi port is an **A** or a
+   **B** end (left blank, its name says: "Network A"). The library lives
+   in `data/library.json`.
 5. **Runs** – **Connect devices** joins a device to its twin at another
-   location: each TX meets the matching RX, Network A meets Network A.
+   location: each TX meets the matching RX, and a BiDi A end meets a B end
+   (a CV Shed's Network A meets the other shed's Network B). Every BiDi end
+   is marked A or B on the drawing and the strand map, and a run with an A
+   at both ends is flagged in Issues.
    **Single run** adds one add-on run either way, to a device port or to an
    open end (a patch, the truck).
 6. **The fiber is added for you** – one fiber per pair of locations, sized

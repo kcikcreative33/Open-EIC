@@ -5,7 +5,7 @@ import {
 } from './shared.js';
 import { renderDiagram, renderStrandMap, drawFans } from './render.js';
 import {
-    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, mirrorName, portLabel,
+    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, mirrorName, portLabel, farName, sideOf, otherSide, runSides,
     syncFibers, migrateDevices, deviceStrands, portStrands, rangeText,
 } from './devices.js';
 
@@ -64,8 +64,8 @@ function recompute() {
     for (const pr of runProblems) {
         const ch = project.channels.find(x => x.runId === pr.runId);
         if (!ch) continue;
-        result.problems = result.problems.filter(x => x.linkId !== ch.id);
-        result.problems.push({ linkId: ch.id, msg: pr.msg });
+        if (pr.level !== 'warn') result.problems = result.problems.filter(x => x.linkId !== ch.id);
+        result.problems.push({ linkId: ch.id, msg: pr.msg, level: pr.level });
     }
     for (const ch of project.channels) {
         const a = result.assignments[ch.id];
@@ -484,6 +484,9 @@ async function saveLibrary() {
 const libDevice = id => library.find(d => d.id === id);
 const rackOf = id => (project.racks || []).find(r => r.id === id);
 const dirShort = p => (PORT_DIRS[p.dir] || {}).short || '';
+// What a port has to meet at the far end: an RX for a TX, a BiDi B for an A.
+const takesText = p => (p.dir === 'tx' ? 'RX' : p.dir === 'rx' ? 'TX' : p.dir === 'bidi' && sideOf(p) ? `BiDi ${otherSide(sideOf(p))}` : dirShort(p));
+const sideTag = s => (s ? ` <span class="side-tag" title="BiDi ${s} end">${s}</span>` : '');
 const deviceOptions = (sel, filter = () => true) => CATEGORIES.map(cat => {
     const list = library.filter(d => (d.category || 'Other') === cat && filter(d));
     return list.length ? `<optgroup label="${esc(cat)}">${list.map(d => opt(d.id, `${d.name}${d.manufacturer && !d.name.startsWith(d.manufacturer) ? ` · ${d.manufacturer}` : ''} · ${d.ports.length} port${d.ports.length === 1 ? '' : 's'}, ${deviceStrands(d)} strands`, sel)).join('')}</optgroup>` : '';
@@ -553,7 +556,9 @@ function runsPanelBody() {
                     const ch = chOf(e.run.id);
                     const c = ch && project.cables.find(x => x.id === ch.cableId);
                     const s = (ch?.assigned || []).map(v => `${swatchHTML(v, c)}${esc(String(v))}`).join(' ');
-                    return `<tr><td>${esc(e.portA.name)}</td><td class="dim">${esc(dirShort(e.portA))}</td><td>${esc(e.portB ? e.portB.name : mirrorName(e.portA.name))}</td><td>${s || '<b>—</b>'}</td>
+                    const [sA, sB] = runSides(e.portA, e.portB);
+                    const clash = sA && sA === sB;
+                    return `<tr${clash ? ' class="clash" title="Both ends are BiDi ' + sA + ': an A end must meet a B end"' : ''}><td>${esc(e.portA.name)}${sideTag(sA)}</td><td class="dim">${esc(dirShort(e.portA))}</td><td>${esc(e.portB ? e.portB.name : farName(e.portA))}${sideTag(sB)}</td><td>${s || '<b>—</b>'}</td>
                         <td><button class="btn btn-icon btn-danger" data-del-run="${esc(e.run.id)}" title="Remove this run">✕</button></td></tr>`;
                 }).join('')}</table></details>`;
         }
@@ -665,14 +670,14 @@ function connectForm() {
             const hidden = open || showAll ? 0 : rows.filter(m => !m.b && !canTake(m)).length;
             root.querySelector('#match-hint').textContent = open
                 ? 'Every free port runs to the open end. Untick any you don\'t want.'
-                : 'Pick the port each one lands on: any free port that takes it (a TX goes to an RX). Matching numbers are filled in for you.';
+                : 'Pick the port each one lands on: any free port that takes it (a TX goes to an RX, a BiDi A end to a B end). Matching numbers are filled in for you.';
             if (!rows.length) { root.querySelector('#match').innerHTML = '<div class="empty">Every port on this device is already connected.</div>'; return; }
             const takenBy = new Map(rows.filter(m => m.on && m.b).map(m => [m.b.id, m]));
             const body = rows.map((m, i) => {
                 if (!open && !showAll && !m.b && !canTake(m)) return '';
                 const choices = fb.filter(x => compatible(m.a, x));
-                const sel = open ? esc(mirrorName(m.a.name))
-                    : `<select data-farport="${i}">${opt('', choices.length ? '— not connected —' : `— no free ${m.a.dir === 'tx' ? 'RX' : m.a.dir === 'rx' ? 'TX' : dirShort(m.a)} on ${b.name} —`, m.b ? m.b.id : '')}${choices.map(x => {
+                const sel = open ? esc(portLabel({ name: farName(m.a) }, runSides(m.a, null)[1]))
+                    : `<select data-farport="${i}">${opt('', choices.length ? '— not connected —' : `— no free ${takesText(m.a)} on ${b.name} —`, m.b ? m.b.id : '')}${choices.map(x => {
                         const other = takenBy.get(x.id);
                         return opt(x.id, `${portLabel(x)}${other && other !== m ? ` (now on ${other.a.name})` : ''}`, m.b && m.on ? m.b.id : '');
                     }).join('')}</select>`;
@@ -760,14 +765,16 @@ function singleRunForm() {
             const b = open ? null : rackOf(toSel.value);
             const tp = root.querySelector('[name=toPort]');
             const ok = b ? freePorts(b).filter(x => pa && compatible(pa, x)) : [];
-            const want = pa ? mirrorName(pa.name).toLowerCase() : '';
+            const want = pa ? farName(pa).toLowerCase() : '';
             const best = ok.find(x => x.name.toLowerCase() === want) || ok[0];
             tp.innerHTML = ok.map(x => opt(x.id, `${portLabel(x)} · ${dirShort(x)} · ${x.connector}`, best?.id)).join('');
             const hint = root.querySelector('#run-hint');
             if (!pa) hint.textContent = '';
-            else if (b && !ok.length) hint.textContent = `${b.name} has no free port that takes ${dirShort(pa)}.`;
+            else if (b && !ok.length) hint.textContent = `${b.name} has no free ${takesText(pa)} port for it.`;
             else hint.textContent = pa.dir === 'tx' ? `Sends from ${a.name} (${locName(a.locId)}) to the far end.`
-                : pa.dir === 'rx' ? `Comes into ${a.name} (${locName(a.locId)}) from the far end.` : `${PORT_DIRS[pa.dir].label}.`;
+                : pa.dir === 'rx' ? `Comes into ${a.name} (${locName(a.locId)}) from the far end.`
+                : pa.dir === 'bidi' ? `BiDi on one strand. ${a.name} is the ${runSides(pa, null)[0]} end, so the far end is a BiDi ${runSides(pa, null)[1]}.`
+                : `${PORT_DIRS[pa.dir].label}.`;
         };
         // The far device that has a free port taking this signal, if any.
         const pickFar = () => {
@@ -829,6 +836,12 @@ function libraryForm(selectId) {
             if (!current) { ed.innerHTML = '<div class="empty">Pick a device to see or change it, or make a new one.</div>'; return; }
             const d = current;
             const connOpts = (sel, blank) => (blank ? opt('', blank, sel) : '') + CONNECTORS.map(x => opt(x, x, sel)).join('');
+            // A BiDi port is an A or a B end; left blank, its name says ("Network A").
+            const sideCell = x => {
+                if (x.dir !== 'bidi') return '<span class="dim">—</span>';
+                const fromName = sideOf({ ...x, side: '' });
+                return `<select data-k="side" title="BiDi optics come in pairs: an A end meets a B end">${opt('', fromName ? `${fromName} (name)` : '—', x.side || '')}${opt('A', 'A', x.side)}${opt('B', 'B', x.side)}</select>`;
+            };
             const row = (x, i) => `<tr data-i="${i}">
                 <td><input type="text" data-k="name" value="${esc(x.name)}"></td>
                 <td><select data-k="type">${CHANNEL_TYPES.map(t => opt(t.id, t.short, x.type)).join('')}</select></td>
@@ -836,6 +849,7 @@ function libraryForm(selectId) {
                 <td class="num">${portStrands(x)}</td>
                 <td><select data-k="connector">${connOpts(x.connector)}</select></td>
                 <td><select data-k="equip">${connOpts(x.equip, 'Same')}</select></td>
+                <td>${sideCell(x)}</td>
                 <td><select data-k="color">${Object.entries(PORT_COLORS).map(([k, v]) => opt(k, v, x.color)).join('')}</select></td>
                 <td><input type="text" data-k="note" value="${esc(x.note || '')}" placeholder="e.g. 12G-SDI"></td>
                 <td class="acts"><button type="button" class="btn btn-icon" data-up="${i}" title="Move up">↑</button><button type="button" class="btn btn-icon" data-copy="${i}" title="Duplicate (number steps up)">⧉</button><button type="button" class="btn btn-icon btn-danger" data-rm="${i}" title="Remove">✕</button></td></tr>`;
@@ -849,8 +863,8 @@ function libraryForm(selectId) {
                 <label class="f"><span>Fiber</span><select data-d="mode">${opt('SM', 'Single mode', d.mode || 'SM')}${opt('MM', 'Multimode', d.mode)}</select></label>
                 <label class="f wide2"><span>Notes</span><input type="text" data-d="notes" value="${esc(d.notes || '')}"></label>
               </div>
-              <div class="lbl" style="margin:8px 0 4px">Ports in panel order · ${d.ports.length} ports, ${deviceStrands(d)} strands. TX sends out of this device, RX comes into it. Connector is what the fiber plugs into; Gear is what the equipment uses behind it (a BiDi SFP is LC behind an ST panel).</div>
-              <table class="ports-table"><thead><tr><th>Port</th><th>Signal</th><th>Way</th><th>Strands</th><th>Connector</th><th>Gear</th><th>Colour</th><th>Note</th><th></th></tr></thead><tbody id="ports-body">${d.ports.map(row).join('')}</tbody></table>
+              <div class="lbl" style="margin:8px 0 4px">Ports in panel order · ${d.ports.length} ports, ${deviceStrands(d)} strands. TX sends out of this device, RX comes into it. Connector is what the fiber plugs into; Gear is what the equipment uses behind it (a BiDi SFP is LC behind an ST panel). A/B: BiDi optics and converters come in pairs, and an A end meets a B end.</div>
+              <table class="ports-table"><thead><tr><th>Port</th><th>Signal</th><th>Way</th><th>Strands</th><th>Connector</th><th>Gear</th><th title="BiDi end: an A end meets a B end">A/B</th><th>Colour</th><th>Note</th><th></th></tr></thead><tbody id="ports-body">${d.ports.map(row).join('')}</tbody></table>
               <div class="port-tools">
                 <button type="button" class="btn btn-sm" id="port-add">+ Port</button>
                 <span class="hint">Add</span><input type="number" id="qa-n" min="1" max="96" value="4" style="width:52px">

@@ -161,7 +161,10 @@ export function connectorText(c) {
 export function strandRole(link, i, end) {
     const n = link.strands || 1;
     const flow = link.flow || (n === 1 ? 'a2b' : 'duplex');
-    if (flow === 'bidi') return n > 1 ? `BiDi ${i + 1}` : 'BiDi';
+    if (flow === 'bidi') {
+        const side = end === 'a' ? link.aSide : end === 'b' ? link.bSide : '';
+        return n > 1 ? `BiDi ${i + 1}` : side ? `BiDi ${side}` : 'BiDi';
+    }
     if (flow === 'a2b' || flow === 'b2a') {
         const sends = (flow === 'a2b') === (end === 'a');
         return (sends ? 'TX' : 'RX') + (n > 1 ? ` ${i + 1}` : '');

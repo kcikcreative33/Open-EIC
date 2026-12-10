@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoAssign } from '../public/shared.js';
-import { builtinLibrary, placeDevice, matchPorts, makeRun, syncFibers, deviceStrands, mirrorName, rangeText, migrateDevices } from '../public/devices.js';
+import { autoAssign, strandRole } from '../public/shared.js';
+import { builtinLibrary, placeDevice, matchPorts, makeRun, syncFibers, deviceStrands, mirrorName, rangeText, migrateDevices, compatible, sideOf, farName, portLabel } from '../public/devices.js';
 
 const lib = builtinLibrary();
 const D = id => lib.find(d => d.id === id);
@@ -162,4 +162,67 @@ test('adding a fiber beside the auto one leaves patched runs where they are; new
     syncFibers(p);
     assert.equal(at(p, 'T SDI TX').cableId, 'mine');
     assert.equal(at(p, 'T SDI TX').flow, 'b2a');
+});
+
+test('BiDi ends are A or B: shed to shed, Network A meets Network B and Audio A meets Audio B', () => {
+    const shed = D('cv-shed');
+    const port = id => shed.ports.find(x => x.id === id);
+    assert.deepEqual(['neta', 'netb', 'auda', 'audb'].map(id => port(id).side), ['A', 'B', 'A', 'B']);
+    assert.match(port('auda').note, /Sescom SES-X-FA2LXBT01/);
+    const p = show();
+    const a = place(p, 'cv-shed', 'CV Shed 1', 'vv'), b = place(p, 'cv-shed', 'CV Shed 2', 'foh');
+    connect(p, a, b);
+    assert.equal(syncFibers(p).length, 0);
+    const net = at(p, 'CV Shed 1 Network A');
+    assert.equal(net.aPort, 'Network A (BiDi A · LC → ST)');
+    assert.equal(net.bPort, 'Network B (BiDi B · LC → ST)');
+    assert.deepEqual([net.aSide, net.bSide], ['A', 'B']);
+    assert.equal(strandRole(net, 0, 'a'), 'BiDi A');
+    assert.equal(strandRole(net, 0, 'b'), 'BiDi B');
+    const aud = at(p, 'CV Shed 1 Audio B');
+    assert.equal(aud.aPort, 'Audio B (BiDi B)');
+    assert.equal(aud.bPort, 'Audio A (BiDi A)');
+});
+
+test('an A end never meets an A end: matching skips it, and an old A to A run is flagged', () => {
+    const shed = D('cv-shed');
+    const netA = shed.ports.find(x => x.id === 'neta'), netB = shed.ports.find(x => x.id === 'netb');
+    assert.equal(compatible(netA, netA), false);
+    assert.equal(compatible(netA, netB), true);
+    // A port with no side set reads it from its name; with neither, any end will do.
+    assert.equal(sideOf({ name: 'Network A 1', dir: 'bidi' }), 'A');
+    assert.equal(sideOf({ name: 'Network A 1', dir: 'bidi', side: 'B' }), 'B');
+    assert.equal(sideOf({ name: 'SDI TX A', dir: 'tx' }), '');
+    assert.equal(compatible({ name: 'SFP', dir: 'bidi' }, netA), true);
+    assert.equal(farName(netA), 'Network B');
+    assert.equal(portLabel({ name: 'SFP', dir: 'bidi', side: 'A', connector: 'LC', equip: '' }), 'SFP (BiDi A)');
+    // A truck built with "Network A 1" pairs with the shed's Network B.
+    const p = show();
+    const truck = { id: 'trk', name: 'Truck', locId: 'truck', ports: [
+        { id: 'n1', name: 'Network A 1', type: 'sfp-bidi', dir: 'bidi', strands: 1, connector: 'ST', equip: 'LC' }] };
+    p.racks.push(truck);
+    const s = place(p, 'cv-shed', 'CV Shed', 'vv');
+    const m = matchPorts(p, truck, s).find(x => x.a.id === 'n1');
+    assert.equal(m.b.id, 'netb');
+    // The run made before A/B ends existed is kept and flagged.
+    p.runs.push(makeRun(truck, truck.ports[0], { rack: s, port: s.ports.find(x => x.id === 'neta') }));
+    const probs = syncFibers(p);
+    assert.equal(probs.length, 1);
+    assert.equal(probs[0].level, 'warn');
+    assert.match(probs[0].msg, /Both ends are BiDi A/);
+    assert.equal(p.channels[0].assigned.length, 1);
+});
+
+test('a BiDi run to an open end names the far end the other side', () => {
+    const p = show();
+    const sfp = place(p, 'bidi-sfp', 'Switch SFP', 'vv');
+    p.runs.push(makeRun(sfp, sfp.ports[0], { locId: 'truck', name: 'Truck patch' }));
+    syncFibers(p);
+    const ch = p.channels[0];
+    const [here, there] = ch.aName === 'Switch SFP' ? [ch.aPort, ch.bPort] : [ch.bPort, ch.aPort];
+    assert.equal(here, 'SFP (BiDi A)');
+    assert.equal(there, 'SFP (BiDi B)');
+    for (const id of ['bidi-sfp-b', 'sescom-fa2lxbt01-a', 'sescom-fa2lxbt01-b']) assert.ok(D(id), id);
+    assert.equal(D('sescom-fa2lxbt01-b').ports[0].side, 'B');
+    assert.equal(D('sescom-fa2lxbt01-a').ports[0].connector, 'ST');
 });

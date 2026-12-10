@@ -38,12 +38,14 @@ export const deviceStrands = d => (d.ports || []).reduce((n, p) => n + portStran
 // ---- Built-in library ------------------------------------------------------
 // Ids are fixed so a library saved on disk picks up new built-ins later.
 const P = (id, name, type, dir, connector, extra = {}) => ({
-    id, name, type, dir, strands: PORT_DIRS[dir].strands, connector, equip: '', color: '', note: '', ...extra,
+    id, name, type, dir, strands: PORT_DIRS[dir].strands, connector, equip: '', side: '', color: '', note: '', ...extra,
 });
 const nums = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1));
 const dev = (id, name, manufacturer, model, category, kind, ports, extra = {}) => ({
-    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 2, ports, ...extra,
+    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 3, ports, ...extra,
 });
+
+const SESCOM = 'Sescom SES-X-FA2LXBT01, 2+2 XLR';
 
 export function builtinLibrary() {
     const sdi = (conn, rate) => [
@@ -62,12 +64,12 @@ export function builtinLibrary() {
         dev('cv-shed', 'CV Shed', 'Control Video', 'Camera shed rack', 'Rack', 'rack', [
             ...nums(4, n => P(`tx${n}`, `SDI TX ${n}`, 'sdi', 'tx', 'ST', { note: '12G-SDI' })),
             ...nums(4, n => P(`rx${n}`, `SDI RX ${n}`, 'sdi', 'rx', 'ST', { note: '12G-SDI' })),
-            P('neta', 'Network A', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', color: 'blue', note: 'BiDi SFP' }),
-            P('netb', 'Network B', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', color: 'purple', note: 'BiDi SFP' }),
-            P('auda', 'Audio A', 'audio', 'bidi', 'ST', { note: '2x2 analog XLR' }),
-            P('audb', 'Audio B', 'audio', 'bidi', 'ST', { note: '2x2 analog XLR' }),
+            P('neta', 'Network A', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', side: 'A', color: 'blue', note: 'BiDi SFP' }),
+            P('netb', 'Network B', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', side: 'B', color: 'purple', note: 'BiDi SFP' }),
+            P('auda', 'Audio A', 'audio', 'bidi', 'ST', { side: 'A', note: SESCOM }),
+            P('audb', 'Audio B', 'audio', 'bidi', 'ST', { side: 'B', note: SESCOM }),
             ...nums(3, n => P(`hut${n}`, `HUT ${n}`, 'camera', 'duplex', 'ST', { note: 'Multidyne HUT' })),
-        ], { notes: 'All fiber ports are ST. Put one at each end, or one at the truck.' }),
+        ], { notes: 'All fiber ports are ST. Put one at each end, or one at the truck: its A ends meet the B ends of the other.' }),
         dev('multidyne-hut', 'Multidyne HUT', 'Multidyne', 'HUT', 'Camera', 'single', [P('p1', 'HUT', 'camera', 'duplex', 'ST')]),
         ...sdi('ST', '3G/12G-SDI'),
         ...sdi('LC', '3G/12G-SDI'),
@@ -80,7 +82,13 @@ export function builtinLibrary() {
         aja('FiDO-TR', '3G-SDI single-mode LC fiber transceiver', 'duplex', 1, 'LC duplex', '3G-SDI'),
         aja('FiDO-T-12G', '12G-SDI to single-mode LC fiber transmitter', 'tx', 1, 'LC', '12G-SDI'),
         aja('FiDO-R-12G', 'Single-mode LC fiber to 12G-SDI receiver', 'rx', 1, 'LC', '12G-SDI'),
-        dev('bidi-sfp', 'BiDi SFP', 'Generic', 'BiDi SFP, single strand', 'Network', 'single', [P('p1', 'SFP', 'sfp-bidi', 'bidi', 'LC')]),
+        dev('bidi-sfp', 'BiDi SFP (A end)', 'Generic', 'BiDi SFP, single strand, A end', 'Network', 'single', [P('p1', 'SFP', 'sfp-bidi', 'bidi', 'LC', { side: 'A' })],
+            { notes: 'BiDi optics come in pairs: an A end meets a B end.' }),
+        dev('bidi-sfp-b', 'BiDi SFP (B end)', 'Generic', 'BiDi SFP, single strand, B end', 'Network', 'single', [P('p1', 'SFP', 'sfp-bidi', 'bidi', 'LC', { side: 'B' })],
+            { notes: 'BiDi optics come in pairs: an A end meets a B end.' }),
+        ...['A', 'B'].map(s => dev(`sescom-fa2lxbt01-${s.toLowerCase()}`, `Sescom audio over fiber (${s} end)`, 'Sescom', `SES-X-FA2LXBT01, ${s} end`, 'Audio', 'single',
+            [P('p1', 'Audio', 'audio', 'bidi', 'ST', { side: s, note: '2+2 balanced XLR, line level' })],
+            { notes: '2 channels each way over one strand. Sold as a pair: the A end meets the B end.' })),
         dev('duplex-sfp', 'Duplex SFP', 'Generic', 'SFP / SFP+ duplex', 'Network', 'single', [P('p1', 'SFP', 'sfp', 'duplex', 'LC duplex')]),
     ];
 }
@@ -92,15 +100,46 @@ export function mirrorName(name) {
         { TX: 'RX', RX: 'TX', Tx: 'Rx', Rx: 'Tx', tx: 'rx', rx: 'tx' }[m]));
 }
 
-// "Network A (LC → ST)": what the gear plugs in with when the panel converts it.
-export function portLabel(p) {
-    return p.equip && p.equip !== p.connector ? `${p.name} (${p.equip} → ${p.connector})` : p.name;
+// BiDi optics and converters come in pairs, an A end and a B end (they send
+// on different colours of light), and an A end must meet a B end.
+export const otherSide = s => (s === 'A' ? 'B' : s === 'B' ? 'A' : '');
+// The end a BiDi port is: set on the port, or read from its name ("Network A").
+export function sideOf(p) {
+    if (!p || p.dir !== 'bidi') return '';
+    if (p.side === 'A' || p.side === 'B') return p.side;
+    const m = String(p.name || '').match(/\b([AB])\b(?!.*\b[AB]\b)/);
+    return m ? m[1] : '';
+}
+// The name the far end of a port has: TX there is RX here, an A end meets a B end.
+export function farName(p) {
+    const n = mirrorName(p.name);
+    const s = sideOf(p);
+    return s ? n.replace(new RegExp(`\\b${s}\\b(?!.*\\b${s}\\b)`), otherSide(s)) : n;
 }
 
-// Two ports can meet on a run when one sends what the other takes.
+// "Network A (BiDi A · LC → ST)": which end of a BiDi pair it is, and what the
+// gear plugs in with when the panel converts it.
+export function portLabel(p, side = sideOf(p)) {
+    const bits = [side && `BiDi ${side}`, p.equip && p.equip !== p.connector && `${p.equip} → ${p.connector}`].filter(Boolean);
+    return bits.length ? `${p.name} (${bits.join(' · ')})` : p.name;
+}
+
+// Two ports can meet on a run when one sends what the other takes, and a
+// BiDi A end meets a B end.
 export function compatible(a, b) {
     const pair = { tx: 'rx', rx: 'tx', bidi: 'bidi', duplex: 'duplex' };
-    return pair[a.dir] === b.dir;
+    if (pair[a.dir] !== b.dir) return false;
+    const sa = sideOf(a), sb = sideOf(b);
+    return !(sa && sb && sa === sb);
+}
+
+// The A/B end of each side of a BiDi run: as set, else opposite the other
+// end, else A at the device the run starts from.
+export function runSides(portA, portB) {
+    if (!portA || portA.dir !== 'bidi') return ['', ''];
+    let a = sideOf(portA), b = portB ? sideOf(portB) : '';
+    if (!a && !b) a = 'A';
+    return [a || otherSide(b), b || otherSide(a)];
 }
 
 // A device placed in a show: a copy of its ports (so the show opens anywhere)
@@ -125,9 +164,10 @@ export function usedPorts(project) {
     return used;
 }
 
-// Pair every free port of A with the free port of B that has its mirrored
-// name (SDI TX 1 -> SDI RX 1, Network A -> Network A); failing that, the
-// next free compatible port of B, in panel order.
+// Pair every free port of A with the free port of B that has its far name
+// (SDI TX 1 -> SDI RX 1, Network A -> Network B); failing that, one with the
+// same name, then the next free compatible port of the same signal, then any
+// compatible port, in panel order.
 export function matchPorts(project, rackA, rackB) {
     const used = usedPorts(project);
     const freeB = (rackB ? rackB.ports : []).filter(p => !used.has(`${rackB.id}:${p.id}`));
@@ -136,10 +176,12 @@ export function matchPorts(project, rackA, rackB) {
     for (const p of rackA.ports) {
         if (used.has(`${rackA.id}:${p.id}`)) continue;
         if (!rackB) { out.push({ a: p, b: null }); continue; }
-        const want = mirrorName(p.name).toLowerCase();
-        let q = freeB.find(x => !taken.has(x.id) && compatible(p, x) && x.name.toLowerCase() === want);
-        if (!q) q = freeB.find(x => !taken.has(x.id) && compatible(p, x) && x.name.toLowerCase() === p.name.toLowerCase());
-        if (!q) q = freeB.find(x => !taken.has(x.id) && compatible(p, x));
+        const want = farName(p).toLowerCase();
+        const ok = x => !taken.has(x.id) && compatible(p, x);
+        let q = freeB.find(x => ok(x) && x.name.toLowerCase() === want);
+        if (!q) q = freeB.find(x => ok(x) && x.name.toLowerCase() === p.name.toLowerCase());
+        if (!q) q = freeB.find(x => ok(x) && x.type === p.type);
+        if (!q) q = freeB.find(ok);
         if (q) taken.add(q.id);
         out.push({ a: p, b: q || null });
     }
@@ -294,15 +336,19 @@ export function syncFibers(project, { locName = id => id, uid = () => newId('c')
             const aEnd = !c || e.locA === c.fromLoc ? 'a' : 'b';
             const dir = e.portA.dir;
             const flow = dir === 'duplex' ? 'duplex' : dir === 'bidi' ? 'bidi' : (dir === 'tx') === (aEnd === 'a') ? 'a2b' : 'b2a';
-            const here = { name: e.rackA.name, port: portLabel(e.portA), conn: e.portA.connector };
-            const there = { name: e.farName || locName(e.locB), port: e.portB ? portLabel(e.portB) : mirrorName(e.portA.name), conn: e.portB ? e.portB.connector : '' };
+            const [sA, sB] = runSides(e.portA, e.portB);
+            if (sA && sA === sB) problems.push({ runId: e.run.id, level: 'warn',
+                msg: `Both ends are BiDi ${sA}: ${e.rackA.name} ${e.portA.name} and ${e.farName} ${e.portB.name}. A BiDi A end must meet a B end; swap one of them.` });
+            const here = { name: e.rackA.name, port: portLabel(e.portA, sA), conn: e.portA.connector, side: sA };
+            const there = { name: e.farName || locName(e.locB), port: e.portB ? portLabel(e.portB, sB) : portLabel({ name: farName(e.portA) }, sB),
+                conn: e.portB ? e.portB.connector : '', side: sB };
             const [A, B] = aEnd === 'a' ? [here, there] : [there, here];
             const conv = (side, end) => (c && side.conn && !sameConn(side.conn, connectorAt(c, end)) ? side.conn : '');
             Object.assign(ch, {
                 name: e.run.name || `${e.rackA.name} ${e.portA.name}`,
                 type: e.portA.type || 'other', strands: portStrands(e.portA), flow,
                 cableId: c ? c.id : '', assigned: [...e.strands],
-                aName: A.name, aPort: A.port, bName: B.name, bPort: B.port,
+                aName: A.name, aPort: A.port, bName: B.name, bPort: B.port, aSide: A.side, bSide: B.side,
                 aConv: conv(A, 'a'), bConv: conv(B, 'b'), color: e.portA.color || '',
                 rackId: e.rackA.id, portId: e.portA.id,
             });

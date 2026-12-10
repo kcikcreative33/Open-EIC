@@ -1,5 +1,5 @@
 // The paper sheets, drawn as the LED Raster Designer binder draws its fiber
-// pages: a landscape sheet with a title block down the right, the FIBER
+// pages: a landscape sheet with a title block across the top, the FIBER
 // diagram (one row per link, the pair flipped at the far end), then FIBER
 // (CONT.) with a strand map per cable and the fiber cable pull list.
 import {
@@ -18,26 +18,26 @@ export function lookup(project) {
 const up = s => esc(String(s || '').toUpperCase());
 
 // ---- the sheet and its title block ---------------------------------------
+// The title block runs across the top of the sheet; the drawing has the
+// whole width below it.
 function titleBlock(project, title, number) {
     const people = [['Designer', project.designer], ['Project Manager', project.projectManager],
         ['Drafter', project.drafter], ['Engineer', project.engineer]].filter(([, v]) => v);
     const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    return `<aside class="tb">
+    return `<header class="tb">
         <div class="tb-co">${project.company ? `<span>PROPERTY OF</span><b>${up(project.company)}</b>` : '<b>OPEN EIC</b>'}
           ${project.companyLine ? `<small>${esc(project.companyLine)}</small>` : ''}</div>
-        <div class="tb-notes">${project.notes ? `<b>Notes:</b><p>${esc(project.notes)}</p>` : ''}</div>
-        <div class="tb-show"><b>${esc(project.name || 'Untitled show')}</b><span>${up(project.venue)}</span></div>
-        <div class="tb-date">${esc(project.date || '')}</div>
-        <div class="tb-people">${people.map(([k, v]) => `<b>${k}:</b><span>${esc(v)}</span>`).join('')}</div>
+        <div class="tb-show"><b>${esc(project.name || 'Untitled show')}</b>${project.venue ? `<span>${up(project.venue)}</span>` : ''}${project.date ? `<span>${esc(project.date)}</span>` : ''}</div>
+        ${people.length ? `<div class="tb-people">${people.map(([k, v]) => `<span><b>${k}:</b> ${esc(v)}</span>`).join('')}</div>` : ''}
+        ${project.notes ? `<div class="tb-notes"><b>Notes:</b> <span>${esc(project.notes)}</span></div>` : ''}
         <div class="tb-title">${up(title)}</div>
-        <div class="tb-num"><svg class="diag" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="100" x2="100" y2="0"/></svg><span>Sheet Number</span><b>${esc(number)}</b><em>${esc(today)}<br>Drawing Date</em></div>
-    </aside>`;
+        <div class="tb-num"><span>Sheet</span><b>${esc(number)}</b><em>${esc(today)}</em></div>
+    </header>`;
 }
 
 function sheet(project, title, number, body) {
-    return `<section class="sheet"><div class="sheet-main"><h2 class="sheet-h">${up(title)}</h2>${body}
-        <div class="rev">${esc(project.revision ? `rev ${project.revision}` : "")}</div></div>
-        ${titleBlock(project, title, number)}</section>`;
+    return `<section class="sheet">${titleBlock(project, title, number)}<div class="sheet-main">${body}
+        <div class="rev">${esc(project.revision ? `rev ${project.revision}` : "")}</div></div></section>`;
 }
 
 function callout(n, title, caption) {
@@ -332,23 +332,36 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
 // the sheet is laid out, and again whenever it changes size.
 export function drawFans(root) {
     const NS = 'http://www.w3.org/2000/svg';
-    // a diagram wider than its sheet shrinks to fit, so no text is cut off
+    // a diagram wider or taller than its sheet shrinks to fit, so no text is cut off
     // Sizes are kept in cqw (hundredths of the sheet's width) so the same
     // fit holds when the sheet is printed at a different size.
     for (const dg of root.querySelectorAll('.dg')) {
-        dg.style.width = ''; dg.style.transform = ''; dg.style.marginBottom = '';
+        dg.style.width = ''; dg.style.transform = ''; dg.style.marginBottom = ''; dg.style.marginLeft = '';
         const sheet = dg.closest('.sheet');
-        const unit = (sheet ? sheet.getBoundingClientRect().width : 0) / 100;
+        // 1cqw is a hundredth of the sheet's content box (inside its padding)
+        const sc = sheet && getComputedStyle(sheet);
+        const unit = sheet ? (sheet.clientWidth - parseFloat(sc.paddingLeft) - parseFloat(sc.paddingRight)) / 100 : 0;
         if (!unit) continue;
-        const ps = getComputedStyle(dg.parentElement);
-        const room = dg.parentElement.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
+        const main = dg.parentElement, ps = getComputedStyle(main);
+        const room = main.clientWidth - parseFloat(ps.paddingLeft) - parseFloat(ps.paddingRight);
+        // the height a sheet has for the diagram: the page, less the title
+        // block, the margins and what sits under the diagram (its callout)
+        const tb = sheet.querySelector('.tb');
+        const below = [...main.children].filter(x => x !== dg && x.classList.contains('callout'))
+            .reduce((n, x) => n + x.offsetHeight + parseFloat(getComputedStyle(x).marginTop), 0);
+        const roomH = sheet.clientWidth * 8.5 / 11 - parseFloat(sc.paddingTop) - parseFloat(sc.paddingBottom)
+            - (tb ? tb.offsetHeight : 0) - parseFloat(ps.paddingTop) - parseFloat(ps.paddingBottom) - below;
         dg.style.width = 'max-content';
-        const natural = dg.getBoundingClientRect().width;
-        if (natural <= room + 1) { dg.style.width = ''; continue; }
-        const k = room / natural;
+        // tracks can run past the grid's own box, so take the wider of the two
+        const natural = Math.max(dg.getBoundingClientRect().width, dg.scrollWidth);
+        const tall = dg.offsetHeight;
+        const k = Math.min(1, room / natural, roomH > 0 ? roomH / tall : 1);
+        if (k >= 0.995) { dg.style.width = ''; continue; }
         dg.style.width = `${natural / unit}cqw`;
         dg.style.transform = `scale(${k})`;
         dg.style.marginBottom = `${-dg.offsetHeight * (1 - k) / unit}cqw`;
+        // shrunk to fit the height, it sits in the middle of the sheet
+        if (room - natural * k > 2) dg.style.marginLeft = `${(room - natural * k) / 2 / unit}cqw`;
     }
     for (const cell of root.querySelectorAll('.dg-cell.fan')) {
         const svg = cell.querySelector('svg.fan-lines'), pill = cell.querySelector('.pill');
