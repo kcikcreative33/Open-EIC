@@ -26,7 +26,14 @@ iconutil -c icns "$WORK/icon.iconset" -o "$APP/Contents/Resources/AppIcon.icns"
 cp "$WORK/icon.png" "$ROOT/public/app-icon.png"
 
 # the window
-swiftc -O -o "$APP/Contents/MacOS/Open EIC" "$ROOT/mac/main.swift" -framework AppKit -framework WebKit
+if [ "${UNIVERSAL:-}" = 1 ]; then
+  for a in arm64 x86_64; do
+    swiftc -O -target "$a-apple-macos12" -o "$WORK/win-$a" "$ROOT/mac/main.swift" -framework AppKit -framework WebKit
+  done
+  lipo -create "$WORK/win-arm64" "$WORK/win-x86_64" -output "$APP/Contents/MacOS/Open EIC"
+else
+  swiftc -O -o "$APP/Contents/MacOS/Open EIC" "$ROOT/mac/main.swift" -framework AppKit -framework WebKit
+fi
 
 # the planner and Node
 cp -R "$ROOT/public" "$ROOT/server.js" "$ROOT/package.json" "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES" "$APP/Contents/Resources/app/"
@@ -54,4 +61,15 @@ cat > "$APP/Contents/Info.plist" <<PLIST
 PLIST
 
 codesign --force --deep --sign - "$APP" >/dev/null 2>&1 || echo "(ad-hoc signing skipped)"
-echo "Built $APP"
+echo "Built $APP ($(lipo -archs "$APP/Contents/MacOS/Open EIC"); node $(lipo -archs "$APP/Contents/Resources/node"))"
+
+# the disk image: the app and an Applications shortcut to drag it onto
+has() { lipo -archs "$APP/Contents/MacOS/Open EIC" | grep -qw "$1" && lipo -archs "$APP/Contents/Resources/node" | grep -qw "$1"; }
+if has arm64 && has x86_64; then TAG=universal; elif has arm64; then TAG=apple-silicon; else TAG=intel; fi
+DMG="$OUT/Open-EIC-$VERSION-macOS-$TAG.dmg"
+mkdir -p "$WORK/dmg"
+cp -R "$APP" "$WORK/dmg/"
+ln -s /Applications "$WORK/dmg/Applications"
+rm -f "$DMG"
+hdiutil create -volname "Open EIC $VERSION" -srcfolder "$WORK/dmg" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+echo "Built $DMG"
