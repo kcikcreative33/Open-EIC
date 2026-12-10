@@ -226,3 +226,48 @@ test('a BiDi run to an open end names the far end the other side', () => {
     assert.equal(D('sescom-fa2lxbt01-b').ports[0].side, 'B');
     assert.equal(D('sescom-fa2lxbt01-a').ports[0].connector, 'ST');
 });
+
+test('Network and Audio ports are BiDi on their own, with A or B read from the name', async () => {
+    const { tidyPort, tidyPorts, nameSide } = await import('../public/devices.js');
+    // A truck built with Network B as TX and Audio A/B as TX and RX.
+    const truck = { name: 'Truck', ports: [
+        { id: 'na', name: 'Network A 1', type: 'sfp-bidi', dir: 'bidi', strands: 1, connector: 'ST', equip: 'LC' },
+        { id: 'nb', name: 'Network B 1', type: 'sfp-bidi', dir: 'tx', strands: 1, connector: 'ST', equip: '' },
+        { id: 'aa', name: 'AUDIO A 1', type: 'audio', dir: 'tx', strands: 1, connector: 'ST', equip: '' },
+        { id: 'ab', name: 'AUDIO B 1', type: 'audio', dir: 'rx', strands: 1, connector: 'ST', equip: '' },
+        { id: 'tx', name: 'SDI TX A', type: 'sdi', dir: 'tx', strands: 1, connector: 'ST', equip: '' },
+        { id: 'cam', name: 'Camera 1', type: 'camera', dir: 'duplex', strands: 2, connector: 'ST', equip: '' },
+    ] };
+    assert.equal(tidyPorts(truck), true);
+    const by = id => truck.ports.find(x => x.id === id);
+    assert.deepEqual(['na', 'nb', 'aa', 'ab'].map(id => [by(id).dir, by(id).side]), [['bidi', 'A'], ['bidi', 'B'], ['bidi', 'A'], ['bidi', 'B']]);
+    assert.equal(by('nb').equip, 'LC');
+    assert.equal(by('tx').dir, 'tx');
+    assert.equal(by('tx').side || '', '');
+    assert.equal(by('cam').dir, 'duplex');
+    assert.equal(tidyPorts(truck), false, 'a second pass changes nothing');
+    // A side that is set is kept; a name with no A or B leaves it to the run.
+    const sfp = { name: 'SFP', type: 'sfp-bidi', dir: 'bidi', connector: 'LC', side: 'B' };
+    tidyPort(sfp);
+    assert.equal(sfp.side, 'B');
+    assert.equal(sfp.equip || '', '');
+    assert.equal(nameSide('NET B 2'), 'B');
+    assert.equal(nameSide('Camera 3'), '');
+    // Once tidied, the truck's Network B meets the shed's Network A.
+    const p = show();
+    const t = { ...truck, id: 'trk', locId: 'truck' };
+    p.racks.push(t);
+    const s = place(p, 'cv-shed', 'CV Shed', 'foh');
+    const m = matchPorts(p, t, s);
+    assert.equal(m.find(x => x.a.id === 'nb').b.id, 'neta');
+    assert.equal(m.find(x => x.a.id === 'aa').b.id, 'audb');
+    assert.equal(m.find(x => x.a.id === 'ab').b.id, 'auda');
+});
+
+test('placing a device puts its ports right', () => {
+    const d = { id: 'x', name: 'Old truck', kind: 'rack', ports: [{ id: 'n', name: 'Network B', type: 'sfp-bidi', dir: 'tx', strands: 1, connector: 'ST', equip: '' }] };
+    const r = placeDevice(d, { name: 'T', locId: 'truck' });
+    assert.equal(r.ports[0].dir, 'bidi');
+    assert.equal(r.ports[0].side, 'B');
+    assert.equal(d.ports[0].dir, 'tx', 'the library copy is left alone');
+});

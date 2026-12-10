@@ -5,7 +5,7 @@ import {
 } from './shared.js';
 import { renderDiagram, renderStrandMap, drawFans } from './render.js';
 import {
-    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, mirrorName, portLabel, farName, sideOf, otherSide, runSides,
+    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, mirrorName, portLabel, farName, sideOf, otherSide, runSides, nameSide, tidyPort, tidyPorts,
     syncFibers, migrateDevices, deviceStrands, portStrands, rangeText,
 } from './devices.js';
 
@@ -93,6 +93,9 @@ async function openProject(id) {
     await api('POST', '/api/active', { id });
     const migrated = migrateToChannels(project);
     const runsMade = migrateDevices(project);
+    // Ports that carry a BiDi-only signal are BiDi, their A/B read from the name.
+    const tidied = (project.racks || []).filter(r => tidyPorts(r)).map(r => r.name);
+    if (tidied.length) setTimeout(() => { save(); toast(`${tidied.join(', ')}: Network and Audio ports set to BiDi, A or B from their names.`); }, 0);
     if (runsMade) setTimeout(() => { save(); toast('Devices now sit at one location: their channels became runs to their far end.'); }, 0);
     recompute();
     renderAll();
@@ -476,7 +479,10 @@ function moveChannel(id, cableId, start) {
 let library = [];
 let libraryRemoved = [];
 async function loadLibrary() {
-    try { const l = await api('GET', '/api/library'); library = l.devices || []; libraryRemoved = l.removed || []; } catch { library = []; }
+    try { const l = await api('GET', '/api/library'); library = l.devices || []; libraryRemoved = l.removed || []; } catch { library = []; return; }
+    // Devices built before BiDi was read from the signal: put them right once.
+    const fixed = library.filter(d => tidyPorts(d));
+    if (fixed.length) { fixed.forEach(d => { d.edited = true; }); await saveLibrary(); }
 }
 async function saveLibrary() {
     try { await api('PUT', '/api/library', { devices: library, removed: libraryRemoved }); } catch (e) { toast(`Library not saved: ${e.message}`); }
@@ -894,6 +900,14 @@ function libraryForm(selectId) {
         root.addEventListener('change', e => {
             const t = e.target;
             if (!current) return;
+            if (t.id === 'qa-type') {
+                // the way follows the signal: a BiDi SFP or audio is BiDi, a pair is a pair
+                const ty = channelTypeOf(t.value), qd = ed.querySelector('#qa-dir');
+                if (ty.flow === 'bidi' && ty.strands === 1) qd.value = 'bidi';
+                else if (ty.strands >= 2) qd.value = 'duplex';
+                else if (qd.value === 'bidi' || qd.value === 'duplex') qd.value = 'tx';
+                return;
+            }
             if (t.dataset.d) touch();
             const tr = t.closest('#ports-body tr[data-i]');
             if (tr && t.dataset.k) {
@@ -904,7 +918,11 @@ function libraryForm(selectId) {
                     x.dir = ty.flow === 'bidi' ? 'bidi' : ty.strands >= 2 ? 'duplex' : x.dir === 'rx' ? 'rx' : 'tx';
                     if (x.dir === 'duplex' && x.connector === 'LC') x.connector = 'LC duplex';
                 }
-                x.strands = portStrands(x);
+                // Renamed "Network B 2": it is the B end now.
+                if (t.dataset.k === 'name' && nameSide(x.name)) x.side = nameSide(x.name);
+                const way = x.dir;
+                tidyPort(x);
+                if (t.dataset.k === 'dir' && x.dir !== way) toast(`${channelTypeOf(x.type).short} runs BiDi on one strand, so it stays BiDi.`);
                 dirty = true; drawEdit();
             }
         });
@@ -929,7 +947,7 @@ function libraryForm(selectId) {
             if (d.copy != null) { const i = +d.copy; ports.splice(i + 1, 0, { ...ports[i], id: uid(), name: bump(ports[i].name) }); dirty = true; return drawEdit(); }
             if (b.id === 'port-add') {
                 const last = ports[ports.length - 1];
-                ports.push(last ? { ...last, id: uid(), name: bump(last.name) } : { id: uid(), name: 'Port 1', type: 'sdi', dir: 'tx', strands: 1, connector: 'ST', equip: '', color: '', note: '' });
+                ports.push(last ? { ...last, id: uid(), name: bump(last.name) } : { id: uid(), name: 'Port 1', type: 'sdi', dir: 'tx', strands: 1, connector: 'ST', equip: '', side: '', color: '', note: '' });
                 dirty = true; return drawEdit();
             }
             if (b.id === 'qa-go') {
@@ -937,8 +955,12 @@ function libraryForm(selectId) {
                 const name = ed.querySelector('#qa-name').value.trim() || 'Port';
                 const dir = ed.querySelector('#qa-dir').value;
                 const start = ports.filter(x => x.name.replace(/\s*\d+$/, '') === name).length;
-                for (let i = 1; i <= n; i++) ports.push({ id: uid(), name: `${name} ${start + i}`, type: ed.querySelector('#qa-type').value, dir,
-                    strands: PORT_DIRS[dir].strands, connector: ed.querySelector('#qa-conn').value, equip: '', color: '', note: '' });
+                for (let i = 1; i <= n; i++) {
+                    const x = { id: uid(), name: `${name} ${start + i}`, type: ed.querySelector('#qa-type').value, dir,
+                        strands: PORT_DIRS[dir].strands, connector: ed.querySelector('#qa-conn').value, equip: '', side: '', color: '', note: '' };
+                    tidyPort(x);
+                    ports.push(x);
+                }
                 dirty = true; return drawEdit();
             }
             if (b.id === 'port-from-add') {
@@ -952,6 +974,7 @@ function libraryForm(selectId) {
                 if (!current.name) return toast('Give the device a name.');
                 current.ports = current.ports.filter(x => x.name.trim());
                 if (!current.ports.length) return toast('A device needs at least one port.');
+                tidyPorts(current);
                 current.edited = true;
                 const i = library.findIndex(x => x.id === current.id);
                 if (i >= 0) library[i] = structuredClone(current); else library.push(structuredClone(current));

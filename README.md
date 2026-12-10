@@ -57,8 +57,9 @@ View › Copy Phone View Link gives the address to open on a phone.
    and each port's signal, way (TX out of the device, RX in, BiDi, or a
    duplex pair), panel connector and the gear's connector behind it. BiDi
    optics and converters come in pairs, so a BiDi port is an **A** or a
-   **B** end (left blank, its name says: "Network A"). The library lives
-   in `data/library.json`.
+   **B** end, read from its name ("NET B 2" is a B end). A BiDi SFP or
+   audio-over-fiber port is always BiDi, so pick the signal and the rest
+   follows. The library lives in `data/library.json`.
 5. **Runs** – **Connect devices** joins a device to its twin at another
    location: each TX meets the matching RX, and a BiDi A end meets a B end
    (a CV Shed's Network A meets the other shed's Network B). Every BiDi end

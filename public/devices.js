@@ -103,13 +103,36 @@ export function mirrorName(name) {
 // BiDi optics and converters come in pairs, an A end and a B end (they send
 // on different colours of light), and an A end must meet a B end.
 export const otherSide = s => (s === 'A' ? 'B' : s === 'B' ? 'A' : '');
+// The A or B a port's name carries ("Network B 1", "AUDIO A"): the last
+// A or B standing on its own.
+export function nameSide(name) {
+    const m = String(name || '').match(/\b([AB])\b(?!.*\b[AB]\b)/);
+    return m ? m[1] : '';
+}
 // The end a BiDi port is: set on the port, or read from its name ("Network A").
 export function sideOf(p) {
     if (!p || p.dir !== 'bidi') return '';
     if (p.side === 'A' || p.side === 'B') return p.side;
-    const m = String(p.name || '').match(/\b([AB])\b(?!.*\b[AB]\b)/);
-    return m ? m[1] : '';
+    return nameSide(p.name);
 }
+
+// Puts a port right from what it carries: a signal that only runs BiDi on
+// one strand (a BiDi SFP, audio over fiber) is BiDi, its A or B end read
+// from its name when not set, and a BiDi SFP behind a panel that isn't LC
+// is LC behind it. Returns true when it changed anything.
+export function tidyPort(p) {
+    const before = JSON.stringify(p);
+    const t = channelTypeOf(p.type);
+    if (t.flow === 'bidi' && t.strands === 1) p.dir = 'bidi';
+    if (p.dir === 'bidi') {
+        if (p.side !== 'A' && p.side !== 'B') p.side = nameSide(p.name);
+        if (p.type === 'sfp-bidi' && !p.equip && p.connector && p.connector !== 'LC') p.equip = 'LC';
+    }
+    p.strands = portStrands(p);
+    return JSON.stringify(p) !== before;
+}
+// Every port of a device or a placed device; true when any changed.
+export const tidyPorts = d => (d.ports || []).map(tidyPort).some(Boolean);
 // The name the far end of a port has: TX there is RX here, an A end meets a B end.
 export function farName(p) {
     const n = mirrorName(p.name);
@@ -150,7 +173,7 @@ export function placeDevice(device, { name, locId }) {
         model: [device.manufacturer, device.model].filter(Boolean).join(' '),
         kind: device.kind, mode: device.mode || 'SM',
         name: name || device.name, locId: locId || '',
-        ports: (device.ports || []).map(p => ({ ...p })),
+        ports: (device.ports || []).map(p => { const q = { ...p }; tidyPort(q); return q; }),
     };
 }
 
