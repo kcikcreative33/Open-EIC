@@ -137,6 +137,13 @@ function recompute() {
     }
 }
 
+async function refreshShowList() {
+    const list = await api('GET', '/api/projects').catch(() => null);
+    if (!list) return;
+    const sel = $('#project-select');
+    sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
+    if (project && list.some(p => p.id === project.id)) sel.value = project.id;
+}
 async function loadProjects(selectId) {
     const list = await api('GET', '/api/projects');
     if (!list.length) {
@@ -1603,6 +1610,8 @@ function listen() {
     es.onmessage = async ev => {
         const m = JSON.parse(ev.data);
         if (m.type === 'library' && m.clientId !== clientId) await loadLibrary();
+        // a show added, renamed or deleted elsewhere: refresh the list, stay put
+        if (m.type === 'projects') await refreshShowList();
         if (m.type === 'project' && project && m.id === project.id && m.clientId !== clientId && m.rev > (project.rev || 0)) {
             project = await api('GET', `/api/projects/${m.id}`);
             recompute(); resetHistory(); renderAll(); drawPatch();
