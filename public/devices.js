@@ -64,6 +64,7 @@ export function builtinLibrary() {
             : [P('p1', `SDI ${dir === 'tx' ? 'TX' : dir === 'rx' ? 'RX' : 'TRX'}`, dir === 'duplex' ? 'sdi-trx' : 'sdi', dir, conn, { note: rate })],
         { notes: name });
     return [
+        // house:begin (left out of the public release)
         // As the panel reads: TX 1, RX 1 ... RX 4, Audio A/B, Network A/B on
         // ST, then the three MultiDyne HUT-CP U2 camera units below.
         dev('cv-shed', 'CV Shed', 'Control Video', 'Camera shed', 'Rack', 'rack', [
@@ -75,6 +76,7 @@ export function builtinLibrary() {
             ...nums(3, n => P(`hut${n}`, `HUT ${n}`, 'camera', 'duplex', 'ST', { note: 'MultiDyne HUT-CP U2, fiber A + B' })),
         ], { notes: 'Fiber panel all ST. Put one at each end, or one at the truck: its A ends meet the B ends of the other. '
             + 'Copper on the front, not on the fiber: SDI IN/OUT 1–4 (BNC), Audio IN/OUT 1–4 (XLR), Network PoE ×7 + Network (etherCON) on a TP-Link Omada 8-port PoE switch.' }),
+        // house:end
         dev('multidyne-hut', 'MultiDyne HUT-CP U2', 'MultiDyne', 'HUT-CP U2 camera unit', 'Camera', 'single',
             [P('p1', 'HUT', 'camera', 'duplex', 'ST', { note: 'Fiber A + B' })]),
         // SDI boxes: eight each way on ST, no camera units.

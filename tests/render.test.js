@@ -5,7 +5,8 @@ import { builtinLibrary, placeDevice, matchPorts, makeRun, syncFibers } from '..
 import { renderDiagram } from '../public/render.js';
 
 const lib = builtinLibrary();
-const D = id => lib.find(d => d.id === id);
+import { SHED } from './fixtures.js';
+const D = id => (id === 'shed' ? SHED : lib.find(d => d.id === id));
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 function ledShow(extra) {
@@ -36,7 +37,7 @@ test('short breakouts from one H9 to three CVTs share one sheet', () => {
 test('a long fiber between two places keeps its own sheet', () => {
     const html = ledShow(p => {
         p.locations.push({ id: 'truck', name: 'Truck' }, { id: 'vv', name: 'VV' });
-        const a = placeDevice(D('cv-shed'), { name: 'Shed A', locId: 'truck' }), b = placeDevice(D('cv-shed'), { name: 'Shed B', locId: 'vv' });
+        const a = placeDevice(D('shed'), { name: 'Shed A', locId: 'truck' }), b = placeDevice(D('shed'), { name: 'Shed B', locId: 'vv' });
         p.racks.push(a, b);
         matchPorts(p, a, b).filter(m => m.b).forEach(m => p.runs.push(makeRun(a, m.a, { rack: b, port: m.b })));
     });

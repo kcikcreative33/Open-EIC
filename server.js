@@ -56,7 +56,7 @@ function listProjects() {
 }
 
 // The device library is shared by every show. It starts with the built-in
-// devices (the CV Shed, AJA FiDO, generic SDI ST/LC...) and keeps whatever
+// devices (AJA FiDO, generic SDI ST/LC, BiDi SFPs...) and keeps whatever
 // is added or changed. Built-ins added in a later version join an existing
 // library, unless the user removed them.
 function getLibrary() {

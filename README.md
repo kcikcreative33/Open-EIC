@@ -48,11 +48,10 @@ View › Copy Phone View Link gives the address to open on a phone.
    Name what it plugs into at each end of the fiber, and the port.
 
 4. **Devices** – place your gear at a location: a single channel (an AJA
-   FiDO, a BiDi SFP, a generic SDI ST or LC module) or a fiber group of ports (the
-   built-in **CV Shed**, in the order its panel reads: TX 1, RX 1 … TX 4,
-   RX 4 (12G-SDI), Audio A and B on Sescom SES-X-FA2LXBT01 2+2 XLR units,
-   Network A and B on BiDi SFPs behind the ST panel, and 3 × MultiDyne
-   HUT-CP U2 camera units).
+   FiDO, a BiDi SFP, a generic SDI ST or LC module) or a fiber group of ports
+   (a camera shed or rack panel, built in the order its panel reads: say
+   TX 1, RX 1 … TX 4, RX 4 (12G-SDI), Audio A and B on audio-over-fiber
+   units, Network A and B on BiDi SFPs behind an ST panel, and camera units).
    **Device library** in the menu bar browses them by maker and category
    and builds your own: name, maker, model, category, single or multimode,
    and each port's signal, way (TX out of the device, RX in, BiDi, or a
@@ -66,13 +65,13 @@ View › Copy Phone View Link gives the address to open on a phone.
    SDI each way on ST. The library lives in `data/library.json`.
 5. **Runs** – **Connect devices** joins a device to its twin at another
    location: each TX meets the matching RX, and a BiDi A end meets a B end
-   (a CV Shed's Network A meets the other shed's Network B). Every BiDi end
+   (one shed's Network A meets the other shed's Network B). Every BiDi end
    is marked A or B on the drawing and the strand map, and a run with an A
    at both ends is flagged in Issues.
    **Single run** adds one add-on run either way, to a device port or to an
    open end (a patch, the truck).
 6. **The fiber is added for you** – one fiber per pair of locations, sized
-   to the strands the runs need (a CV Shed to a CV Shed is a 24), its ends
+   to the strands the runs need (an 18-strand shed to its twin is a 24), its ends
    the connector most ports use (ST, LC…), a converter noted where a port
    differs. Strands are numbered device by device: TX first, then RX, then
    BiDi, then pairs on odd strands, each device starting on a fresh pair,

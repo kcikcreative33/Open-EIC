@@ -4,7 +4,8 @@ import { autoAssign, strandRole } from '../public/shared.js';
 import { builtinLibrary, placeDevice, matchPorts, makeRun, syncFibers, deviceStrands, mirrorName, rangeText, migrateDevices, compatible, sideOf, farName, portLabel, firstOfPairs } from '../public/devices.js';
 
 const lib = builtinLibrary();
-const D = id => lib.find(d => d.id === id);
+import { SHED } from './fixtures.js';
+const D = id => (id === 'shed' ? SHED : lib.find(d => d.id === id));
 const show = () => ({
     locations: [{ id: 'vv', name: 'Video Village' }, { id: 'foh', name: 'FOH' }, { id: 'truck', name: 'Truck' }],
     cables: [], channels: [], racks: [], runs: [],
@@ -13,12 +14,7 @@ const place = (p, id, name, locId) => { const r = placeDevice(D(id), { name, loc
 const connect = (p, a, b) => matchPorts(p, a, b).filter(m => m.b).forEach(m => p.runs.push(makeRun(a, m.a, { rack: b, port: m.b })));
 const at = (p, name) => p.channels.find(ch => ch.name === name);
 
-test('the library has the CV Shed, generic SDI ST/LC and the AJA ST fiber minis', () => {
-    assert.equal(deviceStrands(D('cv-shed')), 18);
-    // in panel order, as labelled
-    assert.deepEqual(D('cv-shed').ports.map(x => x.name), ['TX 1', 'RX 1', 'TX 2', 'RX 2', 'TX 3', 'RX 3', 'TX 4', 'RX 4',
-        'Audio A', 'Audio B', 'Network A', 'Network B', 'HUT 1', 'HUT 2', 'HUT 3']);
-    assert.equal(D('cv-shed').rev, 9);
+test('the library has generic SDI ST/LC and the AJA ST fiber minis', () => {
     for (const id of ['gen-sdi-tx-st', 'gen-sdi-rx-st', 'gen-sdi-tx-lc', 'gen-sdi-rx-lc', 'aja-fido-t-st', 'aja-fido-r-st', 'aja-fido-4t-st', 'aja-fido-4r-st']) assert.ok(D(id), id);
     assert.equal(D('aja-fido-4t-st').ports.length, 4);
     assert.ok(D('aja-fido-4t-st').ports.every(x => x.dir === 'tx' && x.connector === 'ST'));
@@ -26,7 +22,7 @@ test('the library has the CV Shed, generic SDI ST/LC and the AJA ST fiber minis'
 
 test('shed to shed: every port meets its mirror, one ST fiber is added and numbered', () => {
     const p = show();
-    const a = place(p, 'cv-shed', 'CV Shed 1', 'vv'), b = place(p, 'cv-shed', 'CV Shed 2', 'foh');
+    const a = place(p, 'shed', 'Shed 1', 'vv'), b = place(p, 'shed', 'Shed 2', 'foh');
     connect(p, a, b);
     assert.equal(p.runs.length, 15);
     const problems = syncFibers(p);
@@ -37,13 +33,13 @@ test('shed to shed: every port meets its mirror, one ST fiber is added and numbe
     assert.equal(c.strands, 24);
     assert.equal(c.connA, 'ST');
     assert.equal(c.connB, '');
-    assert.deepEqual([1, 2, 3, 4].map(n => at(p, `CV Shed 1 TX ${n}`).assigned), [[1], [2], [3], [4]]);
-    assert.deepEqual([1, 2, 3, 4].map(n => at(p, `CV Shed 1 RX ${n}`).assigned), [[5], [6], [7], [8]]);
-    assert.deepEqual(['Audio A', 'Audio B', 'Network A', 'Network B'].map(n => at(p, `CV Shed 1 ${n}`).assigned), [[9], [10], [11], [12]]);
-    assert.deepEqual([1, 2, 3].map(n => at(p, `CV Shed 1 HUT ${n}`).assigned), [[13, 14], [15, 16], [17, 18]]);
-    const tx = at(p, 'CV Shed 1 TX 1');
+    assert.deepEqual([1, 2, 3, 4].map(n => at(p, `Shed 1 TX ${n}`).assigned), [[1], [2], [3], [4]]);
+    assert.deepEqual([1, 2, 3, 4].map(n => at(p, `Shed 1 RX ${n}`).assigned), [[5], [6], [7], [8]]);
+    assert.deepEqual(['Audio A', 'Audio B', 'Network A', 'Network B'].map(n => at(p, `Shed 1 ${n}`).assigned), [[9], [10], [11], [12]]);
+    assert.deepEqual([1, 2, 3].map(n => at(p, `Shed 1 HUT ${n}`).assigned), [[13, 14], [15, 16], [17, 18]]);
+    const tx = at(p, 'Shed 1 TX 1');
     assert.equal(tx.flow, 'a2b');
-    assert.equal(tx.bName, 'CV Shed 2');
+    assert.equal(tx.bName, 'Shed 2');
     assert.equal(tx.bPort, 'RX 1 (12G-SDI)');
     assert.equal(tx.type, 'sdi-12g');
     assert.equal(tx.aConv, '');
@@ -52,7 +48,7 @@ test('shed to shed: every port meets its mirror, one ST fiber is added and numbe
 
 test('a single add-on run either way shares the fiber and keeps everyone else in place', () => {
     const p = show();
-    const a = place(p, 'cv-shed', 'Shed VV', 'vv'), b = place(p, 'cv-shed', 'Shed FOH', 'foh');
+    const a = place(p, 'shed', 'Shed VV', 'vv'), b = place(p, 'shed', 'Shed FOH', 'foh');
     connect(p, a, b);
     syncFibers(p);
     const before = p.channels.map(ch => [ch.name, ch.assigned.join()]);
@@ -71,7 +67,7 @@ test('a single add-on run either way shares the fiber and keeps everyone else in
 test('the fiber grows to the next size and takes the connector most ports use', () => {
     const p = show();
     for (let i = 1; i <= 3; i++) {
-        const x = place(p, 'cv-shed', `A${i}`, 'vv'), y = place(p, 'cv-shed', `B${i}`, 'foh');
+        const x = place(p, 'shed', `A${i}`, 'vv'), y = place(p, 'shed', `B${i}`, 'foh');
         connect(p, x, y);
     }
     syncFibers(p);
@@ -92,7 +88,7 @@ test('the fiber grows to the next size and takes the connector most ports use', 
 test('a fiber the user added is used first, and a full one warns instead of splitting', () => {
     const p = show();
     p.cables.push({ id: 'tac12', name: 'TAC 12', kind: 'tac', strands: 12, mode: 'SM', fromLoc: 'vv', toLoc: 'foh', connA: 'ST', bad: [3] });
-    const a = place(p, 'cv-shed', 'A', 'vv'), b = place(p, 'cv-shed', 'B', 'foh');
+    const a = place(p, 'shed', 'A', 'vv'), b = place(p, 'shed', 'B', 'foh');
     connect(p, a, b);
     const problems = syncFibers(p);
     assert.equal(p.cables.length, 1);
@@ -103,7 +99,7 @@ test('a fiber the user added is used first, and a full one warns instead of spli
 
 test('removing runs frees their strands; with no runs left the auto fiber goes', () => {
     const p = show();
-    const a = place(p, 'cv-shed', 'A', 'vv'), b = place(p, 'cv-shed', 'B', 'foh');
+    const a = place(p, 'shed', 'A', 'vv'), b = place(p, 'shed', 'B', 'foh');
     connect(p, a, b);
     syncFibers(p);
     p.runs = p.runs.slice(1);
@@ -118,7 +114,7 @@ test('removing runs frees their strands; with no runs left the auto fiber goes',
 
 test('a port is on one run only; names mirror', () => {
     const p = show();
-    const a = place(p, 'cv-shed', 'A', 'vv'), b = place(p, 'cv-shed', 'B', 'foh'), c = place(p, 'cv-shed', 'C', 'truck');
+    const a = place(p, 'shed', 'A', 'vv'), b = place(p, 'shed', 'B', 'foh'), c = place(p, 'shed', 'C', 'truck');
     connect(p, a, b);
     assert.equal(matchPorts(p, a, c).length, 0);
     assert.equal(mirrorName('SDI TX 3'), 'SDI RX 3');
@@ -127,7 +123,7 @@ test('a port is on one run only; names mirror', () => {
 
 test('shows from the first device build become runs', () => {
     const p = show();
-    const r = place(p, 'cv-shed', 'Shed', 'vv');
+    const r = place(p, 'shed', 'Shed', 'vv');
     r.farLocId = 'truck'; r.farName = 'Truck';
     p.cables.push({ id: 'c', name: 'TAC 24', kind: 'tac', strands: 24, fromLoc: 'vv', toLoc: 'truck', connA: 'ST', bad: [] });
     p.channels = r.ports.map((x, i) => ({ id: `k${i}`, rackId: r.id, portId: x.id, cableId: 'c', assigned: [i + 1], strands: 1 }));
@@ -142,7 +138,7 @@ test('shows from the first device build become runs', () => {
 test('a sheet holds one 24-strand block: a TAC 72 runs over three diagram and three strand map sheets', async () => {
     const { renderDiagram, renderStrandMap } = await import('../public/render.js');
     const p = show();
-    for (let i = 1; i <= 3; i++) connect(p, place(p, 'cv-shed', `A${i}`, 'vv'), place(p, 'cv-shed', `B${i}`, 'foh'));
+    for (let i = 1; i <= 3; i++) connect(p, place(p, 'shed', `A${i}`, 'vv'), place(p, 'shed', `B${i}`, 'foh'));
     syncFibers(p);
     const res = autoAssign(p);
     const dg = renderDiagram(p, res), map = renderStrandMap(p, res);
@@ -155,7 +151,7 @@ test('a sheet holds one 24-strand block: a TAC 72 runs over three diagram and th
 
 test('adding a fiber beside the auto one leaves patched runs where they are; new runs fill the new fiber first', () => {
     const p = show();
-    const a = place(p, 'cv-shed', 'A', 'vv'), b = place(p, 'cv-shed', 'B', 'foh');
+    const a = place(p, 'shed', 'A', 'vv'), b = place(p, 'shed', 'B', 'foh');
     connect(p, a, b);
     syncFibers(p);
     const auto = p.cables[0];
@@ -170,27 +166,27 @@ test('adding a fiber beside the auto one leaves patched runs where they are; new
 });
 
 test('BiDi ends are A or B: shed to shed, Network A meets Network B and Audio A meets Audio B', () => {
-    const shed = D('cv-shed');
+    const shed = D('shed');
     const port = id => shed.ports.find(x => x.id === id);
     assert.deepEqual(['neta', 'netb', 'auda', 'audb'].map(id => port(id).side), ['A', 'B', 'A', 'B']);
     assert.match(port('auda').note, /Sescom SES-X-FA2LXBT01/);
     const p = show();
-    const a = place(p, 'cv-shed', 'CV Shed 1', 'vv'), b = place(p, 'cv-shed', 'CV Shed 2', 'foh');
+    const a = place(p, 'shed', 'Shed 1', 'vv'), b = place(p, 'shed', 'Shed 2', 'foh');
     connect(p, a, b);
     assert.equal(syncFibers(p).length, 0);
-    const net = at(p, 'CV Shed 1 Network A');
+    const net = at(p, 'Shed 1 Network A');
     assert.equal(net.aPort, 'Network A (BiDi A · LC → ST)');
     assert.equal(net.bPort, 'Network B (BiDi B · LC → ST)');
     assert.deepEqual([net.aSide, net.bSide], ['A', 'B']);
     assert.equal(strandRole(net, 0, 'a'), 'BiDi A');
     assert.equal(strandRole(net, 0, 'b'), 'BiDi B');
-    const aud = at(p, 'CV Shed 1 Audio B');
+    const aud = at(p, 'Shed 1 Audio B');
     assert.equal(aud.aPort, 'Audio B (BiDi B)');
     assert.equal(aud.bPort, 'Audio A (BiDi A)');
 });
 
 test('an A end never meets an A end: matching skips it, and an old A to A run is flagged', () => {
-    const shed = D('cv-shed');
+    const shed = D('shed');
     const netA = shed.ports.find(x => x.id === 'neta'), netB = shed.ports.find(x => x.id === 'netb');
     assert.equal(compatible(netA, netA), false);
     assert.equal(compatible(netA, netB), true);
@@ -206,7 +202,7 @@ test('an A end never meets an A end: matching skips it, and an old A to A run is
     const truck = { id: 'trk', name: 'Truck', locId: 'truck', ports: [
         { id: 'n1', name: 'Network A 1', type: 'sfp-bidi', dir: 'bidi', strands: 1, connector: 'ST', equip: 'LC' }] };
     p.racks.push(truck);
-    const s = place(p, 'cv-shed', 'CV Shed', 'vv');
+    const s = place(p, 'shed', 'Shed', 'vv');
     const m = matchPorts(p, truck, s).find(x => x.a.id === 'n1');
     assert.equal(m.b.id, 'netb');
     // The run made before A/B ends existed is kept and flagged.
@@ -262,7 +258,7 @@ test('Network and Audio ports are BiDi on their own, with A or B read from the n
     const p = show();
     const t = { ...truck, id: 'trk', locId: 'truck' };
     p.racks.push(t);
-    const s = place(p, 'cv-shed', 'CV Shed', 'foh');
+    const s = place(p, 'shed', 'Shed', 'foh');
     const m = matchPorts(p, t, s);
     assert.equal(m.find(x => x.a.id === 'nb').b.id, 'neta');
     assert.equal(m.find(x => x.a.id === 'aa').b.id, 'audb');
@@ -307,7 +303,7 @@ test('SDI is named by its slower end: 3G-SDI if either end is 3G, 12G-SDI only w
     assert.equal(both.type, 'sdi', 'a note naming both rates says nothing');
     // A 3G truck to a 12G shed: the runs read 3G-SDI at both ends.
     const p = show();
-    const box3 = place(p, 'sdi-box-3g', 'Truck SDI', 'truck'), shed = place(p, 'cv-shed', 'CV Shed', 'foh');
+    const box3 = place(p, 'sdi-box-3g', 'Truck SDI', 'truck'), shed = place(p, 'shed', 'Shed', 'foh');
     connect(p, box3, shed);
     syncFibers(p);
     const ch = at(p, 'Truck SDI TX 1');
@@ -317,14 +313,14 @@ test('SDI is named by its slower end: 3G-SDI if either end is 3G, 12G-SDI only w
     assert.equal(p.runs.length, 8, 'four each way meet the shed');
     // A 12G box to the 12G shed stays 12G.
     const q = show();
-    connect(q, place(q, 'sdi-box-12g', 'Box', 'truck'), place(q, 'cv-shed', 'Shed', 'foh'));
+    connect(q, place(q, 'sdi-box-12g', 'Box', 'truck'), place(q, 'shed', 'Shed', 'foh'));
     syncFibers(q);
     assert.equal(at(q, 'Box TX 1').type, 'sdi-12g');
 });
 
 test('a bad strand in a pair replaces only that strand', () => {
     const p = show();
-    connect(p, place(p, 'cv-shed', 'A', 'vv'), place(p, 'cv-shed', 'B', 'foh'));
+    connect(p, place(p, 'shed', 'A', 'vv'), place(p, 'shed', 'B', 'foh'));
     syncFibers(p);
     const hut3 = at(p, 'A HUT 3');
     assert.deepEqual(hut3.assigned, [17, 18]);
@@ -343,7 +339,7 @@ test('a bad strand in a pair replaces only that strand', () => {
 
 test('connecting two sheds starts with one Network and one Audio, not both A and B', () => {
     const p = show();
-    const a = place(p, 'cv-shed', 'CV Shed 1', 'vv'), b = place(p, 'cv-shed', 'CV Shed FOH 1', 'foh');
+    const a = place(p, 'shed', 'Shed 1', 'vv'), b = place(p, 'shed', 'Shed FOH 1', 'foh');
     const rows = firstOfPairs(matchPorts(p, a, b).map(m => ({ ...m, on: !!m.b })));
     const on = rows.filter(r => r.on).map(r => r.a.name);
     assert.ok(on.includes('Audio A') && !on.includes('Audio B'));
