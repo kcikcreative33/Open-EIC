@@ -42,3 +42,17 @@ test('a long fiber between two places keeps its own sheet', () => {
     });
     assert.equal(sheets(html), 2);
 });
+
+test('patched channels show a check and the fiber counts them; patch notes print', () => {
+    assert.doesNotMatch(ledShow(), /class="ok"/);
+    const p = { name: 'LED', locations: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], cables: [], channels: [], racks: [], runs: [] };
+    const h = placeDevice(D('novastar-h5'), { name: 'H5', locId: 'a' }), c = placeDevice(D('novastar-cvt10-s'), { name: 'CVT', locId: 'b' });
+    p.racks.push(h, c);
+    p.runs.push(makeRun(h, h.ports[0], { rack: c, port: c.ports[0] }), makeRun(h, h.ports[1], { rack: c, port: c.ports[1] }));
+    syncFibers(p, { locName: id => id, uid });
+    p.channels[0].patched = true; p.channels[0].patchIn = 'Wall SL';
+    const out = renderDiagram(p, autoAssign(p));
+    assert.match(out, /class="ok"/);
+    assert.match(out, /1\/2 patched/);
+    assert.match(out, /Wall SL/);
+});

@@ -1,5 +1,6 @@
 // Open EIC - the editor.
 import {
+    inputEnd, linkEndAtCableEnd, strandRole, patchOrder,
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
     autoAssign, migrateToChannels, connectorAt, converterText, strandName, swatchHTML, cableTitle, connectorText, lengthText, esc, emptyProject,
 } from './shared.js';
@@ -1431,6 +1432,123 @@ $('#btn-undo').onclick = () => undo();
 $('#btn-redo').onclick = () => redo();
 $('#btn-keys').onclick = () => keysForm();
 
+// ---- patch mode --------------------------------------------------------------
+// Steps through every fiber patch, one channel at a time, in sheet order:
+// the strand colours, the fiber, and the device and port at each end. The
+// input signal and output destination typed here print on the sheets.
+let patchAt = 0;
+const patchList = () => patchOrder(project, result);
+function openPatch(at) {
+    if (!project) return;
+    closePop(); closeModal();
+    const list = patchList();
+    if (typeof at === 'number') patchAt = at;
+    else { const first = list.findIndex(ch => !ch.patched); patchAt = first < 0 ? 0 : first; }
+    $('#patch').hidden = false;
+    drawPatch();
+}
+function closePatch() { $('#patch').hidden = true; }
+function drawPatch() {
+    const el = $('#patch');
+    if (el.hidden) return;
+    const list = patchList();
+    if (!list.length) {
+        el.innerHTML = `<div class="pm"><div class="pm-top"><h2>PATCH MODE</h2><button class="btn x" data-pm="close">Close</button></div>
+            <div class="pm-empty">Nothing to patch yet: connect some devices first.</div></div>`;
+        return;
+    }
+    patchAt = Math.max(0, Math.min(patchAt, list.length - 1));
+    const ch = list[patchAt];
+    const asg = result.assignments[ch.id];
+    const c = project.cables.find(x => x.id === asg.cableId);
+    const done = list.filter(x => x.patched).length;
+    // which cable end each channel end sits at
+    const cabEnd = end => (linkEndAtCableEnd(asg, 'a') === end ? 'a' : 'b');
+    const locOf = end => locName(cabEnd(end) === 'a' ? c.fromLoc : c.toLoc);
+    const inEnd = inputEnd(ch);
+    const end = e => {
+        const strands = asg.strands.map((s, i) => `<div>${swatchHTML(s, c)} ${esc(strandName(s, c))}${asg.strands.length > 1 || ch.flow !== 'a2b' ? ` <em>${esc(strandRole(ch, i, e))}</em>` : ''}</div>`).join('');
+        const conv = converterText(ch, c, e);
+        const field = e === inEnd ? ['patchIn', 'Input signal', 'e.g. Cam 1 ISO'] : ['patchOut', 'Output destination', 'e.g. LED wall SL'];
+        return `<div class="pm-end"><div class="loc">${esc(locOf(e))}</div>
+            <div class="dev">${esc((e === 'a' ? ch.aName : ch.bName) || '—')}</div>
+            <div class="pm-port">${esc((e === 'a' ? ch.aPort : ch.bPort) || ch.name || '')}</div>
+            <div class="conn">Fiber end: ${esc(connectorAt(c, cabEnd(e)) || '—')}${conv ? ` · converter ${esc(conv)}` : ''}</div>
+            <div class="str">${strands}</div>
+            <label>${field[1]}<input data-pm-field="${field[0]}" value="${esc(ch[field[0]] || '')}" placeholder="${esc(field[2])}" autocomplete="off"></label></div>`;
+    };
+    const way = ch.flow === 'a2b' ? '→' : ch.flow === 'b2a' ? '←' : '⇄';
+    el.innerHTML = `<div class="pm">
+        <div class="pm-top"><h2>PATCH MODE</h2><span class="count">Patch ${patchAt + 1} of ${list.length} · ${done} done</span>
+          <select data-pm="jump">${list.map((x, i) => `<option value="${i}"${i === patchAt ? ' selected' : ''}>${x.patched ? '✓ ' : ''}${i + 1}. ${esc(x.name || 'Channel')}</option>`).join('')}</select>
+          <button class="btn" data-pm="qr" title="Patch from a phone on the same network">📱 Phone</button>
+          <button class="btn x" data-pm="close" title="Esc">Close</button></div>
+        ${patchQr ? qrBlock() : ''}
+        <div class="pm-bar"><i style="width:${(done / list.length) * 100}%"></i></div>
+        <div class="pm-body">
+          <div class="pm-cable">${esc([c.name || cableTitle(c), cableTitle(c), lengthText(c)].filter(Boolean).join(' · '))}</div>
+          <div class="pm-name">${esc(ch.name || 'Channel')}${ch.patched ? '<span class="done">✓ PATCHED</span>' : ''}</div>
+          <div class="pm-ends">${end('a')}<div class="pm-arrow"><b>${way}</b>${esc(channelTypeOf(ch.type).short)}<br>${asg.strands.length} strand${asg.strands.length > 1 ? 's' : ''}</div>${end('b')}</div>
+        </div>
+        <div class="pm-foot">
+          <button class="btn" data-pm="back"${patchAt ? '' : ' disabled'}>← Back</button>
+          <button class="btn" data-pm="next"${patchAt < list.length - 1 ? '' : ' disabled'}>Skip →</button>
+          <span class="spacer"></span><span class="hint">← → to move · Enter marks patched and moves on · Esc closes</span>
+          ${ch.patched ? '<button class="btn" data-pm="undo">Not patched</button>' : ''}
+          <button class="btn go" data-pm="done">${ch.patched ? 'Next →' : 'Patched ✓  Next →'}</button>
+        </div></div>`;
+}
+// A QR code to patch mode on a phone, made right here so it works on a show
+// network with no internet.
+let patchQr = false;
+function qrBlock() {
+    const url = `${phoneBase}/patch`;
+    let svg = '';
+    try { const q = window.qrcode(0, 'M'); q.addData(url); q.make(); svg = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); }
+    catch { svg = ''; }
+    return `<div class="pm-qr">${svg}<div><b>Patch from your phone</b><p>Scan with the phone's camera. It must be on the same network as this computer.</p>
+        <a href="${esc(url)}" target="_blank">${esc(url)}</a><p class="dim">Marks and notes made on the phone show up here as you go.</p></div></div>`;
+}
+function patchStep(d) { patchAt += d; drawPatch(); }
+function patchDone() {
+    const list = patchList(), ch = list[patchAt];
+    if (!ch) return;
+    if (!ch.patched) { ch.patched = true; changed(); }
+    if (patchAt < list.length - 1) patchAt++;
+    else toast(list.every(x => x.patched) ? 'Every patch is done.' : 'That was the last patch.');
+    drawPatch();
+}
+$('#btn-patch').onclick = () => openPatch();
+$('#patch').addEventListener('click', e => {
+    const b = e.target.closest('[data-pm]');
+    if (e.target.id === 'patch') return closePatch();
+    if (!b) return;
+    const k = b.dataset.pm;
+    if (k === 'close') closePatch();
+    if (k === 'qr') { patchQr = !patchQr; drawPatch(); }
+    if (k === 'back') patchStep(-1);
+    if (k === 'next') patchStep(1);
+    if (k === 'done') patchDone();
+    if (k === 'undo') { const ch = patchList()[patchAt]; delete ch.patched; changed(); drawPatch(); }
+});
+$('#patch').addEventListener('change', e => { if (e.target.dataset.pm === 'jump') { patchAt = +e.target.value; drawPatch(); } });
+$('#patch').addEventListener('input', e => {
+    const f = e.target.dataset.pmField;
+    if (!f) return;
+    const ch = patchList()[patchAt];
+    const v = e.target.value;
+    if (v.trim()) ch[f] = v; else delete ch[f];
+    changed();
+});
+$('#patch').addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.stopPropagation(); return closePatch(); }
+    const inField = e.target.tagName === 'INPUT';
+    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); return patchDone(); }
+    if (inField || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.key === 'ArrowRight') { e.preventDefault(); patchStep(1); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); patchStep(-1); }
+});
+
 // ---- keyboard shortcuts ---------------------------------------------------------
 const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 const MOD = mac ? '⌘' : 'Ctrl';
@@ -1444,6 +1562,7 @@ const KEYS = [
     [['C'], 'Connect two devices'],
     [['R'], 'Add a single run'],
     [['L'], 'Device library'],
+    [['P'], 'Patch mode'],
     [['?'], 'This list'],
     [['Esc'], 'Close a window or popup'],
 ];
@@ -1487,6 +1606,7 @@ document.addEventListener('keydown', e => {
         c: () => project.locations.length > 1 ? connectForm() : toast('Add a second location first.'),
         r: () => project.locations.length > 1 ? singleRunForm() : toast('Add a second location first.'),
         l: () => libraryForm(),
+        p: () => openPatch(),
         '?': () => keysForm(),
     }[e.key === '?' ? '?' : k];
     if (act) { e.preventDefault(); closePop(); act(); }
@@ -1531,13 +1651,14 @@ async function showLan() {
     const info = await api('GET', '/api/info');
     $('#ver').textContent = `v${info.version}`;
     const u = info.urls[0];
+    phoneBase = u ? u.url : location.origin;
     $('#lan').innerHTML = `<span class="dot" id="live-dot"></span>` + (u
         ? `Phone view on your network: <a href="${esc(u.url)}/view" target="_blank">${esc(u.url)}/view</a>`
         : `Phone view: <a href="/view" target="_blank">/view</a> (no network found)`);
     $('#live-dot').classList.toggle('on', live);
     $('#lan').title = info.urls.map(x => `${x.iface}: ${x.url}/view`).join('\n');
 }
-let live = false;
+let live = false, phoneBase = location.origin;
 function listen() {
     const es = new EventSource('/events');
     es.onopen = () => { live = true; $('#live-dot')?.classList.add('on'); };
@@ -1547,7 +1668,7 @@ function listen() {
         if (m.type === 'library' && m.clientId !== clientId) await loadLibrary();
         if (m.type === 'project' && project && m.id === project.id && m.clientId !== clientId && m.rev > (project.rev || 0)) {
             project = await api('GET', `/api/projects/${m.id}`);
-            recompute(); resetHistory(); renderAll();
+            recompute(); resetHistory(); renderAll(); drawPatch();
         }
     };
 }

@@ -20,10 +20,12 @@
   <button class="btn btn-sm" id="btn-redo" title="Redo (⇧⌘Z)" disabled>↷ Redo</button>
   <span id="save-state" class="ok" title="Every change saves itself.">Saved</span>
   <button class="btn btn-sm" id="btn-keys" title="Keyboard shortcuts (?)">?</button>
+  <button class="btn btn-patch" id="btn-patch" title="Step through every fiber patch, one at a time (P)">PATCH MODE</button>
   <input type="file" id="import-file" accept=".json,application/json" hidden>
   <div class="spacer"></div>
   <div class="lan" id="lan"><span class="dot" id="live-dot"></span>Starting…</div>
 </div>
+<div id="patch" hidden></div>
 <div id="app">
   <aside id="sidebar"></aside>
   <main id="main">
@@ -43,6 +45,7 @@
   <div class="modal-foot"><button class="btn" id="modal-cancel">Cancel</button><button class="btn btn-primary" id="modal-ok">Save</button></div>
 </div></div>
 <div id="toast"></div>
+<script src="vendor/qrcode.js"></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>

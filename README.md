@@ -91,6 +91,12 @@ other way round (TX/RX flip between ends).
 
 The library has the NovaStar H5 (three H_16xRJ45+2xfiber sending cards, Card 1–3 OPT 1–2) and H9 (five of those cards), and the CVT4K-S (OPT 1–2, with OPT 3–4 as their backups) and CVT10-S (OPT 1, OPT 2 backup) fiber converters. Every OPT holds a BiDi SFP on one LC strand: the H5/H9 take the purple B end, the CVTs the blue A end. Connecting an H5 to a CVT pairs Card 1 OPT 1 with OPT 1 and Card 1 OPT 2 with OPT 2; backup ports start unticked. Delete the OPT ports of cards that aren't fitted.
 
+## Patch mode
+
+The green **PATCH MODE** button (or P) steps through every fiber patch in sheet order: the fiber, the strand colours, and the location, device, port and connector at each end. Type the **input signal** and **output destination** if you like; they print next to the ports on the diagram and strand map. **Patched ✓ Next** (or Enter) marks the patch done and moves on; ← → step without marking. Patched rows turn green with a ✓ on the diagram, strand map, printout and phone view, and each fiber's label counts them ("3/8 patched").
+
+**📱 Phone** in Patch mode shows a QR code to `/patch` on your network: the same step-through on a phone, with big buttons. Phones may only mark patches and type those two notes; every other change still needs the computer running Open EIC. The QR code is drawn locally (bundled [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT), so it works on a show network with no internet.
+
 ## Breakouts share a sheet
 
 Short fibers (12 strands or fewer) that fan out from one device to several places, like an H9 feeding CVTs at SL, Upstage and SR, are drawn together on one sheet: the device on the left, one bubble per fiber, each far device on the right. Longer fibers keep a sheet per pair of places.

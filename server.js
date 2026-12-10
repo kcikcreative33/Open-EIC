@@ -143,7 +143,7 @@ function isLocal(req) {
 }
 
 function serveStatic(req, res, pathname) {
-    const routes = { '/': 'index.html', '/view': 'view.html', '/view/': 'view.html' };
+    const routes = { '/': 'index.html', '/view': 'view.html', '/view/': 'view.html', '/patch': 'patch.html', '/patch/': 'patch.html', '/view/patch': 'patch.html' };
     const rel = routes[pathname] || pathname.replace(/^\/+/, '');
     const file = path.normalize(path.join(PUB, rel));
     if (!file.startsWith(PUB + path.sep)) return send(res, 403, { error: 'forbidden' });
@@ -160,6 +160,30 @@ async function handle(req, res) {
     const p = url.pathname;
     const m = p.match(/^\/api\/projects\/([^/]+)$/);
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
+
+    // Phones on the show network may mark patches (patched, input signal,
+    // output destination) and nothing else.
+    const pm = p.match(/^\/api\/projects\/([^/]+)\/patch\/([^/]+)$/);
+    if (pm && req.method === 'POST') {
+        const [, id, chId] = pm;
+        if (!ID_RE.test(id)) return send(res, 400, { error: 'bad id' });
+        const file = fileOf(id);
+        const proj = readJSON(file, null);
+        if (!proj) return send(res, 404, { error: 'no such project' });
+        const ch = (proj.channels || []).find(c => c.id === chId);
+        if (!ch) return send(res, 404, { error: 'no such patch' });
+        const body = await readBody(req) || {};
+        if ('patched' in body) { if (body.patched) ch.patched = true; else delete ch.patched; }
+        for (const k of ['patchIn', 'patchOut']) {
+            if (!(k in body)) continue;
+            const v = String(body[k] ?? '').slice(0, 200);
+            if (v.trim()) ch[k] = v; else delete ch[k];
+        }
+        const saved = { ...proj, rev: (proj.rev || 0) + 1, updated: new Date().toISOString() };
+        writeJSON(file, saved);
+        broadcast({ type: 'project', id, rev: saved.rev, clientId: req.headers['x-client-id'] || null });
+        return send(res, 200, { id, rev: saved.rev, channel: ch });
+    }
 
     if (p.startsWith('/api/') && writing && !REMOTE_EDIT && !isLocal(req)) {
         return send(res, 403, { error: 'This view is read-only. Edit on the computer running Open EIC.' });
