@@ -97,13 +97,13 @@ export function builtinLibrary() {
         // CVT turns one OPT back into the Ethernet ports the LED panels take.
         // The H5/H9 carry H_16xRJ45+2xfiber sending cards: 2 OPT a card.
         ...[['h5', 'H5', 3], ['h9', 'H9', 5]].map(([id, m, cards]) => dev(`novastar-${id}`, `NovaStar ${m}`, 'NovaStar', `${m} video wall splicer`, 'LED', 'rack',
-            nums(cards, c => nums(2, o => P(`c${c}o${o}`, `Card ${c} OPT ${o}`, 'sfp-bidi', 'bidi', 'LC',
-                { equip: 'LC', side: 'B', color: 'purple', note: `LED, card ${c}, BiDi SFP B end` }))).flat(),
+            nums(cards, c => nums(2, o => P(`c${c}o${o}`, `Card ${c} OPT ${o}`, 'led', 'bidi', 'LC',
+                { equip: 'LC', side: 'B', color: 'purple', note: `Card ${c}, BiDi SFP B end` }))).flat(),
             { notes: `Set up with ${cards} H_16xRJ45+2xfiber sending cards, 2 OPT each (the 16 RJ45 are copper). Each OPT holds a BiDi SFP, purple B end, one strand to a CVT's blue A end. Delete the OPT ports of cards that aren't fitted.` })),
         ...[['cvt4k-s', 'CVT4K-S', [['OPT 1', 'Ethernet 1–8'], ['OPT 2', 'Ethernet 9–16'], ['OPT 3', 'Backup of OPT 1'], ['OPT 4', 'Backup of OPT 2']], '16 Ethernet (Neutrik)'],
             ['cvt10-s', 'CVT10-S', [['OPT 1', 'Ethernet 1–10'], ['OPT 2', 'Backup of OPT 1']], '10 Gigabit Ethernet']].map(([id, m, opts, eth]) =>
             dev(`novastar-${id}`, `NovaStar ${m}`, 'NovaStar', `${m} fiber converter`, 'LED', 'rack',
-                opts.map(([name, note], i) => P(`o${i + 1}`, name, 'sfp-bidi', 'bidi', 'LC', { equip: 'LC', side: 'A', color: 'blue', note: `${note} · LED, BiDi SFP A end` })),
+                opts.map(([name, note], i) => P(`o${i + 1}`, name, 'led', 'bidi', 'LC', { equip: 'LC', side: 'A', color: 'blue', note: `${note} · BiDi SFP A end` })),
                 { notes: `${eth} to the panels. Each OPT holds a BiDi SFP, blue A end, one strand to an H5/H9's purple B end. Backup OPTs start unticked when you connect.` })),
         dev('bidi-sfp', 'BiDi SFP (A end)', 'Generic', 'BiDi SFP, single strand, A end', 'Network', 'single', [P('p1', 'SFP', 'sfp-bidi', 'bidi', 'LC', { side: 'A' })],
             { notes: 'BiDi optics come in pairs: an A end meets a B end.' }),
