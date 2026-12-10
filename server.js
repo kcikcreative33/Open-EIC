@@ -11,6 +11,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { builtinLibrary } from './public/devices.js';
+import { applyPatch } from './public/shared.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUB = path.join(ROOT, 'public');
@@ -172,13 +173,7 @@ async function handle(req, res) {
         if (!proj) return send(res, 404, { error: 'no such project' });
         const ch = (proj.channels || []).find(c => c.id === chId);
         if (!ch) return send(res, 404, { error: 'no such patch' });
-        const body = await readBody(req) || {};
-        if ('patched' in body) { if (body.patched) ch.patched = true; else delete ch.patched; }
-        for (const k of ['patchIn', 'patchOut']) {
-            if (!(k in body)) continue;
-            const v = String(body[k] ?? '').slice(0, 200);
-            if (v.trim()) ch[k] = v; else delete ch[k];
-        }
+        applyPatch(ch, await readBody(req) || {});
         const saved = { ...proj, rev: (proj.rev || 0) + 1, updated: new Date().toISOString() };
         writeJSON(file, saved);
         broadcast({ type: 'project', id, rev: saved.rev, clientId: req.headers['x-client-id'] || null });

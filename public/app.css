@@ -69,13 +69,13 @@ button, input, select, textarea { font:inherit; color:inherit; }
 .pm-empty { padding:40px; text-align:center; color:var(--ps-dim); }
 b.sig { font-weight:700; color:#0d5c9e; }
 /* patched: a green wash and a check, on screen and on paper */
-.dg-cell.ch[data-pt] .strands .st, .dg-cell.ch[data-pt] .port { background:#d9f2df !important; border-color:#1a9a48 !important; }
+.dg-cell.ch.pt .strands .st, .dg-cell.ch.pt .port { background:#d9f2df !important; border-color:#1a9a48 !important; }
 .strands .st b.ok, table.map b.ok { color:#1a9a48; font-weight:900; margin-left:.35em; }
 table.map td.sn b.ok { margin:0 .35em 0 -1.2em; }
-table.map tr.pt td { background:#e3f5e7; }
+table.map td.pt { background:#e3f5e7; }
 .pill b.tally { margin-left:.5em; color:#1a9a48; font-weight:800; }
 .pill b.tally.all { color:#fff; background:#1a9a48; border-radius:8px; padding:0 .5em; }
-@media print { .dg-cell.ch[data-pt] .strands .st, .dg-cell.ch[data-pt] .port, table.map tr.pt td { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+@media print { .dg-cell.ch.pt .strands .st, .dg-cell.ch.pt .port, table.map td.pt { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
 #menu-bar .btn:disabled { opacity:.4; cursor:default; }
 .keys { border-collapse:collapse; width:100%; }
 .keys td { padding:4px 8px; border-bottom:1px solid rgba(255,255,255,.06); }

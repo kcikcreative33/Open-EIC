@@ -93,9 +93,11 @@ The library has the NovaStar H5 (three H_16xRJ45+2xfiber sending cards, Card 1�
 
 ## Patch mode
 
-The green **PATCH MODE** button (or P) steps through every fiber patch in sheet order: the fiber, the strand colours, and the location, device, port and connector at each end. Type the **input signal** and **output destination** if you like; they print next to the ports on the diagram and strand map. **Patched ✓ Next** (or Enter) marks the patch done and moves on; ← → step without marking. Patched rows turn green with a ✓ on the diagram, strand map, printout and phone view, and each fiber's label counts them ("3/8 patched").
+The green **PATCH MODE** button (or P) asks **which fiber**, then **which end you're at**, with big buttons, then steps through that end's patches one at a time: the strand colours, the device, port and connector at your end, and where it goes at the far end. **Patched ✓** (or Enter) checks off your end and moves on; Back / Skip move without marking, Undo ✓ takes a mark back. Each end of a channel is checked off on its own, so one person at each end can patch the same fiber at once and see the other side's checks as they land.
 
-**📱 Phone** in Patch mode shows a QR code to `/patch` on your network: the same step-through on a phone, with big buttons. Phones may only mark patches and type those two notes; every other change still needs the computer running Open EIC. The QR code is drawn locally (bundled [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT), so it works on a show network with no internet.
+Type the **input signal** (at the sending end) or **output destination** (at the receiving end) if you like; they print next to the ports. Patched ends turn green with a ✓ on their own side of the diagram, strand map, printout and phone view, and each fiber's label counts them ("3/4 ends patched", "✓ all patched").
+
+**📱 Phone** in Patch mode shows a QR code to `/patch` on your network: the same fiber → end → patch flow on a phone. Phones may only check off patches and type those two notes; every other change still needs the computer running Open EIC. The QR code is drawn locally (bundled [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT), so it works on a show network with no internet.
 
 ## Breakouts share a sheet
 

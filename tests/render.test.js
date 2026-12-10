@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoAssign } from '../public/shared.js';
+import { autoAssign, applyPatch } from '../public/shared.js';
 import { builtinLibrary, placeDevice, matchPorts, makeRun, syncFibers } from '../public/devices.js';
 import { renderDiagram } from '../public/render.js';
 
@@ -43,16 +43,21 @@ test('a long fiber between two places keeps its own sheet', () => {
     assert.equal(sheets(html), 2);
 });
 
-test('patched channels show a check and the fiber counts them; patch notes print', () => {
+test('each end is checked off on its own side; the fiber counts patched ends; notes print', () => {
     assert.doesNotMatch(ledShow(), /class="ok"/);
     const p = { name: 'LED', locations: [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }], cables: [], channels: [], racks: [], runs: [] };
     const h = placeDevice(D('novastar-h5'), { name: 'H5', locId: 'a' }), c = placeDevice(D('novastar-cvt10-s'), { name: 'CVT', locId: 'b' });
     p.racks.push(h, c);
     p.runs.push(makeRun(h, h.ports[0], { rack: c, port: c.ports[0] }), makeRun(h, h.ports[1], { rack: c, port: c.ports[1] }));
     syncFibers(p, { locName: id => id, uid });
-    p.channels[0].patched = true; p.channels[0].patchIn = 'Wall SL';
-    const out = renderDiagram(p, autoAssign(p));
-    assert.match(out, /class="ok"/);
-    assert.match(out, /1\/2 patched/);
+    applyPatch(p.channels[0], { patchedA: true, patchIn: 'Wall SL' });
+    let out = renderDiagram(p, autoAssign(p));
+    assert.equal((out.match(/class="ok"/g) || []).length, 1);   // only the A side
+    assert.match(out, /1\/4 ends patched/);
     assert.match(out, /Wall SL/);
+    // an older single 'patched' counts for both ends
+    p.channels[1].patched = true;
+    applyPatch(p.channels[0], { patchedB: true });
+    out = renderDiagram(p, autoAssign(p));
+    assert.match(out, /✓ all patched/);
 });

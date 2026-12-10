@@ -1,10 +1,11 @@
 // Open EIC - the editor.
 import {
-    inputEnd, linkEndAtCableEnd, strandRole, patchOrder,
+    applyPatch, endPatched,
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
     autoAssign, migrateToChannels, connectorAt, converterText, strandName, swatchHTML, cableTitle, connectorText, lengthText, esc, emptyProject,
 } from './shared.js';
 import { renderDiagram, renderStrandMap, drawFans } from './render.js';
+import { mountPatch } from './patchui.js';
 import {
     PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, mirrorName, portLabel, farName, sideOf, otherSide, runSides, nameSide, tidyPort, tidyPorts, firstOfPairs, categoryLabel,
     syncFibers, migrateDevices, deviceStrands, portStrands, rangeText,
@@ -157,6 +158,7 @@ async function openProject(id) {
     const runsMade = migrateDevices(project);
     // Ports that carry a BiDi-only signal are BiDi, their A/B read from the name.
     const tidied = (project.racks || []).filter(r => tidyPorts(r)).map(r => r.name);
+    for (const ch of project.channels || []) if (ch.patched) applyPatch(ch, {});
     for (const r of project.racks || []) if (/Camera shed rack$/.test(r.model || '')) r.model = r.model.replace(/ rack$/, '');
     if (tidied.length) setTimeout(() => { save(); toast(`${tidied.join(', ')}: Network and Audio ports set to BiDi, A or B from their names.`); }, 0);
     if (runsMade) setTimeout(() => { save(); toast('Devices now sit at one location: their channels became runs to their far end.'); }, 0);
@@ -1433,121 +1435,55 @@ $('#btn-redo').onclick = () => redo();
 $('#btn-keys').onclick = () => keysForm();
 
 // ---- patch mode --------------------------------------------------------------
-// Steps through every fiber patch, one channel at a time, in sheet order:
-// the strand colours, the fiber, and the device and port at each end. The
-// input signal and output destination typed here print on the sheets.
-let patchAt = 0;
-const patchList = () => patchOrder(project, result);
-function openPatch(at) {
+// Pick a fiber, pick your end, step through that end's patches (patchui.js,
+// shared with the phone page). Each end is checked off on its own side.
+let patchUi = null, patchQr = false;
+function openPatch() {
     if (!project) return;
     closePop(); closeModal();
-    const list = patchList();
-    if (typeof at === 'number') patchAt = at;
-    else { const first = list.findIndex(ch => !ch.patched); patchAt = first < 0 ? 0 : first; }
-    $('#patch').hidden = false;
-    drawPatch();
+    const el = $('#patch');
+    if (!patchUi) {
+        el.innerHTML = '<div class="pm"><div id="pm-qr"></div><div id="pm-root"></div></div>';
+        patchUi = mountPatch($('#pm-root'), {
+            project: () => project, result: () => result, key: 'ofp.pm',
+            close: closePatch,
+            extraNav: () => '<button data-pu="qr" title="Patch from a phone on the same network">📱 Phone</button>',
+            hint: '← → move · Enter marks this end patched · Esc closes',
+            save: (id, body, quiet) => {
+                const ch = project.channels.find(x => x.id === id);
+                if (!ch) return;
+                applyPatch(ch, body);
+                changed();
+                if (!quiet) patchUi.draw();
+            },
+        });
+        el.addEventListener('click', e => {
+            if (e.target === el) return closePatch();
+            if (e.target.closest('[data-pu="qr"]')) { patchQr = !patchQr; drawQr(); }
+        });
+    }
+    el.hidden = false;
+    drawQr();
+    patchUi.draw();
+    setTimeout(() => $('#pm-root button')?.focus(), 0);
 }
 function closePatch() { $('#patch').hidden = true; }
-function drawPatch() {
-    const el = $('#patch');
-    if (el.hidden) return;
-    const list = patchList();
-    if (!list.length) {
-        el.innerHTML = `<div class="pm"><div class="pm-top"><h2>PATCH MODE</h2><button class="btn x" data-pm="close">Close</button></div>
-            <div class="pm-empty">Nothing to patch yet: connect some devices first.</div></div>`;
-        return;
-    }
-    patchAt = Math.max(0, Math.min(patchAt, list.length - 1));
-    const ch = list[patchAt];
-    const asg = result.assignments[ch.id];
-    const c = project.cables.find(x => x.id === asg.cableId);
-    const done = list.filter(x => x.patched).length;
-    // which cable end each channel end sits at
-    const cabEnd = end => (linkEndAtCableEnd(asg, 'a') === end ? 'a' : 'b');
-    const locOf = end => locName(cabEnd(end) === 'a' ? c.fromLoc : c.toLoc);
-    const inEnd = inputEnd(ch);
-    const end = e => {
-        const strands = asg.strands.map((s, i) => `<div>${swatchHTML(s, c)} ${esc(strandName(s, c))}${asg.strands.length > 1 || ch.flow !== 'a2b' ? ` <em>${esc(strandRole(ch, i, e))}</em>` : ''}</div>`).join('');
-        const conv = converterText(ch, c, e);
-        const field = e === inEnd ? ['patchIn', 'Input signal', 'e.g. Cam 1 ISO'] : ['patchOut', 'Output destination', 'e.g. LED wall SL'];
-        return `<div class="pm-end"><div class="loc">${esc(locOf(e))}</div>
-            <div class="dev">${esc((e === 'a' ? ch.aName : ch.bName) || '—')}</div>
-            <div class="pm-port">${esc((e === 'a' ? ch.aPort : ch.bPort) || ch.name || '')}</div>
-            <div class="conn">Fiber end: ${esc(connectorAt(c, cabEnd(e)) || '—')}${conv ? ` · converter ${esc(conv)}` : ''}</div>
-            <div class="str">${strands}</div>
-            <label>${field[1]}<input data-pm-field="${field[0]}" value="${esc(ch[field[0]] || '')}" placeholder="${esc(field[2])}" autocomplete="off"></label></div>`;
-    };
-    const way = ch.flow === 'a2b' ? '→' : ch.flow === 'b2a' ? '←' : '⇄';
-    el.innerHTML = `<div class="pm">
-        <div class="pm-top"><h2>PATCH MODE</h2><span class="count">Patch ${patchAt + 1} of ${list.length} · ${done} done</span>
-          <select data-pm="jump">${list.map((x, i) => `<option value="${i}"${i === patchAt ? ' selected' : ''}>${x.patched ? '✓ ' : ''}${i + 1}. ${esc(x.name || 'Channel')}</option>`).join('')}</select>
-          <button class="btn" data-pm="qr" title="Patch from a phone on the same network">📱 Phone</button>
-          <button class="btn x" data-pm="close" title="Esc">Close</button></div>
-        ${patchQr ? qrBlock() : ''}
-        <div class="pm-bar"><i style="width:${(done / list.length) * 100}%"></i></div>
-        <div class="pm-body">
-          <div class="pm-cable">${esc([c.name || cableTitle(c), cableTitle(c), lengthText(c)].filter(Boolean).join(' · '))}</div>
-          <div class="pm-name">${esc(ch.name || 'Channel')}${ch.patched ? '<span class="done">✓ PATCHED</span>' : ''}</div>
-          <div class="pm-ends">${end('a')}<div class="pm-arrow"><b>${way}</b>${esc(channelTypeOf(ch.type).short)}<br>${asg.strands.length} strand${asg.strands.length > 1 ? 's' : ''}</div>${end('b')}</div>
-        </div>
-        <div class="pm-foot">
-          <button class="btn" data-pm="back"${patchAt ? '' : ' disabled'}>← Back</button>
-          <button class="btn" data-pm="next"${patchAt < list.length - 1 ? '' : ' disabled'}>Skip →</button>
-          <span class="spacer"></span><span class="hint">← → to move · Enter marks patched and moves on · Esc closes</span>
-          ${ch.patched ? '<button class="btn" data-pm="undo">Not patched</button>' : ''}
-          <button class="btn go" data-pm="done">${ch.patched ? 'Next →' : 'Patched ✓  Next →'}</button>
-        </div></div>`;
-}
+function drawPatch() { if (patchUi && !$('#patch').hidden && !patchUi.typing()) patchUi.draw(); }
 // A QR code to patch mode on a phone, made right here so it works on a show
 // network with no internet.
-let patchQr = false;
-function qrBlock() {
+function drawQr() {
+    const box = $('#pm-qr');
+    if (!box) return;
+    if (!patchQr) { box.innerHTML = ''; return; }
     const url = `${phoneBase}/patch`;
     let svg = '';
     try { const q = window.qrcode(0, 'M'); q.addData(url); q.make(); svg = q.createSvgTag({ cellSize: 5, margin: 2, scalable: true }); }
     catch { svg = ''; }
-    return `<div class="pm-qr">${svg}<div><b>Patch from your phone</b><p>Scan with the phone's camera. It must be on the same network as this computer.</p>
-        <a href="${esc(url)}" target="_blank">${esc(url)}</a><p class="dim">Marks and notes made on the phone show up here as you go.</p></div></div>`;
-}
-function patchStep(d) { patchAt += d; drawPatch(); }
-function patchDone() {
-    const list = patchList(), ch = list[patchAt];
-    if (!ch) return;
-    if (!ch.patched) { ch.patched = true; changed(); }
-    if (patchAt < list.length - 1) patchAt++;
-    else toast(list.every(x => x.patched) ? 'Every patch is done.' : 'That was the last patch.');
-    drawPatch();
+    box.innerHTML = `<div class="pm-qr">${svg}<div><b>Patch from your phone</b><p>Scan with the phone's camera. It must be on the same network as this computer.
+        Each person picks a fiber and the end they're at; their checkmarks show up here and on every other phone as they go.</p>
+        <a href="${esc(url)}" target="_blank">${esc(url)}</a></div></div>`;
 }
 $('#btn-patch').onclick = () => openPatch();
-$('#patch').addEventListener('click', e => {
-    const b = e.target.closest('[data-pm]');
-    if (e.target.id === 'patch') return closePatch();
-    if (!b) return;
-    const k = b.dataset.pm;
-    if (k === 'close') closePatch();
-    if (k === 'qr') { patchQr = !patchQr; drawPatch(); }
-    if (k === 'back') patchStep(-1);
-    if (k === 'next') patchStep(1);
-    if (k === 'done') patchDone();
-    if (k === 'undo') { const ch = patchList()[patchAt]; delete ch.patched; changed(); drawPatch(); }
-});
-$('#patch').addEventListener('change', e => { if (e.target.dataset.pm === 'jump') { patchAt = +e.target.value; drawPatch(); } });
-$('#patch').addEventListener('input', e => {
-    const f = e.target.dataset.pmField;
-    if (!f) return;
-    const ch = patchList()[patchAt];
-    const v = e.target.value;
-    if (v.trim()) ch[f] = v; else delete ch[f];
-    changed();
-});
-$('#patch').addEventListener('keydown', e => {
-    if (e.key === 'Escape') { e.stopPropagation(); return closePatch(); }
-    const inField = e.target.tagName === 'INPUT';
-    if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); return patchDone(); }
-    if (inField || e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.key === 'ArrowRight') { e.preventDefault(); patchStep(1); }
-    if (e.key === 'ArrowLeft') { e.preventDefault(); patchStep(-1); }
-});
 
 // ---- keyboard shortcuts ---------------------------------------------------------
 const mac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
@@ -1586,6 +1522,7 @@ window.eicEdit = what => {
 };
 document.addEventListener('keydown', e => {
     if (!project || e.defaultPrevented) return;
+    if (!$('#patch').hidden) { if (e.key === 'Escape') closePatch(); return; }
     const mod = mac ? e.metaKey : e.ctrlKey;
     const k = e.key.toLowerCase();
     if (mod && !e.altKey) {
