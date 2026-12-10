@@ -93,6 +93,7 @@ export const CHANNEL_TYPES = [
     { id: 'network', label: 'Network / Ethernet', short: 'Network', strands: 2, flow: 'duplex' },
     { id: 'dante', label: 'Dante / AES67', short: 'Dante', strands: 2, flow: 'duplex' },
     { id: 'madi', label: 'MADI', short: 'MADI', strands: 2, flow: 'duplex' },
+    { id: 'audio', label: 'Analog audio over fiber', short: 'Audio', strands: 1, flow: 'bidi' },
     { id: 'intercom', label: 'Intercom', short: 'Intercom', strands: 2, flow: 'duplex' },
     { id: 'camera', label: 'Camera (fiber camera / CCU)', short: 'Camera', strands: 2, flow: 'duplex' },
     { id: 'led', label: 'LED processor (OPT)', short: 'LED', strands: 2, flow: 'duplex' },

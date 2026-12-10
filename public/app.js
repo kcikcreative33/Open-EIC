@@ -4,6 +4,9 @@ import {
     autoAssign, migrateToChannels, connectorAt, converterText, strandName, swatchHTML, cableTitle, connectorText, lengthText, esc, emptyProject,
 } from './shared.js';
 import { renderDiagram, renderStrandMap, drawFans } from './render.js';
+import {
+    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, placeDevice, planApply, applyPlan, channelFromRow, endOf, deviceStrands, portStrands, rangeText,
+} from './devices.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -54,7 +57,7 @@ function toast(msg) {
 // channel keeps its strands from then on and only moves when it must.
 function recompute() {
     if (!project) return;
-    for (const k of ['locations', 'cables', 'channels']) project[k] = project[k] || [];
+    for (const k of ['locations', 'cables', 'channels', 'racks']) project[k] = project[k] || [];
     result = autoAssign(project);
     for (const ch of project.channels) {
         const a = result.assignments[ch.id];
@@ -147,6 +150,7 @@ function renderSidebar() {
         panel('project', 'Project', null, projectBody) +
         panel('locations', 'Locations', p.locations.length, locBody, 'Location') +
         panel('cables', 'Fiber cables', p.cables.length, cableBody, 'Cable') +
+        panel('racks', 'Devices & racks', (p.racks || []).length, racksPanelBody(), 'Device') +
         panel('channels', 'Channels', p.channels.length,
             (p.channels.length ? '<div class="hint">A new channel takes the first free strands on its fiber and keeps them. Drag a channel onto another on the diagram or strand map to swap them. <button class="btn btn-sm" data-repack="1">Re-pack every fiber</button></div>' : '') + chBody, 'Channel');
 }
@@ -211,6 +215,7 @@ function renderAll() {
 // ---- modal -----------------------------------------------------------------
 let modalSave = null;
 function openModal(title, html, onSave, wire) {
+    $('#modal-back .modal').classList.remove('wide'); $('#modal-ok').textContent = 'Save';
     $('#modal-title').textContent = title;
     $('#modal-body').innerHTML = html;
     modalSave = onSave;
@@ -219,9 +224,17 @@ function openModal(title, html, onSave, wire) {
     const first = $('#modal-body input, #modal-body select');
     if (first) first.focus();
 }
-function closeModal() { $('#modal-back').classList.remove('open'); modalSave = null; }
+function closeModal() {
+    $('#modal-back').classList.remove('open'); modalSave = null;
+    $('#modal-back .modal').classList.remove('wide'); $('#modal-ok').textContent = 'Save';
+}
 $('#modal-cancel').onclick = closeModal;
-$('#modal-ok').onclick = () => { if (modalSave && modalSave($('#modal-body')) !== false) closeModal(); };
+$('#modal-ok').onclick = async () => {
+    const fn = modalSave;
+    if (!fn) return closeModal();
+    const r = await fn($('#modal-body'));
+    if (r !== false && modalSave === fn) closeModal();
+};
 $('#modal-back').addEventListener('keydown', e => {
     if (e.key === 'Escape') closeModal();
     if (e.key === 'Enter' && e.target.tagName === 'INPUT') $('#modal-ok').click();
@@ -439,6 +452,285 @@ function moveChannel(id, cableId, start) {
     changed();
 }
 
+// ---- device library and placed devices --------------------------------------
+// The library is shared by every show (saved on the server). A show places
+// devices at a location, then "Apply fiber" numbers their strands.
+let library = [];
+const picked = new Set();
+async function loadLibrary() {
+    try { library = (await api('GET', '/api/library')).devices || []; } catch { library = []; }
+}
+async function saveLibrary() {
+    try { await api('PUT', '/api/library', { devices: library }); } catch (e) { toast(`Library not saved: ${e.message}`); }
+}
+const libDevice = id => library.find(d => d.id === id);
+
+function rackCard(r) {
+    const chs = project.channels.filter(ch => ch.rackId === r.id);
+    const byCable = {};
+    chs.forEach(ch => { (byCable[ch.cableId] = byCable[ch.cableId] || []).push(...(ch.assigned || [])); });
+    const on = Object.entries(byCable).map(([cid, s]) => {
+        const c = project.cables.find(x => x.id === cid);
+        return `<span class="chip">${esc(c ? c.name : 'No fiber')}: ${esc(rangeText(s))}</span>`;
+    }).join(' ');
+    const colors = r.ports.filter(p => p.color).map(p => `<i class="sw" title="${esc(p.name)}" style="background:${PORT_COLOR_HEX[p.color] || '#777'}"></i>`).join('');
+    return `<div class="card rack-card${picked.has(r.id) ? ' picked' : ''}" data-edit-rack="${esc(r.id)}">
+      <div class="top"><input type="checkbox" data-pick-rack="${esc(r.id)}"${picked.has(r.id) ? ' checked' : ''} title="Select to apply a fiber">
+        <span class="name">${esc(r.name)}</span>
+        <span class="acts"><button class="btn btn-icon" data-dup-rack="${esc(r.id)}" title="Duplicate">⧉</button>
+        <button class="btn btn-icon btn-danger" data-del-rack="${esc(r.id)}" title="Remove">✕</button></span></div>
+      <div class="sub">${esc(r.deviceName || '')} · ${r.ports.length} port${r.ports.length === 1 ? '' : 's'} · ${deviceStrands(r)} strands ${colors}</div>
+      <div class="sub">${esc(locName(r.locId))} → ${esc(r.farName || locName(r.farLocId))}${r.farName && r.farLocId && r.farName !== locName(r.farLocId) ? ` (${esc(locName(r.farLocId))})` : ''}</div>
+      <div>${on || '<span class="chip">Not on a fiber yet</span>'}</div>
+    </div>`;
+}
+
+function racksPanelBody() {
+    const racks = project.racks || [];
+    if (!racks.length) return '<div class="empty">Place a device or rack from your library (a CV Shed, a BiDi SFP…), then tick it and apply a fiber.</div>';
+    const n = racks.filter(r => picked.has(r.id)).length;
+    return `<div class="hint"><button class="btn btn-sm btn-primary" data-apply-fiber="1"${n ? '' : ' disabled'}>Apply fiber${n ? ` to ${n} selected` : ''}…</button>
+        Tick the devices to put on one fiber. Strands are numbered TX first, then RX, BiDi, then pairs.</div>`
+        + racks.map(rackCard).join('');
+}
+
+// Place (or edit) a device from the library in this show.
+function placeForm(r) {
+    const isNew = !r;
+    if (!library.length) return toast('The device library is empty. Add a device to it first.');
+    r = r || { deviceId: library[0].id, name: '', locId: project.locations[0]?.id || '', farLocId: project.locations[1]?.id || '', farName: '', farDeviceId: '' };
+    const devOpts = sel => library.map(d => opt(d.id, `${d.name}${d.kind === 'rack' ? ' (rack)' : ''} · ${deviceStrands(d)} strands`, sel)).join('');
+    const html = `
+      ${isNew ? `<label class="f full"><span>Device</span><select name="deviceId">${devOpts(r.deviceId)}</select></label>`
+        : `<p class="hint full">${esc(r.deviceName)} · ${r.ports.length} ports. Its ports are a copy from the library: <button type="button" class="btn btn-sm" id="btn-refresh-ports">Reload ports from the library</button></p>`}
+      <label class="f full"><span>Name in this show</span><input type="text" name="name" value="${esc(r.name)}" placeholder="e.g. CV Shed 1"></label>
+      <label class="f"><span>Location</span><select name="locId">${locOptions(r.locId)}</select></label>
+      <label class="f"><span>Far end location</span><select name="farLocId">${locOptions(r.farLocId, '— any —')}</select></label>
+      <label class="f"><span>Far end device</span><select name="farDeviceId">${opt('', 'None / not in the library', r.farDeviceId)}${devOpts(r.farDeviceId)}</select></label>
+      <label class="f"><span>Far end name</span><input type="text" name="farName" value="${esc(r.farName)}" placeholder="e.g. Truck, CV Shed 2"></label>
+      <p class="hint full">At the far end, each port is named the other way round: this rack's SDI TX 1 lands on SDI RX 1 there.</p>
+      ${isNew ? `<label class="f"><span>How many</span><input type="number" name="count" min="1" max="24" value="1"></label>
+        <p class="hint" style="align-self:end">More than one numbers them (CV Shed 1, CV Shed 2…).</p>` : ''}`;
+    const wire = root => {
+        const b = root.querySelector('#btn-refresh-ports');
+        if (b) b.onclick = () => {
+            const d = libDevice(r.deviceId);
+            if (!d) return toast('That device is no longer in the library.');
+            r.ports = d.ports.map(p => ({ ...p }));
+            toast(`Reloaded ${r.ports.length} ports. Apply the fiber again to renumber.`);
+        };
+    };
+    openModal(isNew ? 'Place a device' : `Edit ${r.name}`, html, root => {
+        const locId = val(root, 'locId'), farLocId = val(root, 'farLocId');
+        if (!locId) { toast('Pick where the device is.'); return false; }
+        if (locId === farLocId) { toast('The far end is a different location.'); return false; }
+        const farDeviceId = val(root, 'farDeviceId');
+        const farName = val(root, 'farName') || (farDeviceId ? libDevice(farDeviceId)?.name || '' : '') || (farLocId ? locName(farLocId) : '');
+        project.racks = project.racks || [];
+        if (!isNew) {
+            Object.assign(r, { name: val(root, 'name') || r.name, locId, farLocId, farName, farDeviceId });
+            refreshRackChannels(r);
+            return changed();
+        }
+        const d = libDevice(val(root, 'deviceId'));
+        const n = Math.max(1, parseInt(val(root, 'count'), 10) || 1);
+        const base = val(root, 'name') || d.name;
+        const already = project.racks.filter(x => x.deviceId === d.id).length;
+        for (let i = 0; i < n; i++) {
+            const name = n > 1 || already ? `${base} ${already + i + 1}` : base;
+            const placed = placeDevice(d, { name, locId, farLocId, farName, farDeviceId });
+            project.racks.push(placed);
+            picked.add(placed.id);
+        }
+        changed();
+    }, wire);
+}
+
+// A device renamed or moved: its channels follow, on the strands they hold.
+function refreshRackChannels(r) {
+    const chs = project.channels.filter(ch => ch.rackId === r.id);
+    if (!chs.length) return;
+    const rows = chs.map(ch => ({ rack: r, port: r.ports.find(p => p.id === ch.portId), cableId: ch.cableId, strands: ch.assigned || [] })).filter(x => x.port);
+    const fresh = rows.map(row => channelFromRow(project, row));
+    project.channels = project.channels.filter(ch => ch.rackId !== r.id);
+    project.channels.push(...fresh);
+}
+
+// Apply a fiber to the ticked devices: pick the fiber, see the numbering,
+// confirm. If it won't fit, it stops and says so; a second fiber is used
+// only when picked here.
+function applyFiberForm() {
+    const racks = (project.racks || []).filter(r => picked.has(r.id));
+    if (!racks.length) return toast('Tick the devices to put on the fiber first.');
+    const fits = c => racks.every(r => endOf(c, r));
+    const cables = project.cables.filter(fits);
+    if (!cables.length) {
+        return toast(`No fiber runs between ${locName(racks[0].locId)} and ${racks[0].farLocId ? locName(racks[0].farLocId) : 'another location'}. Add one under Fiber cables.`);
+    }
+    const cableOpt = (sel, blank) => (blank ? opt('', blank, sel) : '') + cables.map(c => opt(c.id, `${c.name} · ${cableTitle(c)} · ${locName(c.fromLoc)} ⇄ ${locName(c.toLoc)}`, sel)).join('');
+    const had = project.channels.filter(ch => racks.some(r => r.id === ch.rackId));
+    const first = had[0]?.cableId && cables.some(c => c.id === had[0].cableId) ? had[0].cableId : cables[0].id;
+    const html = `
+      <p class="hint full">${esc(racks.map(r => r.name).join(', '))}: ${racks.reduce((n, r) => n + deviceStrands(r), 0)} strands.${had.length ? ` Their ${had.length} current channels are replaced.` : ''}</p>
+      <label class="f"><span>Fiber</span><select name="cableId">${cableOpt(first)}</select></label>
+      <label class="f"><span>Each device starts on</span><select name="align">${opt(2, 'The next free pair', 2)}${opt(12, 'The next 12-strand boundary', 2)}</select></label>
+      <div class="full" id="apply-warn"></div>
+      <label class="f full" id="split-row" style="display:none"><span>Split onto a second fiber</span><select name="cable2"></select></label>
+      <div class="full" id="apply-preview"></div>`;
+    let plan = null;
+    const wire = root => {
+        const sel = root.querySelector('[name=cableId]'), sel2 = root.querySelector('[name=cable2]'), al = root.querySelector('[name=align]');
+        const draw = () => {
+            const ids = [sel.value, sel2.value].filter(Boolean);
+            plan = planApply(project, racks, ids, { align: +al.value });
+            const one = planApply(project, racks, [sel.value], { align: +al.value });
+            const c = project.cables.find(x => x.id === sel.value);
+            const others = cables.filter(x => x.id !== sel.value);
+            root.querySelector('#split-row').style.display = one.fits ? 'none' : '';
+            if (one.fits) sel2.value = '';
+            const keep2 = sel2.value;
+            sel2.innerHTML = opt('', '— don\'t split —', keep2) + others.map(x => opt(x.id, `${x.name} · ${cableTitle(x)}`, keep2)).join('');
+            const warn = root.querySelector('#apply-warn');
+            warn.innerHTML = one.fits ? ''
+                : `<div class="msg err">Not enough strands: ${esc(racks.length === 1 ? racks[0].name : 'these devices')} need${racks.length === 1 ? 's' : ''} ${one.needed}, and ${esc(c.name)} has ${one.free} free. ${others.length ? 'Pick a second fiber to split onto, or a bigger fiber.' : 'Pick a bigger fiber, or add a second fiber between these locations to split onto.'}</div>`;
+            if (plan.fits && plan.split) warn.innerHTML += '<div class="msg warn">This splits the devices across two fibers.</div>';
+            plan.problems.forEach(m => { warn.innerHTML += `<div class="msg err">${esc(m)}</div>`; });
+            const rows = plan.rows.map(x => {
+                const cab = project.cables.find(y => y.id === x.cableId);
+                const strands = x.strands.map(s => `${swatchHTML(s, cab)}${esc(strandName(s, cab))}`).join(' · ');
+                return `<tr><td>${esc(x.rack.name)}</td><td>${esc(x.port.name)}</td><td>${esc(PORT_DIRS[x.port.dir]?.short || '')}</td>
+                    <td>${cab ? esc(cab.name) : '<b>none</b>'}</td><td>${strands || '<b>won\'t fit</b>'}</td></tr>`;
+            }).join('');
+            root.querySelector('#apply-preview').innerHTML = `<table class="ports-table preview"><thead><tr><th>Device</th><th>Port</th><th>Way</th><th>Fiber</th><th>Strands</th></tr></thead><tbody>${rows}</tbody></table>`;
+        };
+        sel.onchange = draw; sel2.onchange = draw; al.onchange = draw;
+        draw();
+    };
+    openModal('Apply fiber', html, () => {
+        if (!plan || !plan.fits) { toast('It doesn\'t fit. Pick a bigger fiber, or a second fiber to split onto.'); return false; }
+        if (plan.problems.length) { toast(plan.problems[0]); return false; }
+        const made = applyPlan(project, plan);
+        toast(`${made.length} channel${made.length === 1 ? '' : 's'} on ${[...new Set(made.map(ch => project.cables.find(c => c.id === ch.cableId)?.name))].join(' and ')}.`);
+        picked.clear();
+        changed();
+    }, wire);
+    $('#modal-back .modal').classList.add('wide');
+    $('#modal-ok').textContent = 'Apply';
+}
+
+// The library: every device, and an editor for its ports.
+function libraryForm() {
+    const list = library.map(d => `<div class="card" data-lib-edit="${esc(d.id)}">
+        <div class="top"><span class="name">${esc(d.name)}</span>
+          <span class="acts"><button type="button" class="btn btn-icon" data-lib-dup="${esc(d.id)}" title="Duplicate">⧉</button>
+          <button type="button" class="btn btn-icon btn-danger" data-lib-del="${esc(d.id)}" title="Remove">✕</button></span></div>
+        <div class="sub">${d.kind === 'rack' ? 'Rack' : 'Single channel'} · ${d.ports.length} port${d.ports.length === 1 ? '' : 's'} · ${deviceStrands(d)} strands${d.notes ? ` · ${esc(d.notes)}` : ''}</div></div>`).join('');
+    const html = `<div class="full lib-list">${list || '<div class="empty">No devices yet.</div>'}</div>
+        <div class="full"><button type="button" class="btn btn-sm" data-lib-new="rack">+ New rack</button> <button type="button" class="btn btn-sm" data-lib-new="single">+ New single channel</button></div>`;
+    openModal('Device library', html, () => {}, root => {
+        root.onclick = async e => {
+            const b = e.target.closest('[data-lib-new],[data-lib-dup],[data-lib-del],[data-lib-edit]');
+            if (!b) return;
+            const d = b.dataset;
+            if (d.libNew) return deviceForm(null, d.libNew);
+            if (d.libDup) {
+                const src = libDevice(d.libDup);
+                library.push({ ...structuredClone(src), id: uid(), name: `${src.name} copy`, builtin: false, ports: src.ports.map(p => ({ ...p, id: uid() })) });
+                await saveLibrary(); return libraryForm();
+            }
+            if (d.libDel) {
+                const src = libDevice(d.libDel);
+                if (!confirm(`Remove ${src.name} from the library? Devices already placed in shows keep their ports.`)) return;
+                library = library.filter(x => x.id !== d.libDel);
+                await saveLibrary(); return libraryForm();
+            }
+            if (d.libEdit) deviceForm(libDevice(d.libEdit));
+        };
+    });
+    $('#modal-ok').textContent = 'Done';
+    $('#modal-back .modal').classList.add('wide');
+}
+
+function deviceForm(dev, kind) {
+    const isNew = !dev;
+    const d = dev ? structuredClone(dev) : { id: uid(), name: '', kind: kind || 'rack', notes: '', ports: [] };
+    if (!d.ports.length) d.ports.push({ id: uid(), name: d.kind === 'rack' ? 'Port 1' : 'Port', type: 'sdi', dir: 'tx', strands: 1, connector: 'ST', equip: '', color: '' });
+    const typeOpts = sel => CHANNEL_TYPES.map(t => opt(t.id, t.short, sel)).join('');
+    const connOpts = (sel, blank) => (blank ? opt('', blank, sel) : '') + CONNECTORS.map(x => opt(x, x, sel)).join('');
+    const row = (p, i) => `<tr data-i="${i}">
+        <td><input type="text" data-k="name" value="${esc(p.name)}"></td>
+        <td><select data-k="type">${typeOpts(p.type)}</select></td>
+        <td><select data-k="dir">${Object.entries(PORT_DIRS).map(([k, v]) => opt(k, v.short, p.dir)).join('')}</select></td>
+        <td class="num">${portStrands(p)}</td>
+        <td><select data-k="connector">${connOpts(p.connector)}</select></td>
+        <td><select data-k="equip">${connOpts(p.equip, 'Same')}</select></td>
+        <td><select data-k="color">${Object.entries(PORT_COLORS).map(([k, v]) => opt(k, v, p.color)).join('')}</select></td>
+        <td><input type="text" data-k="note" value="${esc(p.note || '')}" placeholder="e.g. 12G-SDI"></td>
+        <td class="acts"><button type="button" class="btn btn-icon" data-up="${i}" title="Move up">↑</button><button type="button" class="btn btn-icon" data-copy="${i}" title="Duplicate (numbers step up)">⧉</button><button type="button" class="btn btn-icon btn-danger" data-rm="${i}" title="Remove">✕</button></td></tr>`;
+    const html = `
+      <label class="f"><span>Name</span><input type="text" name="name" value="${esc(d.name)}" placeholder="e.g. CV Shed"></label>
+      <label class="f"><span>Kind</span><select name="kind">${opt('rack', 'Rack (many ports)', d.kind)}${opt('single', 'Single channel', d.kind)}</select></label>
+      <label class="f full"><span>Notes</span><input type="text" name="notes" value="${esc(d.notes || '')}"></label>
+      <div class="full"><div class="lbl" style="margin-bottom:4px">Ports, in panel order. TX sends out of this rack, RX comes into it. Connector is the panel the fiber plugs into; "Gear" is what the equipment uses when the panel converts it (a BiDi SFP is LC behind an ST panel).</div>
+        <table class="ports-table"><thead><tr><th>Port</th><th>Signal</th><th>Way</th><th>Strands</th><th>Connector</th><th>Gear</th><th>Colour</th><th>Note</th><th></th></tr></thead><tbody id="ports-body"></tbody></table>
+        <div style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><button type="button" class="btn btn-sm" id="port-add">+ Port</button>
+        <span class="hint">Add the ports of</span><select id="port-from">${library.filter(x => x.id !== d.id).map(x => opt(x.id, x.name, '')).join('')}</select>
+        <span class="hint">×</span><input type="number" id="port-from-n" min="1" max="48" value="1" style="width:54px"><button type="button" class="btn btn-sm" id="port-from-add">Add</button></div>
+        <p class="hint" id="port-total"></p></div>`;
+    const wire = root => {
+        const body = root.querySelector('#ports-body');
+        const draw = () => {
+            body.innerHTML = d.ports.map(row).join('');
+            root.querySelector('#port-total').textContent = `${d.ports.length} port${d.ports.length === 1 ? '' : 's'}, ${deviceStrands(d)} strands.`;
+        };
+        body.oninput = body.onchange = e => {
+            const tr = e.target.closest('tr[data-i]'); const k = e.target.dataset.k;
+            if (!tr || !k) return;
+            const p = d.ports[+tr.dataset.i];
+            p[k] = e.target.value;
+            if (k === 'dir') { p.strands = PORT_DIRS[p.dir].strands; tr.querySelector('.num').textContent = p.strands; root.querySelector('#port-total').textContent = `${d.ports.length} ports, ${deviceStrands(d)} strands.`; }
+            if (k === 'type' && e.type === 'change') {
+                const t = channelTypeOf(p.type);
+                const dir = t.flow === 'bidi' ? 'bidi' : t.strands >= 2 ? 'duplex' : p.dir === 'rx' ? 'rx' : 'tx';
+                p.dir = dir; p.strands = PORT_DIRS[dir].strands; draw();
+            }
+        };
+        body.onclick = e => {
+            const b = e.target.closest('button'); if (!b) return;
+            const bump = v => (/\d+$/.test(v || '') ? v.replace(/\d+$/, m => String(+m + 1)) : `${v} 2`);
+            if (b.dataset.rm != null) d.ports.splice(+b.dataset.rm, 1);
+            if (b.dataset.up != null && +b.dataset.up > 0) { const i = +b.dataset.up; [d.ports[i - 1], d.ports[i]] = [d.ports[i], d.ports[i - 1]]; }
+            if (b.dataset.copy != null) { const i = +b.dataset.copy; d.ports.splice(i + 1, 0, { ...d.ports[i], id: uid(), name: bump(d.ports[i].name) }); }
+            draw();
+        };
+        root.querySelector('#port-add').onclick = () => {
+            const last = d.ports[d.ports.length - 1];
+            d.ports.push(last ? { ...last, id: uid(), name: /\d+$/.test(last.name) ? last.name.replace(/\d+$/, m => String(+m + 1)) : `${last.name} 2` }
+                : { id: uid(), name: 'Port 1', type: 'sdi', dir: 'tx', strands: 1, connector: 'ST', equip: '', color: '' });
+            draw();
+        };
+        root.querySelector('#port-from-add').onclick = () => {
+            const src = libDevice(root.querySelector('#port-from').value); if (!src) return;
+            const n = Math.max(1, parseInt(root.querySelector('#port-from-n').value, 10) || 1);
+            for (let i = 1; i <= n; i++) src.ports.forEach(p => d.ports.push({ ...p, id: uid(), name: n > 1 || src.ports.length === 1 ? `${p.name} ${i}` : p.name }));
+            draw();
+        };
+        draw();
+    };
+    openModal(isNew ? `New ${d.kind === 'rack' ? 'rack' : 'single channel'}` : `Edit ${d.name}`, html, async root => {
+        d.name = val(root, 'name');
+        if (!d.name) { toast('Give the device a name.'); return false; }
+        d.kind = val(root, 'kind'); d.notes = val(root, 'notes');
+        d.ports = d.ports.filter(p => p.name.trim());
+        if (!d.ports.length) { toast('A device needs at least one port.'); return false; }
+        const i = library.findIndex(x => x.id === d.id);
+        if (i >= 0) library[i] = d; else library.push(d);
+        await saveLibrary();
+        setTimeout(libraryForm);
+    }, wire);
+    $('#modal-back .modal').classList.add('wide');
+}
+
 // ---- events -----------------------------------------------------------------
 $('#sidebar').addEventListener('click', e => {
     const t = e.target;
@@ -467,6 +759,25 @@ $('#sidebar').addEventListener('click', e => {
             return;
         }
         if (d.add === 'cables') return project.locations.length < 2 ? toast('Add at least two locations first.') : cableForm();
+        if (d.add === 'racks') return project.locations.length ? placeForm() : toast('Add a location first.');
+        if (d.applyFiber) return applyFiberForm();
+        if (d.delRack) {
+            const r = project.racks.find(x => x.id === d.delRack);
+            const on = project.channels.filter(ch => ch.rackId === r.id).length;
+            if (!confirm(on ? `Remove ${r.name} and its ${on} channel${on > 1 ? 's' : ''}?` : `Remove ${r.name}?`)) return;
+            project.racks = project.racks.filter(x => x.id !== r.id);
+            project.channels = project.channels.filter(ch => ch.rackId !== r.id);
+            picked.delete(r.id);
+            return changed();
+        }
+        if (d.dupRack) {
+            const r = project.racks.find(x => x.id === d.dupRack);
+            const bump = v => (/\d+$/.test(v || '') ? v.replace(/\d+$/, m => String(+m + 1)) : `${v} 2`);
+            const copy = { ...structuredClone(r), id: uid(), name: bump(r.name) };
+            project.racks.splice(project.racks.indexOf(r) + 1, 0, copy);
+            picked.add(copy.id);
+            return changed();
+        }
         if (d.add === 'channels') return project.cables.length ? channelForm() : toast('Add a fiber cable first.');
         if (d.delLoc) {
             const used = project.cables.some(c => c.fromLoc === d.delLoc || c.toLoc === d.delLoc);
@@ -497,8 +808,13 @@ $('#sidebar').addEventListener('click', e => {
         }
         return;
     }
-    const card = t.closest('[data-edit-cable],[data-edit-ch]');
+    if (t.dataset.pickRack) {
+        t.checked ? picked.add(t.dataset.pickRack) : picked.delete(t.dataset.pickRack);
+        return renderSidebar();
+    }
+    const card = t.closest('[data-edit-cable],[data-edit-ch],[data-edit-rack]');
     if (card) {
+        if (card.dataset.editRack) return placeForm(project.racks.find(x => x.id === card.dataset.editRack));
         if (card.dataset.editCable) cableForm(project.cables.find(x => x.id === card.dataset.editCable));
         if (card.dataset.editCh) channelForm(project.channels.find(x => x.id === card.dataset.editCh));
     }
@@ -586,6 +902,7 @@ window.addEventListener('resize', () => { clearTimeout(fanTimer); fanTimer = set
 window.addEventListener('afterprint', () => renderView());
 document.addEventListener('toggle', e => { if (e.target.classList?.contains('tbfields')) localSet('ofp.tbopen', e.target.open ? '1' : ''); }, true);
 
+$('#btn-library').onclick = () => libraryForm();
 $('#project-select').onchange = e => openProject(e.target.value);
 $('#btn-new').onclick = async () => {
     const name = prompt('Name of the new show:', 'Untitled show');
@@ -614,7 +931,7 @@ $('#import-file').onchange = async e => {
     if (!f) return;
     try {
         const data = JSON.parse(await f.text());
-        if (!Array.isArray(data.cables) || !Array.isArray(data.links)) throw new Error('not an Open EIC file');
+        if (!Array.isArray(data.cables) || !(Array.isArray(data.channels) || Array.isArray(data.links))) throw new Error('not an Open EIC file');
         const p = await api('POST', '/api/projects', { project: data });
         await loadProjects(p.id);
         toast(`Imported "${data.name}".`);
@@ -639,6 +956,7 @@ function listen() {
     es.onerror = () => { live = false; $('#live-dot')?.classList.remove('on'); };
     es.onmessage = async ev => {
         const m = JSON.parse(ev.data);
+        if (m.type === 'library' && m.clientId !== clientId) await loadLibrary();
         if (m.type === 'project' && project && m.id === project.id && m.clientId !== clientId && m.rev > (project.rev || 0)) {
             project = await api('GET', `/api/projects/${m.id}`);
             recompute(); renderAll();
@@ -675,5 +993,6 @@ function fillDemo() {
 
 // ---- start -------------------------------------------------------------------
 showLan().catch(() => {});
+loadLibrary();
 listen();
 loadProjects().catch(e => { $('#view').innerHTML = `<div class="empty">Could not reach the server: ${esc(e.message)}</div>`; });

@@ -10,6 +10,7 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { builtinLibrary } from './public/devices.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUB = path.join(ROOT, 'public');
@@ -17,6 +18,7 @@ const DATA = process.env.OFP_DATA || path.join(ROOT, 'data');
 const PROJ = path.join(DATA, 'projects');
 const TRASH = path.join(DATA, 'trash');
 const STATE = path.join(DATA, 'state.json');
+const LIBRARY = path.join(DATA, 'library.json');
 const PORT = parseInt(process.env.PORT, 10) || 8640;
 const HOST = process.env.HOST || '0.0.0.0';
 const REMOTE_EDIT = process.env.OFP_ALLOW_REMOTE_EDIT === '1';
@@ -50,6 +52,16 @@ function listProjects() {
         const p = readJSON(fileOf(id), null);
         return p && { id, name: p.name || id, updated: p.updated || null };
     }).filter(Boolean).sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+}
+
+// The device library is shared by every show. It starts with the built-in
+// devices (the CV Shed, a Multidyne HUT...) and keeps whatever is added.
+function getLibrary() {
+    const lib = readJSON(LIBRARY, null);
+    if (lib && Array.isArray(lib.devices)) return lib;
+    const fresh = { devices: builtinLibrary(), updated: new Date().toISOString() };
+    writeJSON(LIBRARY, fresh);
+    return fresh;
 }
 
 function getState() { return readJSON(STATE, { activeId: null }); }
@@ -142,6 +154,15 @@ async function handle(req, res) {
     }
     if (p === '/api/info' && req.method === 'GET') {
         return send(res, 200, { app: 'Open EIC', version: VERSION, port: PORT, urls: lanUrls(), activeId: activeId(), canEdit: REMOTE_EDIT || isLocal(req) });
+    }
+    if (p === '/api/library' && req.method === 'GET') return send(res, 200, getLibrary());
+    if (p === '/api/library' && req.method === 'PUT') {
+        const body = await readBody(req);
+        if (!body || !Array.isArray(body.devices)) return send(res, 400, { error: 'devices missing' });
+        const saved = { devices: body.devices, updated: new Date().toISOString() };
+        writeJSON(LIBRARY, saved);
+        broadcast({ type: 'library', clientId: req.headers['x-client-id'] || null });
+        return send(res, 200, { updated: saved.updated });
     }
     if (p === '/api/projects' && req.method === 'GET') return send(res, 200, listProjects());
     if (p === '/api/projects' && req.method === 'POST') {

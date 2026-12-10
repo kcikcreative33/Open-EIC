@@ -47,6 +47,18 @@ View › Copy Phone View Link gives the address to open on a phone.
    strands on that fiber (a pair starts on an odd strand) and keeps them.
    Name what it plugs into at each end of the fiber, and the port.
 
+4. **Devices & racks** – the quicker way to fill a fiber. Open **Device
+   library** to build your gear once: a single channel (a BiDi SFP, an SDI
+   transmitter) or a rack of ports (the built-in **CV Shed**: 4 × 12G-SDI
+   TX, 4 × RX, Network A and B on BiDi SFPs behind an ST panel, Audio A and
+   B 2x2 analog, 3 × Multidyne HUT). Each port has its signal, which way it
+   runs from the rack (TX out, RX in, BiDi, or a duplex pair), and its panel
+   connector. Place devices in the show at a location, name the far end,
+   tick them and **Apply fiber**. Strands are numbered TX first, then RX,
+   then BiDi, then pairs on odd strands, each device starting on a fresh
+   pair. If they don't fit it stops and says so; it only splits onto a
+   second fiber you pick. The library lives in `data/library.json`.
+
 Drag a channel onto another on the diagram or the strand map to swap their
 strands, or onto a spare strand on the strand map to move it there. Marking
 a strand bad moves only the channel on it. "Re-pack every fiber" lays every

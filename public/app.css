@@ -197,6 +197,19 @@ table.pull td:first-child, table.pull th:first-child { text-align:center; }
 .modal-body { padding:12px; overflow-y:auto; display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .modal-body .full { grid-column:1 / -1; }
 .modal-foot { display:flex; justify-content:flex-end; gap:6px; padding:10px 12px; border-top:1px solid var(--ps-dark); background:var(--ps-panel-2); }
+.modal.wide { width:min(1040px,96vw); }
+.ports-table { width:100%; border-collapse:collapse; font-size:12px; }
+.ports-table th { text-align:left; color:var(--ps-faint); font-weight:600; font-size:10.5px; text-transform:uppercase; padding:3px 4px; border-bottom:1px solid var(--ps-dark); }
+.ports-table td { padding:2px 3px; border-bottom:1px solid var(--ps-dark); vertical-align:middle; }
+.ports-table td input, .ports-table td select { width:100%; min-width:0; }
+.ports-table td.num { text-align:center; width:56px; }
+.ports-table td.acts { white-space:nowrap; width:1%; }
+.ports-table.preview td { padding:4px 6px; }
+.ports-table .sw { margin-right:3px; vertical-align:-2px; }
+.rack-card .top input[type=checkbox] { margin:0; }
+.rack-card.picked { border-color:var(--ps-accent); }
+.rack-card .sw { margin-left:2px; vertical-align:-2px; }
+.lib-list { display:flex; flex-direction:column; gap:6px; }
 .strand-grid { display:flex; flex-wrap:wrap; gap:4px; }
 .strand-grid button { display:flex; align-items:center; gap:4px; padding:3px 6px; font-size:11px; background:var(--ps-inset); border:1px solid var(--ps-dark); border-radius:3px; cursor:pointer; }
 .strand-grid button.bad { background:#4a1515; border-color:#a33; color:#ffb4b4; text-decoration:line-through; }
