@@ -623,29 +623,87 @@ function connectForm() {
     const html = `
       <label class="f"><span>From</span><select name="fromRack">${racks.map(r => opt(r.id, `${r.name} · ${locName(r.locId)}`, '')).join('')}</select></label>
       <div class="full" id="far"></div>
-      <p class="hint full">Each free port meets its mirror: SDI TX 1 lands on SDI RX 1, Network A on Network A, HUT 1 on HUT 1. Untick any you don't want.</p>
+      <p class="hint full" id="match-hint"></p>
       <div class="full" id="match"></div>`;
+    // rows[i] = { a: port, b: port|null, on: bool }; `pick` is the far port chosen per row.
     let rows = [];
+    let showAll = false;
     const wire = root => {
         const from = root.querySelector('[name=fromRack]');
         const drawFar = () => {
             root.querySelector('#far').outerHTML = `<div class="full sub-grid" id="far">${farFields(rackOf(from.value))}</div>`;
             const far = root.querySelector('#far');
-            far.querySelectorAll('select,input').forEach(x => { x.onchange = x.oninput = drawMatch; });
-            drawMatch();
+            far.querySelectorAll('select,input').forEach(x => { x.onchange = x.oninput = remake; });
+            remake();
         };
-        const drawMatch = () => {
-            const a = rackOf(from.value), toSel = root.querySelector('[name=toRack]');
-            const open = toSel.value === '__open';
+        const target = () => {
+            const toSel = root.querySelector('[name=toRack]');
+            return toSel.value === '__open' ? null : rackOf(toSel.value);
+        };
+        const remake = () => {
+            const a = rackOf(from.value), b = target();
+            rows = matchPorts(project, a, b).map(m => ({ ...m, on: !b || !!m.b }));
+            draw();
+        };
+        // The far ports a row can take: free on the far device, and the
+        // right way round (a TX meets an RX, BiDi meets BiDi, a pair a pair).
+        const freeB = () => {
+            const b = target(); if (!b) return [];
+            const used = usedPorts(project);
+            return b.ports.filter(x => !used.has(`${b.id}:${x.id}`));
+        };
+        const draw = () => {
+            const a = rackOf(from.value), b = target(), open = !b;
             root.querySelectorAll('.open-only').forEach(x => { x.style.display = open ? '' : 'none'; });
-            const b = open ? null : rackOf(toSel.value);
-            rows = matchPorts(project, a, b);
-            root.querySelector('#match').innerHTML = rows.length ? `<table class="ports-table preview"><thead><tr><th></th><th>${esc(a.name)}</th><th>Way</th><th>${open ? 'Open end' : esc(b.name)}</th><th>Strands</th></tr></thead><tbody>${rows.map((m, i) => `
-                <tr><td><input type="checkbox" data-row="${i}"${open || m.b ? ' checked' : ' disabled'}></td><td>${esc(portLabel(m.a))}</td><td>${esc(dirShort(m.a))}</td>
-                <td>${open ? esc(mirrorName(m.a.name)) : m.b ? esc(portLabel(m.b)) : '<span class="dim">no matching port</span>'}</td><td>${portStrands(m.a)}</td></tr>`).join('')}</tbody></table>`
-                : '<div class="empty">Every port on this device is already connected.</div>';
+            const fb = freeB();
+            const canTake = m => fb.some(x => compatible(m.a, x));
+            const hidden = open || showAll ? 0 : rows.filter(m => !m.b && !canTake(m)).length;
+            root.querySelector('#match-hint').textContent = open
+                ? 'Every free port runs to the open end. Untick any you don\'t want.'
+                : 'Pick the port each one lands on: any free port that takes it (a TX goes to an RX). Matching numbers are filled in for you.';
+            if (!rows.length) { root.querySelector('#match').innerHTML = '<div class="empty">Every port on this device is already connected.</div>'; return; }
+            const takenBy = new Map(rows.filter(m => m.on && m.b).map(m => [m.b.id, m]));
+            const body = rows.map((m, i) => {
+                if (!open && !showAll && !m.b && !canTake(m)) return '';
+                const choices = fb.filter(x => compatible(m.a, x));
+                const sel = open ? esc(mirrorName(m.a.name))
+                    : `<select data-farport="${i}">${opt('', choices.length ? '— not connected —' : `— no free ${m.a.dir === 'tx' ? 'RX' : m.a.dir === 'rx' ? 'TX' : dirShort(m.a)} on ${b.name} —`, m.b ? m.b.id : '')}${choices.map(x => {
+                        const other = takenBy.get(x.id);
+                        return opt(x.id, `${portLabel(x)}${other && other !== m ? ` (now on ${other.a.name})` : ''}`, m.b && m.on ? m.b.id : '');
+                    }).join('')}</select>`;
+                return `<tr><td><input type="checkbox" data-row="${i}"${m.on ? ' checked' : ''}${!open && !m.b ? ' disabled' : ''}></td><td>${esc(portLabel(m.a))}</td><td>${esc(dirShort(m.a))}</td><td>${sel}</td><td>${portStrands(m.a)}</td></tr>`;
+            }).join('');
+            const n = rows.filter(m => m.on && (open || m.b)).length;
+            root.querySelector('#match').innerHTML = `<table class="ports-table preview"><thead><tr><th></th><th>${esc(a.name)}</th><th>Way</th><th>${open ? 'Open end' : esc(b.name)}</th><th>Strands</th></tr></thead><tbody>${body}</tbody></table>
+                <div class="hint" style="margin-top:6px">${n} run${n === 1 ? '' : 's'} will be added.
+                ${hidden ? ` ${hidden} port${hidden === 1 ? ' has' : 's have'} nothing free to land on at ${esc(b.name)}: connect ${hidden === 1 ? 'it' : 'them'} to another device. <button type="button" class="btn btn-sm" data-show-all="1">Show them</button>` : ''}
+                ${!open ? ' <button type="button" class="btn btn-sm" data-clear-all="1">Clear all</button> <button type="button" class="btn btn-sm" data-fill-order="1">Fill in order</button>' : ''}</div>`;
+            root.querySelectorAll('[data-farport]').forEach(selEl => {
+                selEl.onchange = () => {
+                    const m = rows[+selEl.dataset.farport];
+                    const port = fb.find(x => x.id === selEl.value) || null;
+                    if (port) rows.forEach(o => { if (o !== m && o.b && o.b.id === port.id) { o.b = null; o.on = false; } });
+                    m.b = port; m.on = !!port;
+                    draw();
+                };
+            });
+            root.querySelectorAll('[data-row]').forEach(cb => { cb.onchange = () => { rows[+cb.dataset.row].on = cb.checked; draw(); }; });
+            const sa = root.querySelector('[data-show-all]'); if (sa) sa.onclick = () => { showAll = true; draw(); };
+            const ca = root.querySelector('[data-clear-all]'); if (ca) ca.onclick = () => { rows.forEach(m => { m.b = null; m.on = false; }); draw(); };
+            const fo = root.querySelector('[data-fill-order]');
+            if (fo) fo.onclick = () => {
+                // Every free port of the far device, in panel order, to the
+                // next port here that takes it, ignoring the numbers.
+                const left = [...fb];
+                rows.forEach(m => {
+                    const i = left.findIndex(x => compatible(m.a, x));
+                    m.b = i >= 0 ? left.splice(i, 1)[0] : null;
+                    m.on = !!m.b;
+                });
+                draw();
+            };
         };
-        from.onchange = drawFar;
+        from.onchange = () => { showAll = false; drawFar(); };
         drawFar();
     };
     openModal('Connect devices', html, root => {
@@ -654,8 +712,8 @@ function connectForm() {
         const open = to === '__open';
         const openLoc = open ? val(root, 'openLoc') : '';
         if (open && (!openLoc || openLoc === a.locId)) { toast('Pick the location of the open end: not where the device is.'); return false; }
-        const pick = rows.filter((m, i) => root.querySelector(`[data-row="${i}"]`)?.checked && (open || m.b));
-        if (!pick.length) { toast('Nothing to connect.'); return false; }
+        const pick = rows.filter(m => m.on && (open || m.b));
+        if (!pick.length) { toast('Nothing to connect: pick a far port on at least one row.'); return false; }
         const name = open ? val(root, 'openName') || locName(openLoc) : '';
         pick.forEach(m => project.runs.push(makeRun(a, m.a, open ? { locId: openLoc, name } : { rack: rackOf(to), port: m.b })));
         toast(`${pick.length} run${pick.length === 1 ? '' : 's'} added.`);

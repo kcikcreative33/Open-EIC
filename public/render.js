@@ -89,7 +89,34 @@ function sections(project, result) {
         sec.rows.sort((x, y) => cableOrder.indexOf(x.asg.cableId) - cableOrder.indexOf(y.asg.cableId)
             || Math.min(...x.asg.strands) - Math.min(...y.asg.strands));
     }
-    return out;
+    // A sheet holds 24 strands at most, one TAC 24's worth: a bigger fiber
+    // goes on over more sheets, 1-24, 25-48..., and small fibers between the
+    // same two places share a sheet while they fit.
+    const PER = 24;
+    const pages = [];
+    for (const sec of out) {
+        const blocks = [];
+        for (const r of sec.rows) {
+            const key = `${r.asg.cableId}|${Math.floor((Math.min(...r.asg.strands) - 1) / PER)}`;
+            const last = blocks[blocks.length - 1];
+            if (last && last.key === key) last.rows.push(r);
+            else blocks.push({ key, rows: [r], cab: r.asg.cableId, from: Math.floor((Math.min(...r.asg.strands) - 1) / PER) * PER + 1 });
+        }
+        const size = b => b.rows.reduce((n, r) => n + r.asg.strands.length, 0);
+        const groups = [];
+        for (const b of blocks) {
+            const g = groups[groups.length - 1];
+            if (g && g.n + size(b) <= PER && g.blocks.every(x => x.cab !== b.cab)) { g.blocks.push(b); g.n += size(b); }
+            else groups.push({ blocks: [b], n: size(b) });
+        }
+        groups.forEach((g, i) => {
+            const one = g.blocks.length === 1 && L.cable[g.blocks[0].cab] && L.cable[g.blocks[0].cab].strands > PER;
+            const b0 = g.blocks[0];
+            pages.push({ ...sec, rows: g.blocks.flatMap(b => b.rows),
+                part: one ? `strands ${b0.from}–${Math.min(b0.from + PER - 1, L.cable[b0.cab].strands)}` : groups.length > 1 ? `${i + 1} of ${groups.length}` : '' });
+        });
+    }
+    return pages;
 }
 
 const hasConv = (sec, side) => sec.rows.some(r => {
@@ -148,7 +175,7 @@ export function renderDiagram(project, result) {
               <div class="dg-h">At the ${up(rn)}</div><div class="dg-h">${hasConv(sec, 'right') ? 'Converter' : ''}</div><div class="dg-h">Port</div><div class="dg-h">${up(rn)}</div>
               ${cells}
             </div>
-            ${callout(n, `Fiber · ${ln} to ${rn}`, 'One row per channel. Dashed: a converter at the fiber end. A duplex pair flips between its ends.')}`;
+            ${callout(n, `Fiber · ${ln} to ${rn}${sec.part ? ` · ${sec.part}` : ''}`, 'One row per channel. Dashed: a converter at the fiber end. A duplex pair flips between its ends.')}`;
         html += sheet(project, 'Fiber', `${project.sheetPrefix || ''}${n}`, body);
     }
 
@@ -181,13 +208,11 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
     const cables = project.cables || [];
     if (!cables.length) return sheet(project, 'Fiber (cont.)', `${project.sheetPrefix || ''}2`, '<p class="caption">No fiber cables yet.</p>');
 
-    const pages = [''];
-    let used = 0;
-    const PAGE_ROWS = 26;
-    const addBlock = (html, rows) => {
-        if (used && used + rows > PAGE_ROWS) { pages.push(''); used = 0; }
-        pages[pages.length - 1] += html; used += rows;
-    };
+    // A page holds one fiber, 24 strands at most: a bigger fiber goes on
+    // over as many pages as it needs. Each page's type is sized so its rows
+    // fit inside the border.
+    const pages = []; // [{ blocks: [{ html, rows }] }]
+    const PER_PAGE = 24;
     for (const c of cables) {
         const an = (L.loc[c.fromLoc] || {}).name || '?', bn = (L.loc[c.toLoc] || {}).name || '?';
         const bad = new Set((c.bad || []).map(Number));
@@ -200,57 +225,61 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
                 + ` title="Click to mark strand ${s} ${bad.has(s) ? 'good' : 'bad'}${ch ? '. Drag onto another channel to swap, or onto a spare strand to move' : '. Drop a channel here to move it'}"`;
         };
         const sn = s => `${swatchHTML(s, c)} ${esc(strandName(s, c))}`;
-
-        // runs of strands: used ones grouped under the device at the A end,
-        // spare ones collapsed into "3 Green to 6 White · spare (4)"
-        const groups = [];
-        for (let s = 1; s <= c.strands; s++) {
-            const linkId = usage[s];
-            let key = bad.has(s) ? 'bad' : 'spare', dev = null;
-            if (linkId) {
-                const asg = result.assignments[linkId];
-                const link = L.link[linkId];
-                const endA = linkEndAtCableEnd(asg, 'a');
-                dev = (endA === 'a' ? link.aName : link.bName) || '';
-                key = `dev:${dev}`;
+        const chunks = Math.max(1, Math.ceil(c.strands / PER_PAGE));
+        for (let k = 0; k < chunks; k++) {
+            const lo = k * PER_PAGE + 1, hi = Math.min(c.strands, lo + PER_PAGE - 1);
+            // runs of strands: used ones grouped under the device at the A
+            // end, spare ones collapsed into "3 Green to 6 White · spare (4)"
+            const groups = [];
+            for (let s = lo; s <= hi; s++) {
+                const linkId = usage[s];
+                let key = bad.has(s) ? 'bad' : 'spare', dev = null;
+                if (linkId) {
+                    const asg = result.assignments[linkId];
+                    const link = L.link[linkId];
+                    const endA = linkEndAtCableEnd(asg, 'a');
+                    dev = (endA === 'a' ? link.aName : link.bName) || '';
+                    key = `dev:${dev}`;
+                }
+                const last = groups[groups.length - 1];
+                if (last && last.key === key && (key !== 'spare' || last.strands[last.strands.length - 1] === s - 1)) last.strands.push(s);
+                else groups.push({ key, dev, strands: [s] });
             }
-            const last = groups[groups.length - 1];
-            if (last && last.key === key && (key !== 'spare' || last.strands[last.strands.length - 1] === s - 1)) last.strands.push(s);
-            else groups.push({ key, dev, strands: [s] });
+            let rows = '';
+            let rowCount = 1;
+            for (const g of groups) {
+                if (g.key === 'spare' && !editable) {
+                    rowCount += 1;
+                    const a = g.strands[0], b = g.strands[g.strands.length - 1];
+                    rows += `<tr class="spare"><td colspan="4">${a === b ? esc(strandName(a, c)) : `${esc(strandName(a, c))} to ${esc(strandName(b, c))}`} · spare (${g.strands.length})</td></tr>`;
+                    continue;
+                }
+                rowCount += g.strands.length + (g.dev ? 1 : 0);
+                if (g.key === 'spare' || g.key === 'bad') {
+                    rows += g.strands.map(s => `<tr${attrs(s)}><td class="sn">${sn(s)}${bad.has(s) ? '<span class="tag">BAD</span>' : ''}</td>
+                        <td colspan="2">${bad.has(s) ? 'Bad · do not use' : 'spare'}</td><td class="sn">${sn(s)}</td></tr>`).join('');
+                    continue;
+                }
+                if (g.dev) rows += `<tr class="grp"><td colspan="4">${esc(g.dev)}</td></tr>`;
+                rows += g.strands.map(s => {
+                    const linkId = usage[s], link = L.link[linkId], asg = result.assignments[linkId];
+                    const i = asg.strands.indexOf(s);
+                    const endA = linkEndAtCableEnd(asg, 'a'), endB = endA === 'a' ? 'b' : 'a';
+                    const portA = endA === 'a' ? link.aPort : link.bPort;
+                    const portB = endB === 'a' ? link.aPort : link.bPort;
+                    const devB = { name: (endB === 'a' ? link.aName : link.bName) || '' };
+                    const roleA = strandRole(link, i, endA), roleB = strandRole(link, i, endB);
+                    const two = (link.strands || 1) > 1 || link.flow !== 'a2b';
+                    return `<tr${attrs(s)}><td class="sn">${sn(s)}${two ? `<em>${esc(roleA)}</em>` : ''}</td>
+                        <td>${esc(portA || link.name || '')}${converterText(link, c, endA) ? ` <small class="cv">via ${esc(converterText(link, c, endA))}</small>` : ''}</td>
+                        <td>${esc([portB, devB.name ? `on ${devB.name}` : ''].filter(Boolean).join(' ') || link.name || '')}${converterText(link, c, endB) ? ` <small class="cv">via ${esc(converterText(link, c, endB))}</small>` : ''}</td>
+                        <td class="sn">${sn(s)}${two ? `<em>${esc(roleB)}</em>` : ''}</td></tr>`;
+                }).join('');
+            }
+            const part = chunks > 1 ? ` · STRANDS ${lo}–${hi}` : '';
+            pages.push({ blocks: [{ rows: rowCount + 2, html: `<h3 class="map-h">${up(cableHeading(c))}${part}</h3>
+                <table class="map"><tr><th>At the ${up(an)}</th><th>Port</th><th>${up(bn)}</th><th>At the ${up(bn)}</th></tr>${rows}</table>` }] });
         }
-
-        let rows = '';
-        let rowCount = 3;
-        for (const g of groups) {
-            rowCount += g.key === 'spare' && !editable ? 1 : g.strands.length + (g.dev ? 1 : 0);
-            if (g.key === 'spare' && !editable) {
-                const a = g.strands[0], b = g.strands[g.strands.length - 1];
-                rows += `<tr class="spare"><td colspan="4">${a === b ? esc(strandName(a, c)) : `${esc(strandName(a, c))} to ${esc(strandName(b, c))}`} · spare (${g.strands.length})</td></tr>`;
-                continue;
-            }
-            if (g.key === 'spare' || g.key === 'bad') {
-                rows += g.strands.map(s => `<tr${attrs(s)}><td class="sn">${sn(s)}${bad.has(s) ? '<span class="tag">BAD</span>' : ''}</td>
-                    <td colspan="2">${bad.has(s) ? 'Bad · do not use' : 'spare'}</td><td class="sn">${sn(s)}</td></tr>`).join('');
-                continue;
-            }
-            if (g.dev) rows += `<tr class="grp"><td colspan="4">${esc(g.dev)}</td></tr>`;
-            rows += g.strands.map(s => {
-                const linkId = usage[s], link = L.link[linkId], asg = result.assignments[linkId];
-                const i = asg.strands.indexOf(s);
-                const endA = linkEndAtCableEnd(asg, 'a'), endB = endA === 'a' ? 'b' : 'a';
-                const portA = endA === 'a' ? link.aPort : link.bPort;
-                const portB = endB === 'a' ? link.aPort : link.bPort;
-                const devB = { name: (endB === 'a' ? link.aName : link.bName) || '' };
-                const roleA = strandRole(link, i, endA), roleB = strandRole(link, i, endB);
-                const two = (link.strands || 1) > 1 || link.flow !== 'a2b';
-                return `<tr${attrs(s)}><td class="sn">${sn(s)}${two ? `<em>${esc(roleA)}</em>` : ''}</td>
-                    <td>${esc(portA || link.name || '')}${converterText(link, c, endA) ? ` <small class="cv">via ${esc(converterText(link, c, endA))}</small>` : ''}</td>
-                    <td>${esc([portB, devB.name ? `on ${devB.name}` : ''].filter(Boolean).join(' ') || link.name || '')}${converterText(link, c, endB) ? ` <small class="cv">via ${esc(converterText(link, c, endB))}</small>` : ''}</td>
-                    <td class="sn">${sn(s)}${two ? `<em>${esc(roleB)}</em>` : ''}</td></tr>`;
-            }).join('');
-        }
-        addBlock(`<h3 class="map-h">${up(cableHeading(c))}</h3>
-            <table class="map"><tr><th>At the ${up(an)}</th><th>Port</th><th>${up(bn)}</th><th>At the ${up(bn)}</th></tr>${rows}</table>`, rowCount);
     }
 
     // pull list: the same gear and length counted, labels listed
@@ -282,10 +311,20 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
         const rows = [...convs.entries()].map(([t, g]) => `<tr><td>Converter · ${esc(t)}</td><td></td><td>${g.n}</td><td>${esc(g.labels.filter(Boolean).join(', '))}</td></tr>`).join('');
         pull = pull.slice(0, pull.lastIndexOf('</table>')) + rows + '</table>';
     }
-    addBlock(pull, pulls.size + convs.size + 3);
-    if (editable) pages[0] = `<p class="caption noprint" style="margin:0 0 .6cqw">Every strand is listed so you can click one to mark it bad or good. Printed, spare runs collapse to one line.</p>` + pages[0];
+    // The pull list shares the last page when there is room, or takes its own.
+    const pullRows = pulls.size + convs.size + 3;
+    const last = pages[pages.length - 1];
+    const fill = pg => pg.blocks.reduce((n, x) => n + x.rows, 0);
+    if (last && fill(last) + pullRows <= 30) last.blocks.push({ html: pull, rows: pullRows });
+    else pages.push({ blocks: [{ html: pull, rows: pullRows }] });
     const first = Math.max(1, sections(project, result).length) + 1;
-    return pages.map((body, i) => sheet(project, 'Fiber (cont.)', `${project.sheetPrefix || ''}${first + i}`, body)).join('');
+    // About 25 rows at 1.3cqw fill the drawing area; more rows, smaller type.
+    return pages.map((pg, i) => {
+        const fs = Math.min(1.3, 33 / Math.max(1, fill(pg)));
+        const note = editable && i === 0 ? `<p class="caption noprint" style="margin:0 0 .6cqw">Every strand is listed so you can click one to mark it bad or good. Printed, spare runs collapse to one line.</p>` : '';
+        return sheet(project, 'Fiber (cont.)', `${project.sheetPrefix || ''}${first + i}`,
+            `${note}<div class="map-page" style="--fs:${fs.toFixed(3)}cqw">${pg.blocks.map(x => x.html).join('')}</div>`);
+    }).join('');
 }
 
 // The fan: from each channel's strand box, a line runs into the fiber's one
