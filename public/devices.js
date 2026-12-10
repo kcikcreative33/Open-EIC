@@ -215,8 +215,11 @@ export function syncFibers(project, { locName = id => id, uid = () => newId('c')
                 labels: 'colors', subunits: false, bad: [], notes: '' };
             p.cables.push(auto);
         }
-        const pool = [...manual, ...(manual.length ? [] : [auto])];
         const runIds = new Set(list.map(e => e.run.id));
+        // The user's own fibers first; the auto fiber while it still carries
+        // runs (so adding a fiber doesn't move what is already patched).
+        const keepAuto = auto && (!manual.length || p.channels.some(ch => ch.cableId === auto.id && runIds.has(ch.runId)));
+        const pool = [...manual, ...(keepAuto ? [auto] : [])];
         const cap = c => (c.auto && c.autoSize !== false ? MAX_AUTO : c.strands);
         const busy = new Map(pool.map(c => {
             const s = new Set((c.bad || []).map(Number));
@@ -267,7 +270,7 @@ export function syncFibers(project, { locName = id => id, uid = () => newId('c')
             }
         }
         // The auto fiber: its strand count and its end connectors.
-        if (auto && !manual.length && auto.autoSize !== false) {
+        if (auto && keepAuto && auto.autoSize !== false) {
             const top = Math.max(0, ...list.filter(e => e.cable === auto).flatMap(e => e.strands));
             const counts = kindOf(auto.kind).counts.length > 1 ? kindOf(auto.kind).counts : kindOf('tac').counts;
             auto.strands = counts.find(n => n >= top) || top;

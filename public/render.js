@@ -48,7 +48,7 @@ function callout(n, title, caption) {
 function nameBox(row, end, side) {
     const ch = row.link;
     const name = (end === 'a' ? ch.aName : ch.bName) || '';
-    return `<div class="box ${side}"><b>${esc(name || ch.name || '—')}</b></div>`;
+    return `<div class="box ${side}" data-box="${esc(ch.id)}" data-end="${end}" title="Click to change this device"><b>${esc(name || ch.name || '—')}</b></div>`;
 }
 
 // Near end in strand order; the far end with each duplex pair flipped, as
@@ -150,7 +150,7 @@ export function renderDiagram(project, result) {
             const pill = [c.name || cableTitle(c), cableTitle(c), lengthText(c), MODES[c.mode]].filter(Boolean).join(' · ');
             const split = sec.rows.slice(start, start + k).some(r => r.asg.split);
             cells += `<div class="dg-cell cab fan" data-sec="${n}" data-start="${start}" data-count="${k}" style="grid-column:5;grid-row:${row0 + start} / span ${k}">
-                <svg class="fan-lines" aria-hidden="true"></svg><span class="pill${split ? ' warn' : ''}">${esc(pill)}</span></div>`;
+                <svg class="fan-lines" aria-hidden="true"></svg><span class="pill${split ? ' warn' : ''}" data-pill="${esc(cid)}" title="Click to change this fiber">${esc(pill)}</span></div>`;
         }
         for (const [start, k] of spans('rd')) cells += `<div class="dg-dev" style="grid-column:9;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].rightEnd, 'r')}</div>`;
         sec.rows.forEach(({ link, asg, leftEnd, rightEnd }, i) => {
@@ -184,7 +184,7 @@ export function renderDiagram(project, result) {
         const rows = unassigned.map(l => {
             const pr = result.problems.find(p => p.linkId === l.id);
             const c = L.cable[l.cableId];
-            return `<tr><td><b>${esc(l.name || 'Channel')}</b></td><td>${esc(channelTypeOf(l.type).short)}</td><td>${esc(c ? c.name : '—')}</td><td>${esc(pr ? pr.msg : '')}</td></tr>`;
+            return `<tr class="click" data-pick="${esc(l.id)}" title="Click to put it on a fiber"><td><b>${esc(l.name || 'Channel')}</b></td><td>${esc(channelTypeOf(l.type).short)}</td><td>${esc(c ? c.name : '—')}</td><td>${esc(pr ? pr.msg : '')}</td></tr>`;
         }).join('');
         html += `<section class="sheet loose"><div class="sheet-main"><h2 class="sheet-h">NOT ASSIGNED</h2>
             <table class="map"><tr><th>Channel</th><th>Type</th><th>Fiber</th><th>Why</th></tr>${rows}</table>

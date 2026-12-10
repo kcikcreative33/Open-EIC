@@ -188,12 +188,17 @@ function chCard(ch) {
 
 // ---- main view -------------------------------------------------------------
 function renderView() {
+    setTimeout(() => { if (pop) { const id = pop.dataset.ch; if (id) $$(`#view [data-ch="${CSS.escape(id)}"]`).forEach(el => el.classList.add('picked')); } }, 0);
     $$('#tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
     const errs = result.problems.filter(p => p.level !== 'warn').length;
     const issuesTab = $('#tabs .tab[data-tab="issues"]');
     issuesTab.innerHTML = `Issues${result.problems.length ? `<span class="badge" style="${errs ? '' : 'background:#9a6a00'}">${result.problems.length}</span>` : ''}`;
     const v = $('#view');
-    if (tab === 'diagram') { v.innerHTML = renderDiagram(project, result); requestAnimationFrame(() => drawFans(v)); }
+    if (tab === 'diagram') {
+        v.innerHTML = (project.channels.length ? '<p class="draw-hint noprint">Click a strand or port to move it to another strand or fiber, a fiber\'s label to edit or renumber it, a device to change it. Drag one channel onto another to swap.</p>' : '')
+            + renderDiagram(project, result);
+        requestAnimationFrame(() => drawFans(v));
+    }
     else if (tab === 'map') v.innerHTML = renderStrandMap(project, result, { editable: true });
     else {
         v.innerHTML = `<div class="issues">${result.problems.length ? result.problems.map(pr => {
@@ -254,10 +259,10 @@ $('#modal-back').addEventListener('keydown', e => {
 const opt = (v, label, sel) => `<option value="${esc(v)}"${String(v) === String(sel) ? ' selected' : ''}>${esc(label)}</option>`;
 const val = (root, name) => root.querySelector(`[name="${name}"]`).value.trim();
 
-function cableForm(c) {
+function cableForm(c, preset) {
     const isNew = !c;
     c = c || { kind: 'tac', strands: 12, mode: 'SM', grade: 'OS2', unit: 'ft', length: '', connA: 'LC duplex', connB: '', bad: [],
-        fromLoc: project.locations[0]?.id || '', toLoc: project.locations[1]?.id || '' };
+        fromLoc: project.locations[0]?.id || '', toLoc: project.locations[1]?.id || '', ...(preset || {}) };
     const bad = new Set((c.bad || []).map(Number));
     // A connector is picked from the full list; "Other…" opens a box to type one.
     const connField = (name, value, blank) => {
@@ -1067,7 +1072,171 @@ $('#sidebar').addEventListener('input', e => {
     }
 });
 
+
+// ---- the drawing: click anything to change it ---------------------------------
+// A strand box or port opens the strand picker: the fibers between the same
+// two places, every strand of the one shown, free / taken / bad. Click a
+// free strand to move there, a taken one to swap, or mark strands bad. The
+// fiber's pill opens what can be done to that fiber; a device box, the
+// device.
+let pop = null;
+let popPos = { x: 0, y: 0 };
+function closePop() { if (pop) { pop.remove(); pop = null; } $$('#view .picked').forEach(x => x.classList.remove('picked')); }
+function popAt(x, y, html, wire) {
+    if (pop) pop.remove();
+    popPos = { x, y };
+    pop = document.createElement('div');
+    pop.className = 'pop';
+    pop.innerHTML = html;
+    document.body.appendChild(pop);
+    const r = pop.getBoundingClientRect();
+    pop.style.left = `${Math.max(8, Math.min(x + 12, innerWidth - r.width - 8))}px`;
+    pop.style.top = `${Math.max(8, Math.min(y - 20, innerHeight - r.height - 8))}px`;
+    if (wire) wire(pop);
+}
+document.addEventListener('mousedown', e => { if (pop && !pop.contains(e.target) && !e.target.closest('#modal-back')) closePop(); }, true);
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) closePop(); });
+
+// The two places a channel runs between, from its run or its fiber.
+function channelPlaces(ch) {
+    if (ch.runId) {
+        const run = project.runs.find(u => u.id === ch.runId);
+        const e = run && runEnds(project, run);
+        if (e) return [e.locA, e.locB];
+    }
+    const c = project.cables.find(x => x.id === ch.cableId);
+    return c ? [c.fromLoc, c.toLoc] : null;
+}
+const samePlaces = (c, pl) => !pl || ([c.fromLoc, c.toLoc].sort().join('|') === [...pl].sort().join('|'));
+
+let badMode = false;
+function strandPicker(id, x, y, cableId) {
+    const ch = project.channels.find(v => v.id === id);
+    if (!ch) return closePop();
+    const places = channelPlaces(ch);
+    const fibers = project.cables.filter(c => samePlaces(c, places));
+    const c = fibers.find(v => v.id === cableId) || fibers.find(v => v.id === ch.cableId) || fibers[0];
+    const run = ch.runId && project.runs.find(u => u.id === ch.runId);
+    const n = ch.strands || 1;
+    const mine = new Set(c && ch.cableId === c.id ? (ch.assigned || []).map(Number) : []);
+    const bad = new Set(((c && c.bad) || []).map(Number));
+    const usage = c ? result.usage[c.id] || {} : {};
+    const who = s => project.channels.find(v => v.id === usage[s]);
+    const grid = c ? Array.from({ length: c.strands }, (_, i) => i + 1).map(s => {
+        const other = usage[s] && usage[s] !== id ? who(s) : null;
+        const cls = mine.has(s) ? 'mine' : bad.has(s) ? 'bad' : other ? 'used' : 'free';
+        const tip = mine.has(s) ? 'This channel' : bad.has(s) ? 'Bad strand' : other ? `${other.name}: click to swap` : 'Free: click to move here';
+        return `<button type="button" class="${cls}" data-s="${s}" title="${esc(tip)}">${swatchHTML(s, c)}<span>${esc(strandName(s, c))}</span>${other ? `<small>${esc(other.name)}</small>` : ''}</button>`;
+    }).join('') : '';
+    const ends = `${esc(ch.aName || '—')} ${esc(ch.aPort || '')} → ${esc(ch.bName || '—')} ${esc(ch.bPort || '')}`;
+    const html = `<div class="pop-h"><b>${esc(ch.name || 'Channel')}</b><span>${n} strand${n === 1 ? '' : 's'} · ${esc(channelTypeOf(ch.type).short)}</span></div>
+        <div class="pop-sub">${ends}</div>
+        <div class="pop-row"><label>Fiber</label><select data-pop="fiber">${fibers.map(v => opt(v.id, `${v.name}${v.auto ? ' (auto)' : ''} · ${cableTitle(v)}`, c && c.id)).join('')}</select>
+          <button type="button" class="btn btn-sm" data-pop="addfiber" title="Add another fiber between these two places">+ Fiber</button></div>
+        ${c ? `<div class="pop-grid${badMode ? ' badmode' : ''}">${grid}</div>` : '<div class="empty">No fiber between these places yet.</div>'}
+        <div class="pop-row"><label class="chk"><input type="checkbox" data-pop="badmode"${badMode ? ' checked' : ''}> Click strands to mark them bad</label></div>
+        <div class="pop-row">${run ? `<input type="text" data-pop="name" value="${esc(run.name || '')}" placeholder="Run name (optional)">` : ''}
+          <span class="grow"></span>
+          ${run ? '' : '<button type="button" class="btn btn-sm" data-pop="edit">Edit channel…</button>'}
+          <button type="button" class="btn btn-sm btn-danger" data-pop="remove">${run ? 'Remove run' : 'Remove'}</button></div>`;
+    popAt(x, y, html, root => {
+        root.dataset.ch = id;
+        $$(`#view [data-ch="${CSS.escape(id)}"]`).forEach(el => el.classList.add('picked'));
+        const again = cid => setTimeout(() => strandPicker(id, popPos.x, popPos.y, cid), 0);
+        root.querySelector('[data-pop=fiber]').onchange = e => again(e.target.value);
+        root.querySelector('[data-pop=badmode]').onchange = e => { badMode = e.target.checked; again(c && c.id); };
+        root.querySelector('[data-pop=addfiber]').onclick = () => {
+            closePop();
+            const pl = places || [project.locations[0]?.id, project.locations[1]?.id];
+            cableForm(null, { fromLoc: pl[0], toLoc: pl[1], connA: c ? c.connA : 'ST', strands: 24 });
+        };
+        const nameIn = root.querySelector('[data-pop=name]');
+        if (nameIn) nameIn.onchange = () => { run.name = nameIn.value.trim(); changed(); again(c && c.id); };
+        const ed = root.querySelector('[data-pop=edit]');
+        if (ed) ed.onclick = () => { closePop(); channelForm(ch); };
+        root.querySelector('[data-pop=remove]').onclick = () => {
+            closePop();
+            if (run) project.runs = project.runs.filter(u => u !== run);
+            else project.channels = project.channels.filter(v => v !== ch);
+            toast(`${ch.name} removed.`);
+            changed();
+        };
+        const g = root.querySelector('.pop-grid');
+        if (g) g.onclick = e => {
+            const b = e.target.closest('button[data-s]'); if (!b) return;
+            const s = +b.dataset.s;
+            if (badMode) {
+                if (bad.has(s)) bad.delete(s); else bad.add(s);
+                c.bad = [...bad].sort((p, q) => p - q);
+                toast(`${c.name} ${strandName(s, c)} marked ${bad.has(s) ? 'bad' : 'good'}.`);
+                changed();
+                return again(c.id);
+            }
+            if (mine.has(s) || bad.has(s)) return;
+            const other = usage[s] && usage[s] !== id ? usage[s] : null;
+            if (other) swapChannels(id, other);
+            else moveChannel(id, c.id, n === 2 && s % 2 === 0 && s > 1 ? s - 1 : s);
+            again(c.id);
+        };
+    });
+}
+
+// A fiber's pill: change it, renumber it, or add another beside it.
+function fiberMenu(cid, x, y) {
+    const c = project.cables.find(v => v.id === cid);
+    if (!c) return;
+    const on = project.channels.filter(v => v.cableId === c.id);
+    const used = on.reduce((k, v) => k + (v.assigned || []).length, 0);
+    const html = `<div class="pop-h"><b>${esc(c.name)}</b><span>${esc(cableTitle(c))} ${esc(connectorText(c))}${c.auto ? ' · auto' : ''}</span></div>
+        <div class="pop-sub">${esc(locName(c.fromLoc))} ⇄ ${esc(locName(c.toLoc))} · ${used}/${c.strands} strands used · ${(c.bad || []).length} bad</div>
+        <div class="pop-menu">
+          <button type="button" class="btn btn-sm" data-pop="edit">Edit fiber: type, length, connectors, bad strands…</button>
+          <button type="button" class="btn btn-sm" data-pop="renumber">Renumber from strand 1 (TX first, device by device)</button>
+          <button type="button" class="btn btn-sm" data-pop="add">Add another fiber between ${esc(locName(c.fromLoc))} and ${esc(locName(c.toLoc))}</button>
+        </div>`;
+    popAt(x, y, html, root => {
+        root.querySelector('[data-pop=edit]').onclick = () => { closePop(); cableForm(c); };
+        root.querySelector('[data-pop=renumber]').onclick = () => {
+            closePop();
+            if (!confirm(`Renumber ${c.name} from strand 1? Channels already patched on it may move.`)) return;
+            on.forEach(v => { v.assigned = []; });
+            toast(`${c.name} renumbered.`);
+            changed();
+        };
+        root.querySelector('[data-pop=add]').onclick = () => {
+            closePop();
+            cableForm(null, { fromLoc: c.fromLoc, toLoc: c.toLoc, connA: c.connA, connB: c.connB, kind: c.kind, mode: c.mode, grade: c.grade, strands: 24 });
+        };
+    });
+}
+
+// A device box: the device placed in the show, or the channel's own ends.
+function deviceBoxClick(chId, end) {
+    const ch = project.channels.find(v => v.id === chId);
+    if (!ch) return;
+    const c = project.cables.find(v => v.id === ch.cableId);
+    const loc = c ? (end === 'a' ? c.fromLoc : c.toLoc) : '';
+    const name = end === 'a' ? ch.aName : ch.bName;
+    const r = project.racks.find(v => v.locId === loc && v.name === name);
+    if (r) return placeForm(r);
+    if (!ch.runId) return channelForm(ch);
+    toast(`${name || 'This end'} is an open end of a run, not a device. Place a device there and connect it to name its ports.`);
+}
+
+$('#view').addEventListener('mouseover', e => {
+    const el = e.target.closest && e.target.closest('#view .dg [data-ch]');
+    const id = el && el.dataset.ch;
+    $$('#view .hl').forEach(x => { if (x.dataset.ch !== id) x.classList.remove('hl'); });
+    if (id) $$(`#view .dg [data-ch="${CSS.escape(id)}"]`).forEach(x => x.classList.add('hl'));
+});
+
 $('#view').addEventListener('click', e => {
+    const pill = e.target.closest('[data-pill]');
+    if (pill) return fiberMenu(pill.dataset.pill, e.clientX, e.clientY);
+    const box = e.target.closest('[data-box]');
+    if (box) return deviceBoxClick(box.dataset.box, box.dataset.end);
+    const pick = e.target.closest('.dg [data-ch], tr[data-pick]');
+    if (pick) return strandPicker(pick.dataset.ch || pick.dataset.pick, e.clientX, e.clientY);
     const row = e.target.closest('tr[data-cable]');
     if (row) {
         const c = project.cables.find(x => x.id === row.dataset.cable);

@@ -147,3 +147,19 @@ test('a sheet holds one 24-strand block: a TAC 72 runs over three diagram and th
         assert.ok(map.includes(`STRANDS ${r}`), `map ${r}`);
     }
 });
+
+test('adding a fiber beside the auto one leaves patched runs where they are; new runs fill the new fiber first', () => {
+    const p = show();
+    const a = place(p, 'cv-shed', 'A', 'vv'), b = place(p, 'cv-shed', 'B', 'foh');
+    connect(p, a, b);
+    syncFibers(p);
+    const auto = p.cables[0];
+    p.cables.push({ id: 'mine', name: 'TAC 12 spare', kind: 'tac', strands: 12, mode: 'SM', fromLoc: 'foh', toLoc: 'vv', connA: 'ST', bad: [] });
+    syncFibers(p);
+    assert.ok(p.channels.every(ch => ch.cableId === auto.id));
+    const t = place(p, 'aja-fido-t-st', 'T', 'vv'), r = place(p, 'aja-fido-r-st', 'R', 'foh');
+    p.runs.push(makeRun(t, t.ports[0], { rack: r, port: r.ports[0] }));
+    syncFibers(p);
+    assert.equal(at(p, 'T SDI TX').cableId, 'mine');
+    assert.equal(at(p, 'T SDI TX').flow, 'b2a');
+});
