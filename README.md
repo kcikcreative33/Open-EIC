@@ -13,9 +13,8 @@ view and see the patch from whichever end they are standing at.
 ## Get it
 
 **Mac app (easiest):** on the [Releases](https://github.com/kcikcreative33/Open-EIC/releases) page,
-download the `Open EIC` zip that matches your Mac (Apple silicon for M1 and
-later, Intel for older Macs), unzip it and drag **Open EIC.app** to
-Applications. Nothing else is needed: Node is bundled inside.
+download **Open-EIC-…-macOS-universal.dmg** (works on Apple silicon and
+Intel Macs), open it and drag **Open EIC.app** onto Applications. Nothing else is needed: Node is bundled inside.
 
 **Any computer, from source:**
 
@@ -49,7 +48,8 @@ deleted ones move to `data/trash`.
 ## Mac app
 
 The Mac app on the Releases page is a native Mac window around the
-planner, with Node bundled inside so it runs on its own. To build it
+planner, with Node bundled inside so it runs on its own. Each published release gets a universal .dmg
+(Apple silicon and Intel) built by GitHub Actions. To build it
 yourself, run `mac/build.sh` (needs the Xcode command line tools); it makes
 **dist/Open EIC.app** with your Mac's Node inside, so it runs on Macs with
 the same chip (Apple silicon or Intel) as the one that built it. Opening

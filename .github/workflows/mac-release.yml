@@ -1,0 +1,49 @@
+# Builds the Mac app as a universal .dmg (Apple silicon and Intel) and
+# attaches it to the release. Runs by itself when a release is published;
+# "Run workflow" on the Actions tab adds it to an existing release.
+name: Mac app
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to attach the .dmg to (e.g. v0.6.1)
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  dmg:
+    runs-on: macos-14
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name || github.ref }}
+
+      - name: Universal Node (latest 22.x LTS)
+        run: |
+          V=$(curl -fsSL https://nodejs.org/dist/index.json | python3 -c 'import json,sys; print(next(r["version"] for r in json.load(sys.stdin) if r["version"].startswith("v22.")))')
+          echo "Node $V"
+          cd "$RUNNER_TEMP"
+          for a in arm64 x64; do
+            curl -fsSLO "https://nodejs.org/dist/$V/node-$V-darwin-$a.tar.gz"
+            tar -xzf "node-$V-darwin-$a.tar.gz" "node-$V-darwin-$a/bin/node"
+          done
+          lipo -create "node-$V-darwin-arm64/bin/node" "node-$V-darwin-x64/bin/node" -output node-universal
+          lipo -archs node-universal
+          echo "NODE_BIN=$RUNNER_TEMP/node-universal" >> "$GITHUB_ENV"
+
+      - name: Test
+        run: node --test tests/*.test.js
+
+      - name: Build app and .dmg
+        run: UNIVERSAL=1 mac/build.sh
+
+      - name: Attach to release
+        run: gh release upload "$TAG" dist/*.dmg --clobber --repo "$GITHUB_REPOSITORY"
