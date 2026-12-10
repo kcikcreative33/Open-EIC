@@ -49,9 +49,10 @@ View › Copy Phone View Link gives the address to open on a phone.
 
 4. **Devices** – place your gear at a location: a single channel (an AJA
    FiDO, a BiDi SFP, a generic SDI ST or LC module) or a rack of ports (the
-   built-in **CV Shed**: 4 × 12G-SDI TX, 4 × RX, Network A and B on BiDi
-   SFPs behind an ST panel, Audio A and B on Sescom SES-X-FA2LXBT01 2+2
-   XLR units, 3 × Multidyne HUT).
+   built-in **CV Shed**, in the order its panel reads: TX 1, RX 1 … TX 4,
+   RX 4 (12G-SDI), Audio A and B on Sescom SES-X-FA2LXBT01 2+2 XLR units,
+   Network A and B on BiDi SFPs behind the ST panel, and 3 × MultiDyne
+   HUT-CP U2 camera units).
    **Device library** in the menu bar browses them by maker and category
    and builds your own: name, maker, model, category, single or multimode,
    and each port's signal, way (TX out of the device, RX in, BiDi, or a

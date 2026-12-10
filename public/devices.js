@@ -61,16 +61,19 @@ export function builtinLibrary() {
             : [P('p1', `SDI ${dir === 'tx' ? 'TX' : dir === 'rx' ? 'RX' : 'TRX'}`, dir === 'duplex' ? 'sdi-trx' : 'sdi', dir, conn, { note: rate })],
         { notes: name });
     return [
+        // As the panel reads: TX 1, RX 1 ... RX 4, Audio A/B, Network A/B on
+        // ST, then the three MultiDyne HUT-CP U2 camera units below.
         dev('cv-shed', 'CV Shed', 'Control Video', 'Camera shed rack', 'Rack', 'rack', [
-            ...nums(4, n => P(`tx${n}`, `SDI TX ${n}`, 'sdi', 'tx', 'ST', { note: '12G-SDI' })),
-            ...nums(4, n => P(`rx${n}`, `SDI RX ${n}`, 'sdi', 'rx', 'ST', { note: '12G-SDI' })),
-            P('neta', 'Network A', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', side: 'A', color: 'blue', note: 'BiDi SFP' }),
-            P('netb', 'Network B', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', side: 'B', color: 'purple', note: 'BiDi SFP' }),
+            ...nums(4, n => [P(`tx${n}`, `TX ${n}`, 'sdi', 'tx', 'ST', { note: '12G-SDI' }), P(`rx${n}`, `RX ${n}`, 'sdi', 'rx', 'ST', { note: '12G-SDI' })]).flat(),
             P('auda', 'Audio A', 'audio', 'bidi', 'ST', { side: 'A', note: SESCOM }),
             P('audb', 'Audio B', 'audio', 'bidi', 'ST', { side: 'B', note: SESCOM }),
-            ...nums(3, n => P(`hut${n}`, `HUT ${n}`, 'camera', 'duplex', 'ST', { note: 'Multidyne HUT' })),
-        ], { notes: 'All fiber ports are ST. Put one at each end, or one at the truck: its A ends meet the B ends of the other.' }),
-        dev('multidyne-hut', 'Multidyne HUT', 'Multidyne', 'HUT', 'Camera', 'single', [P('p1', 'HUT', 'camera', 'duplex', 'ST')]),
+            P('neta', 'Network A', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', side: 'A', color: 'blue', note: 'BiDi SFP' }),
+            P('netb', 'Network B', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', side: 'B', color: 'purple', note: 'BiDi SFP' }),
+            ...nums(3, n => P(`hut${n}`, `HUT ${n}`, 'camera', 'duplex', 'ST', { note: 'MultiDyne HUT-CP U2, fiber A + B' })),
+        ], { rev: 4, notes: 'Fiber panel all ST. Put one at each end, or one at the truck: its A ends meet the B ends of the other. '
+            + 'Copper on the front, not on the fiber: SDI IN/OUT 1–4 (BNC), Audio IN/OUT 1–4 (XLR), Network PoE ×7 + Network (etherCON) on a TP-Link Omada 8-port PoE switch.' }),
+        dev('multidyne-hut', 'MultiDyne HUT-CP U2', 'MultiDyne', 'HUT-CP U2 camera unit', 'Camera', 'single',
+            [P('p1', 'HUT', 'camera', 'duplex', 'ST', { note: 'Fiber A + B' })], { rev: 4 }),
         ...sdi('ST', '3G/12G-SDI'),
         ...sdi('LC', '3G/12G-SDI'),
         aja('FiDO-T-ST', '1-channel 3G-SDI to single-mode ST fiber transmitter', 'tx', 1, 'ST', '3G-SDI'),

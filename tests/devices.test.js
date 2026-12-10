@@ -15,6 +15,10 @@ const at = (p, name) => p.channels.find(ch => ch.name === name);
 
 test('the library has the CV Shed, generic SDI ST/LC and the AJA ST fiber minis', () => {
     assert.equal(deviceStrands(D('cv-shed')), 18);
+    // in panel order, as labelled
+    assert.deepEqual(D('cv-shed').ports.map(x => x.name), ['TX 1', 'RX 1', 'TX 2', 'RX 2', 'TX 3', 'RX 3', 'TX 4', 'RX 4',
+        'Audio A', 'Audio B', 'Network A', 'Network B', 'HUT 1', 'HUT 2', 'HUT 3']);
+    assert.equal(D('cv-shed').rev, 4);
     for (const id of ['gen-sdi-tx-st', 'gen-sdi-rx-st', 'gen-sdi-tx-lc', 'gen-sdi-rx-lc', 'aja-fido-t-st', 'aja-fido-r-st', 'aja-fido-4t-st', 'aja-fido-4r-st']) assert.ok(D(id), id);
     assert.equal(D('aja-fido-4t-st').ports.length, 4);
     assert.ok(D('aja-fido-4t-st').ports.every(x => x.dir === 'tx' && x.connector === 'ST'));
@@ -33,14 +37,14 @@ test('shed to shed: every port meets its mirror, one ST fiber is added and numbe
     assert.equal(c.strands, 24);
     assert.equal(c.connA, 'ST');
     assert.equal(c.connB, '');
-    assert.deepEqual([1, 2, 3, 4].map(n => at(p, `CV Shed 1 SDI TX ${n}`).assigned), [[1], [2], [3], [4]]);
-    assert.deepEqual([1, 2, 3, 4].map(n => at(p, `CV Shed 1 SDI RX ${n}`).assigned), [[5], [6], [7], [8]]);
-    assert.deepEqual(['Network A', 'Network B', 'Audio A', 'Audio B'].map(n => at(p, `CV Shed 1 ${n}`).assigned), [[9], [10], [11], [12]]);
+    assert.deepEqual([1, 2, 3, 4].map(n => at(p, `CV Shed 1 TX ${n}`).assigned), [[1], [2], [3], [4]]);
+    assert.deepEqual([1, 2, 3, 4].map(n => at(p, `CV Shed 1 RX ${n}`).assigned), [[5], [6], [7], [8]]);
+    assert.deepEqual(['Audio A', 'Audio B', 'Network A', 'Network B'].map(n => at(p, `CV Shed 1 ${n}`).assigned), [[9], [10], [11], [12]]);
     assert.deepEqual([1, 2, 3].map(n => at(p, `CV Shed 1 HUT ${n}`).assigned), [[13, 14], [15, 16], [17, 18]]);
-    const tx = at(p, 'CV Shed 1 SDI TX 1');
+    const tx = at(p, 'CV Shed 1 TX 1');
     assert.equal(tx.flow, 'a2b');
     assert.equal(tx.bName, 'CV Shed 2');
-    assert.equal(tx.bPort, 'SDI RX 1');
+    assert.equal(tx.bPort, 'RX 1');
     assert.equal(tx.aConv, '');
     assert.equal(autoAssign(p).problems.length, 0);
 });
@@ -131,7 +135,7 @@ test('shows from the first device build become runs', () => {
     assert.equal(p.runs.length, 15);
     syncFibers(p);
     assert.equal(p.cables.length, 1);
-    assert.equal(at(p, 'Shed SDI TX 1').bName, 'Truck');
+    assert.equal(at(p, 'Shed TX 1').bName, 'Truck');
 });
 
 test('a sheet holds one 24-strand block: a TAC 72 runs over three diagram and three strand map sheets', async () => {
