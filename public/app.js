@@ -482,7 +482,7 @@ async function loadLibrary() {
     try { const l = await api('GET', '/api/library'); library = l.devices || []; libraryRemoved = l.removed || []; } catch { library = []; return; }
     // Devices built before BiDi was read from the signal: put them right once.
     const fixed = library.filter(d => tidyPorts(d));
-    if (fixed.length) { fixed.forEach(d => { d.edited = true; }); await saveLibrary(); }
+    if (fixed.length) await saveLibrary();
 }
 async function saveLibrary() {
     try { await api('PUT', '/api/library', { devices: library, removed: libraryRemoved }); } catch (e) { toast(`Library not saved: ${e.message}`); }

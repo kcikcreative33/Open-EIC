@@ -42,7 +42,8 @@ const P = (id, name, type, dir, connector, extra = {}) => ({
 });
 const nums = (n, f) => Array.from({ length: n }, (_, i) => f(i + 1));
 const dev = (id, name, manufacturer, model, category, kind, ports, extra = {}) => ({
-    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 3, ports, ...extra,
+    id, name, manufacturer, model, category, kind, mode: 'SM', notes: '', builtin: true, rev: 5,
+    ports: ports.map(p => { tidyPort(p); return p; }), ...extra,
 });
 
 const SESCOM = 'Sescom SES-X-FA2LXBT01, 2+2 XLR';
@@ -64,16 +65,20 @@ export function builtinLibrary() {
         // As the panel reads: TX 1, RX 1 ... RX 4, Audio A/B, Network A/B on
         // ST, then the three MultiDyne HUT-CP U2 camera units below.
         dev('cv-shed', 'CV Shed', 'Control Video', 'Camera shed rack', 'Rack', 'rack', [
-            ...nums(4, n => [P(`tx${n}`, `TX ${n}`, 'sdi', 'tx', 'ST', { note: '12G-SDI' }), P(`rx${n}`, `RX ${n}`, 'sdi', 'rx', 'ST', { note: '12G-SDI' })]).flat(),
+            ...nums(4, n => [P(`tx${n}`, `TX ${n}`, 'sdi-12g', 'tx', 'ST'), P(`rx${n}`, `RX ${n}`, 'sdi-12g', 'rx', 'ST')]).flat(),
             P('auda', 'Audio A', 'audio', 'bidi', 'ST', { side: 'A', note: SESCOM }),
             P('audb', 'Audio B', 'audio', 'bidi', 'ST', { side: 'B', note: SESCOM }),
             P('neta', 'Network A', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', side: 'A', color: 'blue', note: 'BiDi SFP' }),
             P('netb', 'Network B', 'sfp-bidi', 'bidi', 'ST', { equip: 'LC', side: 'B', color: 'purple', note: 'BiDi SFP' }),
             ...nums(3, n => P(`hut${n}`, `HUT ${n}`, 'camera', 'duplex', 'ST', { note: 'MultiDyne HUT-CP U2, fiber A + B' })),
-        ], { rev: 4, notes: 'Fiber panel all ST. Put one at each end, or one at the truck: its A ends meet the B ends of the other. '
+        ], { notes: 'Fiber panel all ST. Put one at each end, or one at the truck: its A ends meet the B ends of the other. '
             + 'Copper on the front, not on the fiber: SDI IN/OUT 1–4 (BNC), Audio IN/OUT 1–4 (XLR), Network PoE ×7 + Network (etherCON) on a TP-Link Omada 8-port PoE switch.' }),
         dev('multidyne-hut', 'MultiDyne HUT-CP U2', 'MultiDyne', 'HUT-CP U2 camera unit', 'Camera', 'single',
-            [P('p1', 'HUT', 'camera', 'duplex', 'ST', { note: 'Fiber A + B' })], { rev: 4 }),
+            [P('p1', 'HUT', 'camera', 'duplex', 'ST', { note: 'Fiber A + B' })]),
+        // SDI boxes: eight each way on ST, no camera units.
+        ...[['12G', 'sdi-12g'], ['3G', 'sdi-3g']].map(([g, type]) => dev(`sdi-box-${g.toLowerCase()}`, `SDI Box ${g}`, 'Control Video', `SDI box, 8 × ${g}-SDI each way`, 'Rack', 'rack',
+            nums(8, n => [P(`tx${n}`, `TX ${n}`, type, 'tx', 'ST'), P(`rx${n}`, `RX ${n}`, type, 'rx', 'ST')]).flat(),
+            { notes: `8 × ${g}-SDI TX and 8 × RX on ST. No HUTs.` })),
         ...sdi('ST', '3G/12G-SDI'),
         ...sdi('LC', '3G/12G-SDI'),
         aja('FiDO-T-ST', '1-channel 3G-SDI to single-mode ST fiber transmitter', 'tx', 1, 'ST', '3G-SDI'),
@@ -125,6 +130,11 @@ export function sideOf(p) {
 // is LC behind it. Returns true when it changed anything.
 export function tidyPort(p) {
     const before = JSON.stringify(p);
+    // "12G-SDI" or "3G-SDI" in the note of a plain SDI port is its rate
+    if (p.type === 'sdi') {
+        const n = String(p.note || ''), g12 = /\b12G\b/i.test(n), g3 = /\b3G\b/i.test(n);
+        if (g12 !== g3) p.type = g12 ? 'sdi-12g' : 'sdi-3g';
+    }
     const t = channelTypeOf(p.type);
     if (t.flow === 'bidi' && t.strands === 1) p.dir = 'bidi';
     if (p.dir === 'bidi') {
@@ -143,10 +153,25 @@ export function farName(p) {
     return s ? n.replace(new RegExp(`\\b${s}\\b(?!.*\\b${s}\\b)`), otherSide(s)) : n;
 }
 
-// "Network A (BiDi A · LC → ST)": which end of a BiDi pair it is, and what the
-// gear plugs in with when the panel converts it.
-export function portLabel(p, side = sideOf(p)) {
-    const bits = [side && `BiDi ${side}`, p.equip && p.equip !== p.connector && `${p.equip} → ${p.connector}`].filter(Boolean);
+// SDI at a known rate. A run is only as fast as its slower end: 3G-SDI if
+// either end is 3G, 12G-SDI only when both ends are 12G, plain SDI when an
+// end is not known.
+const SDI_RATE = { 'sdi-3g': 3, 'sdi-12g': 12 };
+const isSdi = type => type === 'sdi' || type in SDI_RATE;
+export function runType(a, b) {
+    if (!a || !isSdi(a.type)) return a ? a.type : 'other';
+    const ra = SDI_RATE[a.type], rb = b ? SDI_RATE[b.type] : undefined;
+    if (ra === 3 || rb === 3) return 'sdi-3g';
+    if (ra === 12 && rb === 12) return 'sdi-12g';
+    return 'sdi';
+}
+const sigTag = type => (type in SDI_RATE ? channelTypeOf(type).short : '');
+
+// "Network A (BiDi A · LC → ST)", "TX 1 (3G-SDI)": which end of a BiDi pair
+// it is, the SDI rate, and what the gear plugs in with when the panel
+// converts it.
+export function portLabel(p, side = sideOf(p), type = p.type) {
+    const bits = [side && `BiDi ${side}`, sigTag(type), p.equip && p.equip !== p.connector && `${p.equip} → ${p.connector}`].filter(Boolean);
     return bits.length ? `${p.name} (${bits.join(' · ')})` : p.name;
 }
 
@@ -207,6 +232,7 @@ export function matchPorts(project, rackA, rackB) {
         let q = freeB.find(x => ok(x) && x.name.toLowerCase() === want);
         if (!q) q = freeB.find(x => ok(x) && x.name.toLowerCase() === p.name.toLowerCase());
         if (!q) q = freeB.find(x => ok(x) && x.type === p.type);
+        if (!q) q = freeB.find(x => ok(x) && isSdi(x.type) && isSdi(p.type));
         if (!q) q = freeB.find(ok);
         if (q) taken.add(q.id);
         out.push({ a: p, b: q || null });
@@ -365,14 +391,15 @@ export function syncFibers(project, { locName = id => id, uid = () => newId('c')
             const [sA, sB] = runSides(e.portA, e.portB);
             if (sA && sA === sB) problems.push({ runId: e.run.id, level: 'warn',
                 msg: `Both ends are BiDi ${sA}: ${e.rackA.name} ${e.portA.name} and ${e.farName} ${e.portB.name}. A BiDi A end must meet a B end; swap one of them.` });
-            const here = { name: e.rackA.name, port: portLabel(e.portA, sA), conn: e.portA.connector, side: sA };
-            const there = { name: e.farName || locName(e.locB), port: e.portB ? portLabel(e.portB, sB) : portLabel({ name: farName(e.portA) }, sB),
+            const type = runType(e.portA, e.portB);
+            const here = { name: e.rackA.name, port: portLabel(e.portA, sA, type), conn: e.portA.connector, side: sA };
+            const there = { name: e.farName || locName(e.locB), port: e.portB ? portLabel(e.portB, sB, type) : portLabel({ name: farName(e.portA) }, sB, type),
                 conn: e.portB ? e.portB.connector : '', side: sB };
             const [A, B] = aEnd === 'a' ? [here, there] : [there, here];
             const conv = (side, end) => (c && side.conn && !sameConn(side.conn, connectorAt(c, end)) ? side.conn : '');
             Object.assign(ch, {
                 name: e.run.name || `${e.rackA.name} ${e.portA.name}`,
-                type: e.portA.type || 'other', strands: portStrands(e.portA), flow,
+                type, strands: portStrands(e.portA), flow,
                 cableId: c ? c.id : '', assigned: [...e.strands],
                 aName: A.name, aPort: A.port, bName: B.name, bPort: B.port, aSide: A.side, bSide: B.side,
                 aConv: conv(A, 'a'), bConv: conv(B, 'b'), color: e.portA.color || '',

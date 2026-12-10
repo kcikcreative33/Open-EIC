@@ -60,7 +60,10 @@ View › Copy Phone View Link gives the address to open on a phone.
    optics and converters come in pairs, so a BiDi port is an **A** or a
    **B** end, read from its name ("NET B 2" is a B end). A BiDi SFP or
    audio-over-fiber port is always BiDi, so pick the signal and the rest
-   follows. The library lives in `data/library.json`.
+   follows. SDI ports can be 12G-SDI or 3G-SDI: a run is named by its
+   slower end, so it reads 12G-SDI only when both ends are 12G (a 3G truck
+   to a 12G shed is 3G-SDI). Built in: the SDI Box 12G and SDI Box 3G, 8 ×
+   SDI each way on ST. The library lives in `data/library.json`.
 5. **Runs** – **Connect devices** joins a device to its twin at another
    location: each TX meets the matching RX, and a BiDi A end meets a B end
    (a CV Shed's Network A meets the other shed's Network B). Every BiDi end

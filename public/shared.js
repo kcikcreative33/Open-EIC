@@ -86,6 +86,8 @@ export const GRADES = { SM: ['OS2', 'OS1'], MM: ['OM4', 'OM3', 'OM5', 'OM2', 'OM
 // takes (`strands`) and how they run (`flow`).
 export const CHANNEL_TYPES = [
     { id: 'sdi', label: 'SDI / BNC (one way)', short: 'SDI', strands: 1, flow: 'a2b' },
+    { id: 'sdi-12g', label: '12G-SDI (one way)', short: '12G-SDI', strands: 1, flow: 'a2b' },
+    { id: 'sdi-3g', label: '3G-SDI (one way)', short: '3G-SDI', strands: 1, flow: 'a2b' },
     { id: 'sdi-trx', label: 'SDI / BNC transceiver (TX + RX)', short: 'SDI TRX', strands: 2, flow: 'duplex' },
     { id: 'sfp', label: 'SFP / SFP+ (duplex)', short: 'SFP', strands: 2, flow: 'duplex' },
     { id: 'sfp-bidi', label: 'BiDi SFP (single strand)', short: 'BiDi SFP', strands: 1, flow: 'bidi' },

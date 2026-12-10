@@ -18,7 +18,7 @@ test('the library has the CV Shed, generic SDI ST/LC and the AJA ST fiber minis'
     // in panel order, as labelled
     assert.deepEqual(D('cv-shed').ports.map(x => x.name), ['TX 1', 'RX 1', 'TX 2', 'RX 2', 'TX 3', 'RX 3', 'TX 4', 'RX 4',
         'Audio A', 'Audio B', 'Network A', 'Network B', 'HUT 1', 'HUT 2', 'HUT 3']);
-    assert.equal(D('cv-shed').rev, 4);
+    assert.equal(D('cv-shed').rev, 5);
     for (const id of ['gen-sdi-tx-st', 'gen-sdi-rx-st', 'gen-sdi-tx-lc', 'gen-sdi-rx-lc', 'aja-fido-t-st', 'aja-fido-r-st', 'aja-fido-4t-st', 'aja-fido-4r-st']) assert.ok(D(id), id);
     assert.equal(D('aja-fido-4t-st').ports.length, 4);
     assert.ok(D('aja-fido-4t-st').ports.every(x => x.dir === 'tx' && x.connector === 'ST'));
@@ -44,7 +44,8 @@ test('shed to shed: every port meets its mirror, one ST fiber is added and numbe
     const tx = at(p, 'CV Shed 1 TX 1');
     assert.equal(tx.flow, 'a2b');
     assert.equal(tx.bName, 'CV Shed 2');
-    assert.equal(tx.bPort, 'RX 1');
+    assert.equal(tx.bPort, 'RX 1 (12G-SDI)');
+    assert.equal(tx.type, 'sdi-12g');
     assert.equal(tx.aConv, '');
     assert.equal(autoAssign(p).problems.length, 0);
 });
@@ -274,4 +275,49 @@ test('placing a device puts its ports right', () => {
     assert.equal(r.ports[0].dir, 'bidi');
     assert.equal(r.ports[0].side, 'B');
     assert.equal(d.ports[0].dir, 'tx', 'the library copy is left alone');
+});
+
+test('SDI is named by its slower end: 3G-SDI if either end is 3G, 12G-SDI only when both are 12G', async () => {
+    const { runType, tidyPort } = await import('../public/devices.js');
+    const { channelTypeOf } = await import('../public/shared.js');
+    for (const id of ['sdi-box-12g', 'sdi-box-3g']) {
+        const d = D(id);
+        assert.equal(d.ports.length, 16);
+        assert.equal(d.ports.filter(x => x.dir === 'tx').length, 8);
+        assert.ok(!d.ports.some(x => x.type === 'camera'), 'no HUTs');
+        assert.ok(d.ports.every(x => x.connector === 'ST'));
+    }
+    assert.ok(D('sdi-box-12g').ports.every(x => x.type === 'sdi-12g'));
+    assert.ok(D('sdi-box-3g').ports.every(x => x.type === 'sdi-3g'));
+    const T = t => ({ type: t });
+    assert.equal(runType(T('sdi-12g'), T('sdi-12g')), 'sdi-12g');
+    assert.equal(runType(T('sdi-12g'), T('sdi-3g')), 'sdi-3g');
+    assert.equal(runType(T('sdi-3g'), T('sdi-12g')), 'sdi-3g');
+    assert.equal(runType(T('sdi-3g'), null), 'sdi-3g');
+    assert.equal(runType(T('sdi-12g'), null), 'sdi', 'an open end is not known to be 12G');
+    assert.equal(runType(T('sdi-12g'), T('sdi')), 'sdi');
+    assert.equal(runType(T('camera'), T('camera')), 'camera');
+    assert.equal(channelTypeOf('sdi-3g').short, '3G-SDI');
+    // A port whose note says the rate takes it as its signal.
+    const old = { name: 'TX 1', type: 'sdi', dir: 'tx', connector: 'ST', note: '3G-SDI' };
+    tidyPort(old);
+    assert.equal(old.type, 'sdi-3g');
+    const both = { name: 'TX 1', type: 'sdi', dir: 'tx', connector: 'ST', note: '3G/12G-SDI' };
+    tidyPort(both);
+    assert.equal(both.type, 'sdi', 'a note naming both rates says nothing');
+    // A 3G truck to a 12G shed: the runs read 3G-SDI at both ends.
+    const p = show();
+    const box3 = place(p, 'sdi-box-3g', 'Truck SDI', 'truck'), shed = place(p, 'cv-shed', 'CV Shed', 'foh');
+    connect(p, box3, shed);
+    syncFibers(p);
+    const ch = at(p, 'Truck SDI TX 1');
+    assert.equal(ch.type, 'sdi-3g');
+    assert.match(ch.aPort + ch.bPort, /TX 1 \(3G-SDI\)/);
+    assert.match(ch.aPort + ch.bPort, /RX 1 \(3G-SDI\)/);
+    assert.equal(p.runs.length, 8, 'four each way meet the shed');
+    // A 12G box to the 12G shed stays 12G.
+    const q = show();
+    connect(q, place(q, 'sdi-box-12g', 'Box', 'truck'), place(q, 'cv-shed', 'Shed', 'foh'));
+    syncFibers(q);
+    assert.equal(at(q, 'Box TX 1').type, 'sdi-12g');
 });
