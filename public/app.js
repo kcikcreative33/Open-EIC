@@ -204,7 +204,10 @@ let modalSave = null;
 function openModal(title, html, onSave, wire) {
     $('#modal-back .modal').classList.remove('wide', 'tall'); $('#modal-ok').textContent = 'Save';
     $('#modal-title').textContent = title;
-    $('#modal-body').innerHTML = html;
+    // a fresh body each time, so a form's click handlers never outlive it
+    const old = $('#modal-body'), body = old.cloneNode(false);
+    old.replaceWith(body);
+    body.innerHTML = html;
     modalSave = onSave;
     $('#modal-back').classList.add('open');
     if (wire) wire($('#modal-body'));
@@ -403,14 +406,19 @@ function wireBarrelRows(root, ch, again) {
 // A channel: its type (which sets the strand count and how they run), the
 // fiber it rides, and what it plugs into at each end of that fiber. Its
 // strands are the first free ones on the fiber, picked when it is saved.
-// The new-channel form: big buttons for a touchscreen, five kinds of line.
+// The new-channel form: big buttons for a touchscreen, a few kinds of line.
 // ("More options…" opens the full form.)
 const QUICK = [
     { id: 'sdi-tx', label: 'SDI TX', type: 'sdi', strands: 1, flow: 'a2b', sub: end => `${end[0]} → ${end[1]}` },
     { id: 'sdi-rx', label: 'SDI RX', type: 'sdi', strands: 1, flow: 'b2a', sub: end => `${end[1]} → ${end[0]}` },
     { id: 'net', label: 'Network', type: 'sfp-bidi', strands: 1, flow: 'bidi', ab: true, sub: () => 'BiDi A / B · 1 strand' },
+    { id: 'net-duplex', label: 'Network Duplex', type: 'network', strands: 2, flow: 'duplex', sub: () => 'TX / RX pair · 2 strands' },
     { id: 'audio', label: 'Audio', type: 'audio', strands: 1, flow: 'bidi', ab: true, sub: () => 'A / B · 1 strand' },
     { id: 'camera', label: 'Camera SHED', type: 'camera', strands: 2, flow: 'straight', sub: () => 'A to A, B to B · 2 strands' },
+    { id: 'oc-duo', label: 'opticalCON DUO', type: 'opticalcon-duo', strands: 2, flow: 'duplex', sub: () => 'TX / RX pair · 2 strands' },
+    { id: 'oc-quad', label: 'opticalCON QUAD', type: 'opticalcon-quad', strands: 4, flow: 'duplex', sub: () => '2 TX / RX pairs · 4 strands' },
+    { id: 'led-bidi', label: 'LED BiDi', type: 'led-bidi', strands: 1, flow: 'bidi', ab: true, sub: () => 'BiDi A / B · 1 strand' },
+    { id: 'led-duplex', label: 'LED Duplex', type: 'led', strands: 2, flow: 'duplex', sub: () => 'TX / RX pair · 2 strands' },
 ];
 function quickChannelForm(at) {
     if (project.locations.length < 2) return toast('Add two locations first.');
@@ -497,7 +505,7 @@ function quickChannelForm(at) {
         // Blank boxes fill themselves: the device is the place ("TRUCK"), the
         // port the next free one of its kind there ("RX 3").
         const sideF0 = st.aIsA ? 'A' : 'B', sideT0 = st.aIsA ? 'B' : 'A';
-        const prefix = { 'sdi-tx': ['TX', 'RX'], 'sdi-rx': ['RX', 'TX'], net: [`NET ${sideF0}`, `NET ${sideT0}`], audio: [`AUDIO ${sideF0}`, `AUDIO ${sideT0}`], camera: ['SHED', 'SHED'] }[k.id];
+        const prefix = { 'sdi-tx': ['TX', 'RX'], 'sdi-rx': ['RX', 'TX'], net: [`NET ${sideF0}`, `NET ${sideT0}`], audio: [`AUDIO ${sideF0}`, `AUDIO ${sideT0}`], camera: ['SHED', 'SHED'], 'oc-duo': ['DUO', 'DUO'], 'oc-quad': ['QUAD', 'QUAD'], 'led-bidi': ['OPT', 'OPT'], 'led-duplex': ['OPT', 'OPT'], 'net-duplex': ['NET', 'NET'] }[k.id];
         const nextPort = (loc, devName, pre) => {
             let n = 0;
             const r = autoAssign(project);
