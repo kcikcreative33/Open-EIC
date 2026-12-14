@@ -55,7 +55,7 @@ cookies, security headers and a content policy, scrypt hashing, login
 limits (5 misses per address per login and 20 per address per 15 minutes),
 and `OFP_SESSION_SECRET` is required when `NODE_ENV=production`.
 
-The `Dockerfile` and `railway.json` deploy it; pushes to `main` redeploy.
+The `Dockerfile` and `railway.json` deploy it; a push to `main` redeploys the site.
 
 ## Mac app
 
