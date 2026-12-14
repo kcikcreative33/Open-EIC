@@ -12,6 +12,8 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { builtinLibrary } from './public/devices.js';
 import { applyPatch } from './public/shared.js';
+import { createAuth, cookieHeader, clearCookieHeader, generatePassword } from './auth.js';
+import { createActivity, summarizeChange } from './activity.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUB = path.join(ROOT, 'public');
@@ -25,8 +27,14 @@ const HOST = process.env.HOST || '0.0.0.0';
 const REMOTE_EDIT = process.env.OFP_ALLOW_REMOTE_EDIT === '1';
 const VERSION = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 
+const PUBLIC_URL = (process.env.OFP_PUBLIC_URL || '').replace(/\/+$/, '');
+const TRUST_PROXY = process.env.OFP_TRUST_PROXY === '1';
+
 fs.mkdirSync(PROJ, { recursive: true });
 fs.mkdirSync(TRASH, { recursive: true });
+// Optional login (OFP_ADMIN_PASSWORD) and the activity log: see auth.js.
+const AUTH = createAuth({ dataDir: DATA });
+const LOG = createActivity(path.join(DATA, 'logs'));
 
 const MIME = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -114,7 +122,12 @@ function lanUrls() {
 const clients = new Set();
 function broadcast(event) {
     const line = `data: ${JSON.stringify(event)}\n\n`;
-    for (const res of clients) res.write(line);
+    for (const res of clients) {
+        const s = res.sess;
+        // A patch-only session hears about its own show and nothing else.
+        if (s && s.role === 'patch' && !(event.type === 'project' && event.id === s.show)) continue;
+        res.write(line);
+    }
 }
 setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000).unref();
 
@@ -143,9 +156,28 @@ function isLocal(req) {
     const a = req.socket.remoteAddress || '';
     return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
 }
+function clientIp(req) {
+    if (TRUST_PROXY) {
+        const f = String(req.headers['x-forwarded-for'] || '').split(',')[0].trim();
+        if (f) return f;
+    }
+    return req.socket.remoteAddress || '';
+}
+function isSecure(req) {
+    return (TRUST_PROXY && req.headers['x-forwarded-proto'] === 'https') || PUBLIC_URL.startsWith('https://');
+}
+function redirect(res, to) {
+    res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' });
+    res.end();
+}
+const canEdit = s => !!s && (s.role === 'admin' || s.role === 'crew');
+// Pages and files that never need a login (the login page itself).
+const OPEN_FILES = new Set(['/login', '/login.html', '/app-icon.png', '/icon.svg']);
+// Pages a patch-only session may not open.
+const NO_PATCH_PAGES = new Set(['/', '/index.html', '/view', '/view/', '/view.html', '/admin', '/admin.html']);
 
 function serveStatic(req, res, pathname) {
-    const routes = { '/': 'index.html', '/view': 'view.html', '/view/': 'view.html', '/patch': 'patch.html', '/patch/': 'patch.html', '/view/patch': 'patch.html' };
+    const routes = { '/': 'index.html', '/view': 'view.html', '/view/': 'view.html', '/patch': 'patch.html', '/patch/': 'patch.html', '/view/patch': 'patch.html', '/login': 'login.html', '/admin': 'admin.html' };
     const rel = routes[pathname] || pathname.replace(/^\/+/, '');
     const file = path.normalize(path.join(PUB, rel));
     if (!file.startsWith(PUB + path.sep)) return send(res, 403, { error: 'forbidden' });
@@ -162,9 +194,116 @@ async function handle(req, res) {
     const p = url.pathname;
     const m = p.match(/^\/api\/projects\/([^/]+)$/);
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
+    const ip = clientIp(req);
 
-    // Phones on the show network may mark patches (patched, input signal,
-    // output destination) and nothing else.
+    // ---- who is this? -----------------------------------------------------
+    // With login on, a signed cookie says. With it off (the Mac app, a show
+    // network) this computer is the admin and everyone else on the LAN may
+    // look and mark patches, as before.
+    const sess = AUTH.enabled ? AUTH.session(req)
+        : { role: (REMOTE_EDIT || isLocal(req)) ? 'admin' : 'viewer', name: 'local', show: null };
+    const note = (type, extra = {}) => LOG.log({ type, actor: sess ? sess.name : null, role: sess ? sess.role : null, ip, ...extra });
+
+    if (p === '/healthz') return send(res, 200, 'ok', 'text/plain');
+    if (p === '/api/auth/session' && req.method === 'GET') {
+        return send(res, 200, { enabled: AUTH.enabled, authenticated: !!sess, role: sess ? sess.role : null, name: sess ? sess.name : null, show: sess ? sess.show : null });
+    }
+    if (p === '/api/auth/login' && req.method === 'POST') {
+        const body = await readBody(req, 4096);
+        const r = AUTH.login({ name: body.name, password: body.password, show: ID_RE.test(body.show || '') ? body.show : null, ip });
+        if (!r.ok) {
+            LOG.log({ type: 'auth.fail', actor: String(body.name || '').slice(0, 40), role: null, ip, show: body.show || null, summary: r.error });
+            return send(res, r.status, { error: r.error });
+        }
+        LOG.log({ type: 'auth.login', actor: r.name, role: r.role, ip, show: r.show });
+        res.setHeader('Set-Cookie', cookieHeader(r.cookie, isSecure(req)));
+        return send(res, 200, { role: r.role, name: r.name, show: r.show });
+    }
+    if (p === '/api/auth/logout' && req.method === 'POST') {
+        if (sess && AUTH.enabled) note('auth.logout', { show: sess.show });
+        res.setHeader('Set-Cookie', clearCookieHeader(isSecure(req)));
+        return send(res, 200, { ok: true });
+    }
+
+    // ---- the gate -----------------------------------------------------------
+    if (AUTH.enabled) {
+        if (!sess) {
+            if (req.method === 'GET' && OPEN_FILES.has(p)) return serveStatic(req, res, p === '/login' ? '/login.html' : p);
+            const wantsPage = req.method === 'GET' && !p.startsWith('/api/') && p !== '/events' && String(req.headers.accept || '').includes('text/html');
+            if (wantsPage) {
+                // A patch link goes straight to that show's password box.
+                return redirect(res, `/login?next=${encodeURIComponent(p + url.search)}`);
+            }
+            return send(res, 401, { error: 'Sign in required.' });
+        }
+        // Another website's page can't make a signed-in browser change anything.
+        const origin = req.headers.origin;
+        if (writing && origin && (() => { try { return new URL(origin).host !== req.headers.host; } catch { return true; } })()) {
+            return send(res, 403, { error: 'Cross-site request refused.' });
+        }
+    }
+    if (p === '/login' || p === '/login.html') {
+        return AUTH.enabled ? redirect(res, '/') : serveStatic(req, res, '/login.html');
+    }
+
+    // Patch-only sessions: one show, phone patch mode, nothing else.
+    if (sess && sess.role === 'patch') {
+        const own = `/api/projects/${sess.show}`;
+        const okRoute = (req.method === 'GET' && (p === '/events' || p === '/api/active' || p === '/api/info' || p === own || p === `/p/${sess.show}`))
+            || (req.method === 'POST' && p.startsWith(`${own}/patch/`))
+            || (req.method === 'GET' && !p.startsWith('/api/') && !NO_PATCH_PAGES.has(p) && !p.startsWith('/p/') && p !== '/patch');
+        if (p === '/patch' || (req.method === 'GET' && NO_PATCH_PAGES.has(p))) return redirect(res, `/p/${sess.show}`);
+        if (!okRoute) return send(res, 403, { error: 'Patch access is for one show only.' });
+    }
+    // Patch mode pages: /p/<show> (a link to give out) and /patch (whatever show is open).
+    if (req.method === 'GET' && (p === '/patch' || p === '/patch/') && AUTH.enabled && sess) {
+        const id = activeId();
+        return id ? redirect(res, `/p/${id}`) : send(res, 404, { error: 'No show is open.' });
+    }
+    if (req.method === 'GET' && /^\/p\/[^/]+\/?$/.test(p)) return serveStatic(req, res, '/patch');
+
+    // ---- admin: activity log and who can patch --------------------------------
+    if (p === '/admin' || p === '/admin.html' || p.startsWith('/api/admin/')) {
+        if (!sess || sess.role !== 'admin') {
+            return p.startsWith('/api/') ? send(res, 403, { error: 'Admin only.' }) : redirect(res, '/');
+        }
+        if (p === '/admin' || p === '/admin.html') return serveStatic(req, res, '/admin.html');
+        if (p === '/api/admin/logs' && req.method === 'GET') {
+            const q = Object.fromEntries(url.searchParams);
+            return send(res, 200, LOG.read({ limit: q.limit, actor: q.actor, type: q.type, show: q.show, q: q.q }));
+        }
+        if (p === '/api/admin/access' && req.method === 'GET') {
+            return send(res, 200, {
+                loginOn: AUTH.enabled, crewLogin: AUTH.hasCrew, publicUrl: PUBLIC_URL || null,
+                shows: listProjects().map(s => ({ ...s, patch: AUTH.patchInfo(s.id) })),
+            });
+        }
+        const am = p.match(/^\/api\/admin\/access\/([^/]+)$/);
+        if (am && ID_RE.test(am[1]) && req.method === 'POST') {
+            if (!AUTH.enabled) return send(res, 400, { error: 'Turn on login first (set OFP_ADMIN_PASSWORD).' });
+            if (!fs.existsSync(fileOf(am[1]))) return send(res, 404, { error: 'no such show' });
+            const body = await readBody(req, 4096);
+            const pw = body.password ? String(body.password) : generatePassword();
+            if (pw.length < 4) return send(res, 400, { error: 'Password is too short.' });
+            AUTH.setPatchPassword(am[1], pw);
+            note('access.patch-set', { show: am[1], summary: 'patch password set (everyone signed in to this show is signed out)' });
+            return send(res, 200, { id: am[1], password: pw, path: `/p/${am[1]}`, link: PUBLIC_URL ? `${PUBLIC_URL}/p/${am[1]}` : null });
+        }
+        if (am && ID_RE.test(am[1]) && req.method === 'DELETE') {
+            const had = AUTH.clearPatchPassword(am[1]);
+            if (had) note('access.patch-revoke', { show: am[1], summary: 'patch access turned off' });
+            return send(res, 200, { id: am[1], revoked: had });
+        }
+        if (p === '/api/admin/sign-out-all' && req.method === 'POST') {
+            AUTH.revokeAll();
+            note('access.sign-out-all', { summary: 'signed out every crew and patch session' });
+            return send(res, 200, { ok: true });
+        }
+        return send(res, 404, { error: 'not found' });
+    }
+
+    // Phones mark patches (patched, input signal, output destination) and
+    // nothing else. With login on, a patch session can do this on its show only.
     const pm = p.match(/^\/api\/projects\/([^/]+)\/patch\/([^/]+)$/);
     if (pm && req.method === 'POST') {
         const [, id, chId] = pm;
@@ -174,26 +313,29 @@ async function handle(req, res) {
         if (!proj) return send(res, 404, { error: 'no such project' });
         const ch = (proj.channels || []).find(c => c.id === chId);
         if (!ch) return send(res, 404, { error: 'no such patch' });
-        applyPatch(ch, await readBody(req) || {});
+        const patchBody = await readBody(req) || {};
+        applyPatch(ch, patchBody);
         const saved = { ...proj, rev: (proj.rev || 0) + 1, updated: new Date().toISOString() };
         writeJSON(file, saved);
+        note('patch.mark', { show: id, showName: proj.name, summary: `${ch.name || chId}: ${JSON.stringify(patchBody).slice(0, 300)}` });
         broadcast({ type: 'project', id, rev: saved.rev, clientId: req.headers['x-client-id'] || null });
         return send(res, 200, { id, rev: saved.rev, channel: ch });
     }
 
-    if (p.startsWith('/api/') && writing && !REMOTE_EDIT && !isLocal(req)) {
-        return send(res, 403, { error: 'This view is read-only. Edit on the computer running Open EIC.' });
+    if (p.startsWith('/api/') && writing && !canEdit(sess)) {
+        return send(res, 403, { error: AUTH.enabled ? 'Your login can mark patches but not edit.' : 'This view is read-only. Edit on the computer running Open EIC.' });
     }
 
     if (p === '/events') {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
-        res.write(`data: ${JSON.stringify({ type: 'hello', activeId: activeId() })}\n\n`);
+        res.write(`data: ${JSON.stringify({ type: 'hello', activeId: sess && sess.role === 'patch' ? sess.show : activeId() })}\n\n`);
+        res.sess = sess;
         clients.add(res);
         req.on('close', () => clients.delete(res));
         return;
     }
     if (p === '/api/info' && req.method === 'GET') {
-        return send(res, 200, { app: 'Open EIC', version: VERSION, port: PORT, urls: lanUrls(), activeId: activeId(), canEdit: REMOTE_EDIT || isLocal(req) });
+        return send(res, 200, { app: 'Open EIC', version: VERSION, port: PORT, urls: PUBLIC_URL ? [{ iface: 'web', url: PUBLIC_URL }] : lanUrls(), activeId: sess && sess.role === 'patch' ? sess.show : activeId(), canEdit: canEdit(sess), role: sess ? sess.role : null });
     }
     if (p === '/api/library' && req.method === 'GET') return send(res, 200, getLibrary());
     if (p === '/api/library' && req.method === 'PUT') {
@@ -201,6 +343,7 @@ async function handle(req, res) {
         if (!body || !Array.isArray(body.devices)) return send(res, 400, { error: 'devices missing' });
         const saved = { devices: body.devices, removed: Array.isArray(body.removed) ? body.removed : (getLibrary().removed || []), updated: new Date().toISOString() };
         writeJSON(LIBRARY, saved);
+        note('library.update', { summary: `${saved.devices.length} devices` });
         broadcast({ type: 'library', clientId: req.headers['x-client-id'] || null });
         return send(res, 200, { updated: saved.updated });
     }
@@ -213,18 +356,20 @@ async function handle(req, res) {
         const saved = { ...proj, id, rev: 1, created: now, updated: now };
         writeJSON(fileOf(id), saved);
         setActive(id);
+        note('project.create', { show: id, showName: saved.name, summary: 'new show' });
         broadcast({ type: 'projects' });
         broadcast({ type: 'active', activeId: id });
         return send(res, 201, saved);
     }
     if (p === '/api/active' && req.method === 'GET') {
-        const id = activeId();
+        const id = sess && sess.role === 'patch' ? sess.show : activeId();
         return send(res, 200, id ? readJSON(fileOf(id), null) : null);
     }
     if (p === '/api/active' && req.method === 'POST') {
         const { id } = await readBody(req);
         if (!ID_RE.test(id || '') || !fs.existsSync(fileOf(id))) return send(res, 404, { error: 'no such project' });
         setActive(id);
+        note('project.open', { show: id, summary: 'made the open show' });
         broadcast({ type: 'active', activeId: id });
         return send(res, 200, { activeId: id });
     }
@@ -242,6 +387,8 @@ async function handle(req, res) {
             const prev = readJSON(file, {});
             const saved = { ...body, id, rev: (prev.rev || 0) + 1, created: prev.created, updated: new Date().toISOString() };
             writeJSON(file, saved);
+            const change = summarizeChange(prev, saved);
+            if (change) note('project.update', { show: id, showName: saved.name, summary: change, rev: saved.rev });
             broadcast({ type: 'project', id, rev: saved.rev, clientId: req.headers['x-client-id'] || null });
             if (prev.name !== saved.name) broadcast({ type: 'projects' });
             return send(res, 200, { id, rev: saved.rev, updated: saved.updated });
@@ -249,6 +396,7 @@ async function handle(req, res) {
         if (req.method === 'DELETE') {
             if (!fs.existsSync(file)) return send(res, 404, { error: 'no such project' });
             fs.renameSync(file, path.join(TRASH, `${id}-${Date.now()}.json`));
+            note('project.delete', { show: id, summary: 'moved to trash' });
             if (getState().activeId === id) setActive(activeId());
             broadcast({ type: 'projects' });
             broadcast({ type: 'active', activeId: activeId() });
@@ -261,7 +409,10 @@ async function handle(req, res) {
 }
 
 const server = http.createServer((req, res) => {
-    handle(req, res).catch(err => send(res, 400, { error: String(err && err.message || err) }));
+    handle(req, res).catch(err => {
+        LOG.log({ type: 'error', actor: null, ip: clientIp(req), summary: `${req.method} ${String(req.url).split('?')[0]}: ${String(err && err.message || err)}`, stack: err && err.stack ? String(err.stack).split('\n').slice(0, 4).join(' | ') : undefined });
+        if (!res.headersSent) send(res, 400, { error: String(err && err.message || err) });
+    });
 });
 
 server.listen(PORT, HOST, () => {

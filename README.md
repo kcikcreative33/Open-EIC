@@ -24,6 +24,31 @@ running the planner; other devices can look but not change anything
 picks another port. Projects are saved as JSON in `data/projects`;
 deleted ones move to `data/trash`.
 
+## Hosting it with a login (Railway, or any server)
+
+The same code runs two ways. On your Mac or a show network it needs no login,
+as above. Set environment variables and it becomes a private website:
+
+| Variable | What it does |
+| --- | --- |
+| `OFP_ADMIN_PASSWORD` | Turns login on. This password can do everything, plus see the activity log and manage patch links at `/admin`. |
+| `OFP_CREW_PASSWORD` | Optional second password for crew: edit shows, but no log or access page. |
+| `OFP_SESSION_SECRET` | Optional extra secret for the login cookies. |
+| `OFP_DATA` | Where shows are kept (a Railway volume, e.g. `/data`). |
+| `OFP_PUBLIC_URL` | The site's address, e.g. `https://fiber.kcikcreative.com`. Used for links and QR codes. |
+| `OFP_TRUST_PROXY=1` | Behind Railway/another proxy: use the real visitor address. The Dockerfile sets this. |
+
+Everyone enters a name with the password, and the name goes in the activity
+log (`/admin`, saved in `data/logs`) next to what they changed. Changing
+`OFP_ADMIN_PASSWORD` or `OFP_CREW_PASSWORD` signs that login out everywhere.
+
+**Patch links.** In `/admin` > Patch access, turn on a show to get a password.
+The link `/p/<show>` plus that password lets a phone patch that one show and
+nothing else. Make a new password (or turn it off) to end access; do it for
+each show. The activity log also works without login, for debugging.
+
+The `Dockerfile` and `railway.json` deploy it; pushes to `main` redeploy.
+
 ## Mac app
 
 `mac/build.sh` builds **dist/Open EIC.app**: a native Mac window around the

@@ -1,0 +1,9 @@
+.git
+.github
+data
+dist
+mac
+tests
+node_modules
+*.md
+Open EIC.command

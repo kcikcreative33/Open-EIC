@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#2e2e2e">
+<title>Open EIC - sign in</title>
+<link rel="icon" href="/app-icon.png" type="image/png"><link rel="apple-touch-icon" href="/app-icon.png">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#262626; color:#f0f0f0; font:16px/1.4 -apple-system, 'Segoe UI', system-ui, sans-serif; color-scheme:dark; }
+form { width:min(360px, 92vw); background:#2e2e2e; border:1px solid #444; border-radius:10px; padding:22px; }
+h1 { margin:0 0 4px; font-size:20px; }
+p { margin:0 0 16px; color:#a0a0a0; font-size:13px; }
+label { display:block; font-size:12px; color:#a0a0a0; margin:12px 0 4px; }
+input { width:100%; padding:11px 12px; border-radius:6px; border:1px solid #555; background:#1f1f1f; color:#f0f0f0; font:inherit; }
+button { width:100%; margin-top:18px; padding:12px; border:0; border-radius:6px; background:#2f81f7; color:#fff; font:inherit; font-weight:600; }
+button:disabled { opacity:.6; }
+#err { min-height:18px; margin-top:12px; color:#ff9a9a; font-size:13px; }
+</style>
+</head>
+<body>
+<form id="f">
+  <h1>Open EIC</h1>
+  <p id="sub">Sign in to continue.</p>
+  <label for="name">Your name</label>
+  <input id="name" autocomplete="name" required maxlength="40" placeholder="So the log shows who did what">
+  <label for="pw" id="pwl">Password</label>
+  <input id="pw" type="password" autocomplete="current-password" required>
+  <button id="go">Sign in</button>
+  <div id="err"></div>
+</form>
+<script>
+const q = new URLSearchParams(location.search);
+let next = q.get('next') || '/';
+if (!next.startsWith('/') || next.startsWith('//')) next = '/';
+// A patch link (/p/<show>) asks for that show's patch password.
+const show = (next.match(/^\/p\/([^/?#]+)/) || [])[1] || null;
+if (show) { document.getElementById('sub').textContent = 'Patch access for this show.'; document.getElementById('pwl').textContent = 'Patch password'; }
+try { document.getElementById('name').value = localStorage.getItem('ofp.name') || ''; } catch {}
+fetch('/api/auth/session').then(r => r.json()).then(s => { if (s.authenticated) location.replace(next); });
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  const btn = document.getElementById('go'), err = document.getElementById('err');
+  btn.disabled = true; err.textContent = '';
+  const name = document.getElementById('name').value;
+  try {
+    const r = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, password: document.getElementById('pw').value, show }) });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || r.statusText);
+    try { localStorage.setItem('ofp.name', name); } catch {}
+    location.replace(d.role === 'patch' ? `/p/${d.show}` : next);
+  } catch (x) { err.textContent = x.message; btn.disabled = false; }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open EIC - activity and access</title>
+<link rel="icon" href="/app-icon.png" type="image/png">
+<style>
+* { box-sizing:border-box; }
+body { margin:0; background:#262626; color:#f0f0f0; font:14px/1.4 -apple-system, 'Segoe UI', system-ui, sans-serif; color-scheme:dark; }
+header { display:flex; gap:14px; align-items:center; padding:10px 18px; background:#1f1f1f; border-bottom:1px solid #444; }
+header h1 { font-size:16px; margin:0 12px 0 0; }
+.tab { cursor:pointer; padding:5px 10px; border-radius:6px; color:#aaa; }
+.tab.on { background:#3a3a3a; color:#fff; }
+a { color:#7ab4ff; }
+main { padding:16px 18px; max-width:1200px; }
+.row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; align-items:center; }
+input, select, button { font:inherit; padding:6px 9px; border-radius:6px; border:1px solid #555; background:#1f1f1f; color:#f0f0f0; }
+button { cursor:pointer; background:#3a3a3a; }
+button.danger { border-color:#7a3030; color:#ff9a9a; }
+button.pri { background:#2f81f7; border-color:#2f81f7; }
+table { border-collapse:collapse; width:100%; }
+th, td { text-align:left; padding:6px 8px; border-bottom:1px solid #3a3a3a; vertical-align:top; }
+th { color:#a0a0a0; font-weight:500; font-size:12px; }
+td.t { white-space:nowrap; color:#a0a0a0; }
+.type { font-family:ui-monospace, Menlo, monospace; font-size:12px; }
+.type.err, .type.auth\.fail { color:#ff9a9a; }
+.note { color:#a0a0a0; font-size:13px; margin:0 0 12px; }
+.pw { font-family:ui-monospace, Menlo, monospace; background:#1f1f1f; border:1px solid #555; border-radius:6px; padding:3px 8px; user-select:all; }
+.on { color:#3fae5a; } .off { color:#888; }
+</style>
+</head>
+<body>
+<header><h1>Open EIC</h1><span class="tab on" data-t="log">Activity log</span><span class="tab" data-t="access">Patch access</span><span style="flex:1"></span><a href="/">Back to the planner</a></header>
+<main>
+<section id="log">
+  <div class="row">
+    <input id="f-q" placeholder="Search…" size="18">
+    <input id="f-actor" placeholder="Person" size="12">
+    <select id="f-type"><option value="">All events</option><option value="project">Show changes</option><option value="patch">Patch marks</option><option value="auth">Logins</option><option value="access">Access changes</option><option value="library">Device library</option><option value="error">Errors</option></select>
+    <select id="f-limit"><option>200</option><option>500</option><option>2000</option></select>
+    <button id="refresh" class="pri">Refresh</button>
+    <label><input type="checkbox" id="auto"> auto-refresh</label>
+  </div>
+  <table><thead><tr><th>When</th><th>Who</th><th>Event</th><th>Show</th><th>What</th><th>From</th></tr></thead><tbody id="rows"></tbody></table>
+</section>
+<section id="access" hidden>
+  <p class="note">Each show has its own patch password. Give out the link and the password; anyone with both can patch that show from a phone and nothing else. Making a new password signs out everyone who used the old one. Crew and admin logins are set on the server (OFP_CREW_PASSWORD, OFP_ADMIN_PASSWORD).</p>
+  <div class="row"><button id="signout" class="danger">Sign out every crew and patch session</button><span id="login-note" class="note"></span></div>
+  <table><thead><tr><th>Show</th><th>Patch access</th><th>Link</th><th></th></tr></thead><tbody id="shows"></tbody></table>
+</section>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+  document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
+  $('#log').hidden = t.dataset.t !== 'log'; $('#access').hidden = t.dataset.t !== 'access';
+  if (t.dataset.t === 'access') loadAccess();
+});
+async function j(url, opt) { const r = await fetch(url, opt); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || r.statusText); return d; }
+
+async function loadLog() {
+  const p = new URLSearchParams({ limit: $('#f-limit').value });
+  if ($('#f-q').value) p.set('q', $('#f-q').value);
+  if ($('#f-actor').value) p.set('actor', $('#f-actor').value);
+  if ($('#f-type').value) p.set('type', $('#f-type').value);
+  const rows = await j('/api/admin/logs?' + p);
+  $('#rows').innerHTML = rows.map(e => `<tr><td class="t">${esc(new Date(e.t).toLocaleString())}</td><td>${esc(e.actor || '-')}${e.role ? ` <span class="off">${esc(e.role)}</span>` : ''}</td>
+    <td class="type ${esc(e.type)}">${esc(e.type)}</td><td>${esc(e.showName || e.show || '')}</td><td>${esc(e.summary || '')}${e.stack ? `<div class="off">${esc(e.stack)}</div>` : ''}</td><td class="off">${esc(e.ip || '')}</td></tr>`).join('')
+    || '<tr><td colspan="6" class="off">Nothing logged yet.</td></tr>';
+}
+$('#refresh').onclick = () => loadLog().catch(e => alert(e.message));
+['f-q', 'f-actor'].forEach(id => $('#' + id).addEventListener('keydown', e => { if (e.key === 'Enter') loadLog(); }));
+['f-type', 'f-limit'].forEach(id => $('#' + id).onchange = loadLog);
+let timer = null;
+$('#auto').onchange = e => { clearInterval(timer); if (e.target.checked) timer = setInterval(loadLog, 5000); };
+
+async function loadAccess() {
+  const d = await j('/api/admin/access');
+  $('#login-note').textContent = d.loginOn ? (d.crewLogin ? '' : 'Crew login is not set; only the admin password works.') : 'Login is off on this server, so patch passwords are not enforced.';
+  const base = d.publicUrl || location.origin;
+  $('#shows').innerHTML = d.shows.map(s => `<tr><td>${esc(s.name)}</td>
+    <td>${s.patch.enabled ? `<span class="on">on</span> <span class="off">since ${esc(new Date(s.patch.updated).toLocaleString())}</span>` : '<span class="off">off</span>'}</td>
+    <td>${s.patch.enabled ? `<a href="/p/${esc(s.id)}" target="_blank">${esc(base)}/p/${esc(s.id)}</a>` : ''}</td>
+    <td><button data-new="${esc(s.id)}" class="pri">${s.patch.enabled ? 'New password' : 'Turn on'}</button> ${s.patch.enabled ? `<button data-off="${esc(s.id)}" class="danger">Turn off</button>` : ''}<div class="shown" id="sh-${esc(s.id)}"></div></td></tr>`).join('');
+  document.querySelectorAll('[data-new]').forEach(b => b.onclick = async () => {
+    try { const r = await j('/api/admin/access/' + b.dataset.new, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      document.getElementById('sh-' + b.dataset.new).innerHTML = `Password (shown once): <span class="pw">${esc(r.password)}</span>`; await keep(b.dataset.new, r.password); }
+    catch (e) { alert(e.message); } });
+  document.querySelectorAll('[data-off]').forEach(b => b.onclick = async () => {
+    if (!confirm('Turn off patch access for this show? Everyone signed in to it is signed out.')) return;
+    try { await j('/api/admin/access/' + b.dataset.off, { method: 'DELETE' }); loadAccess(); } catch (e) { alert(e.message); } });
+}
+// Re-draw the table but keep the one-time password on screen.
+async function keep(id, pw) { const html = document.getElementById('sh-' + id).innerHTML; await loadAccess(); document.getElementById('sh-' + id).innerHTML = html; }
+$('#signout').onclick = async () => {
+  if (!confirm('Sign out every crew and patch session? Admin stays signed in.')) return;
+  try { await j('/api/admin/sign-out-all', { method: 'POST' }); alert('Done.'); } catch (e) { alert(e.message); }
+};
+loadLog().catch(e => alert(e.message));
+</script>
+</body>
+</html>
