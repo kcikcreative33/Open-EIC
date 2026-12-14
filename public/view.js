@@ -28,12 +28,13 @@ function sw(n, c) {
 function render() {
     const P = project;
     $('#name').textContent = P.name || 'Fiber patch';
+    if (P.id) $('#pm').href = `/p/${encodeURIComponent(P.id)}`;
     document.title = `${P.name || 'Fiber'} · patch`;
     const locs = P.locations || [];
     if (!locs.some(l => l.id === here)) here = locs[0]?.id || '';
     $('#locs').innerHTML = locs.map(l => `<button data-id="${esc(l.id)}" class="${l.id === here ? 'on' : ''}">${esc(l.name || '?')}</button>`).join('');
 
-    const q = $('#q').value.trim().toLowerCase();
+    const q = '';
     const showSpares = $('#spares').checked;
     const loc = id => (locs.find(l => l.id === id) || {}).name || '?';
     const cables = (P.cables || []).filter(c => c.fromLoc === here || c.toLoc === here);
@@ -94,7 +95,6 @@ $('#locs').onclick = e => {
     prevRows = new Map();
     render(); window.scrollTo(0, 0);
 };
-$('#q').oninput = () => project && render();
 $('#spares').onchange = () => project && render();
 
 function tick() {

@@ -451,6 +451,8 @@ const server = http.createServer((req, res) => {
 
 server.listen(PORT, HOST, () => {
     console.log(`Open EIC ${VERSION}`);
+    let shows = 0; try { shows = fs.readdirSync(PROJ).filter(f => f.endsWith('.json')).length; } catch { /* none yet */ }
+    console.log(`  Data folder: ${DATA} (${shows} shows)` + (AUTH.enabled ? `; login on, saved: ${JSON.stringify(AUTH.report())}` : '; login off'));
     console.log(`  Editor (this Mac):  http://localhost:${PORT}`);
     for (const u of lanUrls()) console.log(`  Phone view (${u.iface}): ${u.url}/view`);
 });

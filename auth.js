@@ -205,7 +205,13 @@ export function createAuth({ dataDir, env = process.env, now = () => Date.now() 
         save(data);
     }
 
-    return { enabled, hasCrew: () => !!(crewPw || ((load().passwords || {}).crew)), setRolePassword, clearRolePassword, roleInfo, session, issue, login, setPatchPassword, clearPatchPassword, patchInfo, revokeAll };
+    // For the startup log: what is saved in the data folder (never the secrets).
+    function report() {
+        const d = load();
+        return { file: fs.existsSync(file), adminOverride: !!(d.passwords || {}).admin, crewOverride: !!(d.passwords || {}).crew,
+            patchShows: Object.keys(d.patch || {}).length, revokedBefore: d.revokedBefore || null };
+    }
+    return { report, enabled, hasCrew: () => !!(crewPw || ((load().passwords || {}).crew)), setRolePassword, clearRolePassword, roleInfo, session, issue, login, setPatchPassword, clearPatchPassword, patchInfo, revokeAll };
 }
 
 export function cookieHeader(cookie, secure) {
