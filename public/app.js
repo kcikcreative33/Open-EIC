@@ -1,14 +1,14 @@
 // Open EIC - the editor.
 import {
-    applyPatch, endPatched, inputEnd,
+    applyPatch, inputEnd,
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
-    autoAssign, migrateToChannels, connectorAt, converterText, endLocation, barrelNames, strandName, swatchHTML, cableTitle, connectorText, lengthText, esc, emptyProject,
+    autoAssign, migrateToChannels, connectorAt, endLocation, strandName, swatchHTML, cableTitle, connectorText, esc, emptyProject,
 } from './shared.js';
 import { renderDiagram, renderStrandMap, drawFans } from './render.js';
 import { mountPatch } from './patchui.js';
 import {
-    PORT_DIRS, PORT_COLORS, PORT_COLOR_HEX, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, mirrorName, portLabel, farName, sideOf, otherSide, runSides, nameSide, tidyPort, tidyPorts, firstOfPairs, categoryLabel,
-    syncFibers, migrateDevices, deviceStrands, portStrands, rangeText,
+    PORT_DIRS, PORT_COLORS, CATEGORIES, placeDevice, matchPorts, makeRun, runEnds, usedPorts, compatible, portLabel, farName, sideOf, otherSide, runSides, nameSide, tidyPort, tidyPorts, firstOfPairs, categoryLabel,
+    syncFibers, migrateDevices, deviceStrands, portStrands,
 } from './devices.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -19,7 +19,6 @@ const clientId = uid();
 let project = null;
 let result = { assignments: {}, problems: [], usage: {} };
 let tab = localGet('ofp.tab', 'diagram');
-const folded = new Set(JSON.parse(localGet('ofp.folded', '[]')));
 
 function localGet(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }
 function localSet(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } }
@@ -176,106 +175,11 @@ async function openProject(id) {
     if (migrated) { save(); toast('This show was converted to channels: each link is now a channel on its fiber.'); }
 }
 
-// ---- sidebar -------------------------------------------------------------
+// ---- helpers shared by the forms ------------------------------------------
 const locName = id => (project.locations.find(l => l.id === id) || {}).name || '—';
 const locOptions = (sel, blank = '— location —') =>
     `<option value="">${esc(blank)}</option>` + project.locations.map(l =>
         `<option value="${esc(l.id)}"${l.id === sel ? ' selected' : ''}>${esc(l.name || 'Unnamed')}</option>`).join('');
-
-function panel(key, title, count, body, addLabel) {
-    return `<div class="panel${folded.has(key) ? ' folded' : ''}" data-panel="${key}">
-        <div class="panel-header"><span class="arrow">▾</span>${esc(title)} <span class="count">${count == null ? '' : count}</span>
-        <span class="grow"></span>${addLabel ? `<button class="btn btn-sm" data-add="${key}">+ ${esc(addLabel)}</button>` : ''}</div>
-        <div class="panel-content">${body}</div></div>`;
-}
-
-function renderSidebar() {
-    const p = project;
-    const projectBody = `
-        <label class="f"><span>Show / project name</span><input type="text" data-proj="name" value="${esc(p.name)}"></label>
-        <div class="loc-row" style="grid-template-columns:1fr 1fr">
-          <label class="f"><span>Venue</span><input type="text" data-proj="venue" value="${esc(p.venue || '')}"></label>
-          <label class="f"><span>Date</span><input type="text" data-proj="date" value="${esc(p.date || '')}" placeholder="e.g. 2026-11-18"></label>
-        </div>
-        <details class="tbfields"${localGet('ofp.tbopen', '') ? ' open' : ''}><summary class="lbl">Title block</summary>
-          ${[['company', 'Company (Property of)'], ['companyLine', 'Company web / phone'], ['designer', 'Designer'], ['projectManager', 'Project manager'],
-             ['drafter', 'Drafter'], ['engineer', 'Engineer'], ['revision', 'Revision, e.g. 1.1'], ['sheetPrefix', 'Sheet number prefix, e.g. 3.'], ['notes', 'Notes']]
-            .map(([k, label]) => `<label class="f"><span>${label}</span><input type="text" data-proj="${k}" value="${esc(p[k] || '')}"></label>`).join('')}
-        </details>
-        ${p.locations.length || p.cables.length ? '' : '<button class="btn btn-sm" id="btn-demo">Fill with a demo show</button>'}`;
-
-    const locBody = p.locations.length ? p.locations.map(l => `
-        <div class="loc-row" data-loc="${esc(l.id)}">
-          <input type="text" data-loc-field="name" value="${esc(l.name)}" placeholder="Name, e.g. Truck">
-          <input type="text" data-loc-field="where" value="${esc(l.where || '')}" placeholder="Where, e.g. Dock B">
-          <button class="btn btn-icon btn-danger" data-del-loc="${esc(l.id)}" title="Remove">✕</button>
-        </div>`).join('') : '<div class="empty">Add the places your fiber runs between: Truck, Shed, FOH, Stage left…</div>';
-
-    const cableBody = p.cables.length ? p.cables.map(c => {
-        const used = Object.keys(result.usage[c.id] || {}).length;
-        const bad = (c.bad || []).length;
-        return `<div class="card" data-edit-cable="${esc(c.id)}">
-          <div class="top"><span class="name">${esc(c.name || cableTitle(c))}</span>
-            <span class="acts"><button class="btn btn-icon" data-dup-cable="${esc(c.id)}" title="Duplicate">⧉</button>
-            <button class="btn btn-icon btn-danger" data-del-cable="${esc(c.id)}" title="Remove">✕</button></span></div>
-          <div class="sub">${esc([cableTitle(c), connectorText(c), [MODES[c.mode], c.grade].filter(Boolean).join(' '), lengthText(c)].filter(Boolean).join(' · '))}</div>
-          <div class="sub">${esc(locName(c.fromLoc))} ⇄ ${esc(locName(c.toLoc))}</div>
-          <div><span class="chip">${used}/${c.strands} used</span> ${bad ? `<span class="chip bad">${bad} bad</span>` : ''} ${c.auto ? `<span class="chip auto" title="Added for the runs between these locations">${c.autoSize === false ? 'Auto, size fixed' : 'Auto'}</span>` : ''}</div>
-        </div>`;
-    }).join('') : '<div class="empty">Add each fiber run: its type, strand count, mode, ends and length.</div>';
-
-    const chBody = p.cables.length ? p.cables.map(c => {
-        const chs = p.channels.filter(x => x.cableId === c.id);
-        return `<div class="group-label">${esc(c.name || cableTitle(c))} · ${esc(locName(c.fromLoc))} ⇄ ${esc(locName(c.toLoc))}</div>`
-            + (chs.length ? chs.map(chCard).join('') : '<div class="empty">No channels on this fiber yet.</div>');
-    }).join('') + (() => {
-        const loose = p.channels.filter(x => !p.cables.some(c => c.id === x.cableId));
-        return loose.length ? '<div class="group-label">No fiber</div>' + loose.map(chCard).join('') : '';
-    })() : '<div class="empty">Add a fiber cable first, then a channel for each signal on it.</div>';
-
-    $('#sidebar').innerHTML =
-        panel('project', 'Project', null, projectBody) +
-        panel('locations', 'Locations', p.locations.length, locBody, 'Location') +
-        panel('racks', 'Devices', (p.racks || []).length, devicesPanelBody(), 'Device') +
-        panel('runs', 'Runs', (p.runs || []).length, runsPanelBody()) +
-        panel('cables', 'Fiber cables', p.cables.length, cableBody, 'Cable') +
-        panel('channels', 'Channels', p.channels.length,
-            (p.channels.length ? '<div class="hint">A new channel takes the first free strands on its fiber and keeps them. Drag a channel onto another on the diagram or strand map to swap them. <button class="btn btn-sm" data-repack="1">Re-pack every fiber</button></div>' : '') + chBody, 'Channel');
-}
-
-function chCard(ch) {
-    const p = project;
-    const asg = result.assignments[ch.id];
-    const pr = result.problems.find(x => x.linkId === ch.id);
-    const c = p.cables.find(x => x.id === ch.cableId);
-    const t = channelTypeOf(ch.type);
-    const where = asg ? asg.strands.map(s => `<span class="chip">${swatchHTML(s, c)}${esc(strandName(s, c))}</span>`).join(' ') : '';
-    const end = (n, port) => [n, port].filter(Boolean).join(' · ');
-    const ends = [end(ch.aName, ch.aPort), end(ch.bName, ch.bPort)];
-    return `<div class="card ${!asg ? 'err' : pr ? 'warn' : ''}" data-edit-ch="${esc(ch.id)}">
-      <div class="top"><span class="name">${esc(ch.name || t.short)}</span>
-        <span class="acts"><button class="btn btn-icon" data-dup-ch="${esc(ch.id)}" title="Duplicate">⧉</button>
-        <button class="btn btn-icon btn-danger" data-del-ch="${esc(ch.id)}" title="Remove">✕</button></span></div>
-      <div class="sub">${esc(t.label)}${ends[0] || ends[1] ? ` · ${esc(ends[0] || '—')} → ${esc(ends[1] || '—')}` : ''}</div>
-      <div>${where}</div>
-      ${c && (ch.aConv || ch.bConv) ? `<div class="sub">Converter: ${esc([converterText(ch, c, 'a') && `${locName(c.fromLoc)} ${converterText(ch, c, 'a')}`, converterText(ch, c, 'b') && `${locName(c.toLoc)} ${converterText(ch, c, 'b')}`].filter(Boolean).join(' · '))}</div>` : ''}
-      ${barrelLine(ch)}
-      ${pr ? `<div class="msg ${pr.level === 'warn' ? 'warn' : 'err'}">${esc(pr.msg)}</div>` : ''}
-    </div>`;
-}
-
-function barrelLine(ch) {
-    if (!result.barrels || !result.assignments[ch.id]) return '';
-    const parts = ['a', 'b'].map(le => {
-        const rows = result.barrels.at(ch.id, le);
-        if (!rows.length) return '';
-        const r = rows[0], where = locName(r.loc);
-        const mine = r.ends[0][0] === ch.id && r.ends[0][1] === le;
-        const other = r.kind === 'join' ? (mine ? r.other : r.ch) : null;
-        return `${where} ${barrelNames(rows)}${other ? ` → ${other.name || 'channel'}` : ` · ${r.type}`}`;
-    }).filter(Boolean);
-    return parts.length ? `<div class="sub" style="color:#f2c14e">Barrel: ${esc(parts.join(' · '))}</div>` : '';
-}
 
 // ---- main view -------------------------------------------------------------
 function renderView() {
@@ -309,17 +213,7 @@ function renderAll() {
     const sel = $('#project-select');
     const opt = sel.querySelector(`option[value="${CSS.escape(project.id)}"]`);
     if (opt) opt.textContent = project.name || 'Untitled';
-    const active = document.activeElement;
-    const focusKey = active && active.closest('#sidebar') && (active.dataset.proj || active.dataset.locField)
-        ? { proj: active.dataset.proj, loc: active.closest('[data-loc]')?.dataset.loc, field: active.dataset.locField, pos: active.selectionStart }
-        : null;
-    renderSidebar();
     renderView();
-    if (focusKey) {
-        const el = focusKey.proj ? $(`#sidebar [data-proj="${focusKey.proj}"]`)
-            : $(`#sidebar [data-loc="${CSS.escape(focusKey.loc)}"] [data-loc-field="${focusKey.field}"]`);
-        if (el) { el.focus(); try { el.setSelectionRange(focusKey.pos, focusKey.pos); } catch { /* */ } }
-    }
 }
 
 // ---- modal -----------------------------------------------------------------
@@ -955,7 +849,6 @@ const rackOf = id => (project.racks || []).find(r => r.id === id);
 const dirShort = p => (PORT_DIRS[p.dir] || {}).short || '';
 // What a port has to meet at the far end: an RX for a TX, a BiDi B for an A.
 const takesText = p => (p.dir === 'tx' ? 'RX' : p.dir === 'rx' ? 'TX' : p.dir === 'bidi' && sideOf(p) ? `BiDi ${otherSide(sideOf(p))}` : dirShort(p));
-const sideTag = s => (s ? ` <span class="side-tag" title="BiDi ${s} end">${s}</span>` : '');
 const deviceOptions = (sel, filter = () => true) => CATEGORIES.map(cat => {
     const list = library.filter(d => (d.category || 'Other') === cat && filter(d));
     return list.length ? `<optgroup label="${esc(categoryLabel(cat))}">${list.map(d => opt(d.id, `${d.name}${d.manufacturer && !d.name.startsWith(d.manufacturer) ? ` · ${d.manufacturer}` : ''} · ${d.ports.length} port${d.ports.length === 1 ? '' : 's'}, ${deviceStrands(d)} strands`, sel)).join('')}</optgroup>` : '';
@@ -964,78 +857,7 @@ const deviceOptions = (sel, filter = () => true) => CATEGORIES.map(cat => {
     return rest.length ? `<optgroup label="Other">${rest.map(d => opt(d.id, d.name, sel)).join('')}</optgroup>` : '';
 })();
 
-function devicesPanelBody() {
-    const racks = project.racks || [];
-    if (!racks.length) return '<div class="empty">Place your gear at each location: a camera shed, an AJA FiDO, a BiDi SFP… Build or browse devices in the Device library.</div>';
-    const used = usedPorts(project);
-    return project.locations.map(l => {
-        const here = racks.filter(r => r.locId === l.id);
-        if (!here.length) return '';
-        return `<div class="group-label">${esc(l.name || 'Unnamed')}</div>` + here.map(r => {
-            const on = r.ports.filter(x => used.has(`${r.id}:${x.id}`)).length;
-            const colors = r.ports.filter(x => x.color).map(x => `<i class="sw" title="${esc(x.name)}" style="background:${PORT_COLOR_HEX[x.color] || '#777'}"></i>`).join('');
-            return `<div class="card rack-card" data-edit-rack="${esc(r.id)}">
-              <div class="top"><span class="name">${esc(r.name)}</span>
-                <span class="acts"><button class="btn btn-icon" data-dup-rack="${esc(r.id)}" title="Duplicate">⧉</button>
-                <button class="btn btn-icon btn-danger" data-del-rack="${esc(r.id)}" title="Remove">✕</button></span></div>
-              <div class="sub">${esc(r.model || r.deviceName || '')}${colors ? ' ' + colors : ''}</div>
-              <div><span class="chip${on < r.ports.length ? '' : ' ok'}">${on}/${r.ports.length} ports connected</span> <span class="chip">${deviceStrands(r)} strand${deviceStrands(r) === 1 ? '' : 's'}</span></div>
-            </div>`;
-        }).join('');
-    }).join('') + (() => {
-        const lost = racks.filter(r => !project.locations.some(l => l.id === r.locId));
-        return lost.length ? '<div class="group-label">No location</div>' + lost.map(r => `<div class="card err" data-edit-rack="${esc(r.id)}"><div class="top"><span class="name">${esc(r.name)}</span></div><div class="msg err">Pick its location.</div></div>`).join('') : '';
-    })();
-}
-
 // Runs, by the pair of locations they join, then by the two devices.
-function runsPanelBody() {
-    const runs = project.runs || [];
-    const head = `<div class="hint run-btns"><button class="btn btn-sm btn-primary" data-connect="1">+ Connect devices</button> <button class="btn btn-sm" data-single="1">+ Single run</button></div>`;
-    if (!runs.length) return head + '<div class="empty">Connect a device to its twin at another location (every TX meets an RX), or add a single run for an add-on, either way. The fiber is added for you.</div>';
-    const ends = runs.map(r => runEnds(project, r)).filter(Boolean);
-    const pairs = new Map();
-    ends.forEach(e => {
-        const k = [e.locA, e.locB].sort().join('|');
-        if (!pairs.has(k)) pairs.set(k, []);
-        pairs.get(k).push(e);
-    });
-    const chOf = id => project.channels.find(ch => ch.runId === id);
-    let html = head;
-    for (const [, list] of pairs) {
-        const cabIds = [...new Set(list.map(e => chOf(e.run.id)?.cableId).filter(Boolean))];
-        const cabs = cabIds.map(id => project.cables.find(c => c.id === id)).filter(Boolean);
-        html += `<div class="group-label">${esc(locName(list[0].locA))} ⇄ ${esc(locName(list[0].locB))} · ${cabs.map(c => `${c.auto ? '' : esc(c.name) + ' · '}${esc(cableTitle(c))} ${esc(connectorText(c))}${c.auto ? ' · auto' : ''}`).join(', ') || 'no fiber'}</div>`;
-        const bundles = new Map();
-        list.forEach(e => {
-            const k = `${e.rackA.id}>${e.rackB ? e.rackB.id : 'open:' + e.locB + ':' + e.farName}`;
-            if (!bundles.has(k)) bundles.set(k, []);
-            bundles.get(k).push(e);
-        });
-        for (const [k, b] of bundles) {
-            const e0 = b[0];
-            const strands = b.flatMap(e => chOf(e.run.id)?.assigned || []);
-            const bad = b.filter(e => !(chOf(e.run.id)?.assigned || []).length).length;
-            html += `<details class="card run-card${bad ? ' err' : ''}"${openBundles.has(k) ? ' open' : ''} data-bundle="${esc(k)}"><summary class="top">
-                <span class="name">${esc(e0.rackA.name)} → ${esc(e0.farName || locName(e0.locB))}</span>
-                <span class="acts"><button class="btn btn-icon btn-danger" data-del-bundle="${esc(b.map(e => e.run.id).join(','))}" title="Remove these runs">✕</button></span></summary>
-                <div class="sub">${b.length} run${b.length === 1 ? '' : 's'} · ${strands.length} strand${strands.length === 1 ? '' : 's'}${strands.length ? ` · ${esc(rangeText(strands))}` : ''}</div>
-                ${bad ? `<div class="msg err">${bad} run${bad === 1 ? " doesn't" : "s don't"} fit. Add another fiber between these locations.</div>` : ''}
-                <table class="run-list">${b.map(e => {
-                    const ch = chOf(e.run.id);
-                    const c = ch && project.cables.find(x => x.id === ch.cableId);
-                    const s = (ch?.assigned || []).map(v => `${swatchHTML(v, c)}${esc(String(v))}`).join(' ');
-                    const [sA, sB] = runSides(e.portA, e.portB);
-                    const clash = sA && sA === sB;
-                    return `<tr${clash ? ' class="clash" title="Both ends are BiDi ' + sA + ': an A end must meet a B end"' : ''}><td>${esc(e.portA.name)}${sideTag(sA)}</td><td class="dim">${esc(dirShort(e.portA))}</td><td>${esc(e.portB ? e.portB.name : farName(e.portA))}${sideTag(sB)}</td><td>${s || '<b>—</b>'}</td>
-                        <td><button class="btn btn-icon btn-danger" data-del-run="${esc(e.run.id)}" title="Remove this run">✕</button></td></tr>`;
-                }).join('')}</table></details>`;
-        }
-    }
-    const broken = runs.length - ends.length;
-    if (broken) html += `<div class="msg err">${broken} run${broken === 1 ? ' has' : 's have'} lost a device or location. <button class="btn btn-sm" data-prune-runs="1">Remove ${broken === 1 ? 'it' : 'them'}</button></div>`;
-    return html;
-}
 const openBundles = new Set();
 
 // Place (or edit) a device from the library at a location.
@@ -1479,112 +1301,6 @@ function libraryForm(selectId) {
 }
 
 // ---- events -----------------------------------------------------------------
-$('#sidebar').addEventListener('click', e => {
-    const t = e.target;
-    const hdr = t.closest('.panel-header');
-    if (hdr && !t.closest('button')) {
-        const key = hdr.parentElement.dataset.panel;
-        folded.has(key) ? folded.delete(key) : folded.add(key);
-        localSet('ofp.folded', JSON.stringify([...folded]));
-        hdr.parentElement.classList.toggle('folded');
-        return;
-    }
-    const b = t.closest('button');
-    if (b) {
-        const d = b.dataset;
-        if (b.id === 'btn-demo') return fillDemo();
-        if (d.repack != null) {
-            if (!confirm('Re-pack every fiber from strand 1, in channel order? Channels already patched may move.')) return;
-            project.channels.forEach(ch => { ch.assigned = []; });
-            toast('Re-packed every fiber.');
-            return changed();
-        }
-        if (d.add === 'locations') {
-            project.locations.push({ id: uid(), name: `Location ${project.locations.length + 1}`, where: '' });
-            changed();
-            setTimeout(() => { const ins = $$('#sidebar [data-loc-field="name"]'); const el = ins[ins.length - 1]; if (el) { el.focus(); el.select(); } });
-            return;
-        }
-        if (d.add === 'cables') return project.locations.length < 2 ? toast('Add at least two locations first.') : cableForm();
-        if (d.add === 'racks') return project.locations.length ? placeForm() : toast('Add a location first.');
-        if (d.connect) return project.locations.length > 1 ? connectForm() : toast('Add a second location first.');
-        if (d.single) return project.locations.length > 1 ? singleRunForm() : toast('Add a second location first.');
-        if (d.delRack) {
-            const r = project.racks.find(x => x.id === d.delRack);
-            const runs = project.runs.filter(u => u.a.rackId === r.id || u.b.rackId === r.id);
-            if (!confirm(runs.length ? `Remove ${r.name} and its ${runs.length} run${runs.length > 1 ? 's' : ''}?` : `Remove ${r.name}?`)) return;
-            project.racks = project.racks.filter(x => x.id !== r.id);
-            project.runs = project.runs.filter(u => !runs.includes(u));
-            return changed();
-        }
-        if (d.dupRack) {
-            const r = project.racks.find(x => x.id === d.dupRack);
-            const bump = v => (/\d+$/.test(v || '') ? v.replace(/\d+$/, m => String(+m + 1)) : `${v} 2`);
-            const copy = { ...structuredClone(r), id: uid(), name: bump(r.name) };
-            project.racks.splice(project.racks.indexOf(r) + 1, 0, copy);
-            return changed();
-        }
-        if (d.delRun) { const ch = project.channels.find(x => x.runId === d.delRun); if (ch) removeChain(ch); else project.runs = project.runs.filter(u => u.id !== d.delRun); return changed(); }
-        if (d.delBundle) {
-            const ids = new Set(d.delBundle.split(','));
-            if (ids.size > 1 && !confirm(`Remove these ${ids.size} runs?`)) return;
-            project.runs = project.runs.filter(u => !ids.has(u.id));
-            return changed();
-        }
-        if (d.pruneRuns) { project.runs = project.runs.filter(u => runEnds(project, u)); return changed(); }
-        if (d.add === 'channels') return project.cables.length ? channelForm() : toast('Add a fiber cable first.');
-        if (d.delLoc) {
-            const used = project.cables.some(c => c.fromLoc === d.delLoc || c.toLoc === d.delLoc);
-            if (used && !confirm('Cables run to this location. Remove it anyway? They will need a new location.')) return;
-            project.locations = project.locations.filter(x => x.id !== d.delLoc);
-            project.cables.forEach(c => { if (c.fromLoc === d.delLoc) c.fromLoc = ''; if (c.toLoc === d.delLoc) c.toLoc = ''; });
-            return changed();
-        }
-        if (d.delCable && project.cables.find(x => x.id === d.delCable)?.auto && project.channels.some(ch => ch.runId && ch.cableId === d.delCable)) {
-            return toast('This fiber is added for the runs between these locations. Remove the runs, or add your own fiber between them and it takes over.');
-        }
-        if (d.delCable) {
-            const on = project.channels.filter(x => x.cableId === d.delCable).length;
-            if (!confirm(on ? `Remove this cable? Its ${on} channel${on > 1 ? 's' : ''} will be left without a fiber.` : 'Remove this cable?')) return;
-            project.cables = project.cables.filter(x => x.id !== d.delCable);
-            project.channels.forEach(x => { if (x.cableId === d.delCable) { x.cableId = ''; x.assigned = []; } });
-            return changed();
-        }
-        if (d.dupCable) {
-            const c = project.cables.find(x => x.id === d.dupCable);
-            project.cables.push({ ...structuredClone(c), id: uid(), name: `${c.name} copy`, bad: [] });
-            return changed();
-        }
-        if (d.delCh) { const ch = project.channels.find(x => x.id === d.delCh); if (ch) removeChain(ch); return changed(); }
-        if (d.dupCh) {
-            const x = project.channels.find(v => v.id === d.dupCh);
-            const bump = v => (/\d+$/.test(v || '') ? v.replace(/\d+$/, m => String(+m + 1)) : v);
-            const copy = { ...x, id: uid(), assigned: [], name: /\d+$/.test(x.name) ? bump(x.name) : `${x.name} 2`, aPort: bump(x.aPort), bPort: bump(x.bPort) };
-            delete copy.aJoin; delete copy.bJoin;
-            project.channels.splice(project.channels.indexOf(x) + 1, 0, copy);
-            return changed();
-        }
-        return;
-    }
-    const card = t.closest('[data-edit-cable],[data-edit-ch],[data-edit-rack]');
-    if (card) {
-        if (card.dataset.editRack) return placeForm(project.racks.find(x => x.id === card.dataset.editRack));
-        if (card.dataset.editCable) cableForm(project.cables.find(x => x.id === card.dataset.editCable));
-        if (card.dataset.editCh) channelForm(project.channels.find(x => x.id === card.dataset.editCh));
-    }
-});
-
-$('#sidebar').addEventListener('input', e => {
-    const t = e.target;
-    if (t.dataset.proj) { project[t.dataset.proj] = t.value; return changed(); }
-    if (t.dataset.locField) {
-        const l = project.locations.find(x => x.id === t.closest('[data-loc]').dataset.loc);
-        l[t.dataset.locField] = t.value;
-        changed();
-    }
-});
-
-
 // ---- the drawing: click anything to change it ---------------------------------
 // A strand box or port opens the strand picker: the fibers between the same
 // two places, every strand of the one shown, free / taken / bad. Click a
