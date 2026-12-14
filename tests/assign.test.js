@@ -15,12 +15,12 @@ const base = () => ({
 });
 const keep = (p, r) => p.channels.forEach(ch => { ch.assigned = r.assignments[ch.id] ? r.assignments[ch.id].strands : []; });
 
-test('TIA-598 names, tracers past 12', () => {
+test('TIA-598 names; past 12 the colours repeat with no tracer', () => {
     assert.equal(strandName(1), '1 Blue');
     assert.equal(strandName(12), '12 Aqua');
-    assert.equal(strandName(14), '14 Orange/Black');
-    assert.equal(strandName(20), '20 Black/White');
-    assert.equal(strandName(26), '26 Orange/Black x2');
+    assert.equal(strandName(14), '14 Orange');
+    assert.equal(strandName(20), '20 Black');
+    assert.equal(strandName(26), '26 Orange');
     assert.equal(strandName(14, { subunits: true }), 'Orange unit · 2 Orange');
     assert.equal(strandName(7, { labels: 'numbers' }), '7');
 });

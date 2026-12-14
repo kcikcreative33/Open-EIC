@@ -12,8 +12,7 @@ export const FIBER_COLORS = [
 ];
 
 // One strand as the paper says it. 1-12 Blue..Aqua; past 12 the colours
-// repeat with a black tracer ("14 Orange/Black"; Black takes a white one,
-// "20 Black/White"), then a double tracer ("26 Orange/Black x2") and on.
+// repeat the same 12 colours with no tracer ("13 Blue", "14 Orange").
 // A cable built from 12-strand sub-units reads "Orange unit · 2 Orange";
 // a cable labelled in numbers reads just "14".
 export function strandName(n, cable) {
@@ -26,21 +25,17 @@ export function strandName(n, cable) {
         const unit = FIBER_COLORS[(Math.ceil(num / 12) - 1) % 12][0];
         return `${unit} unit · ${((num - 1) % 12) + 1} ${color}`;
     }
-    const tier = Math.floor((num - 1) / 12);
-    if (tier === 0) return `${num} ${color}`;
-    const tracer = color === 'Black' ? 'White' : 'Black';
-    return `${num} ${color}/${tracer}` + (tier > 1 ? ` x${tier}` : '');
+    // past 12 the colour code just starts over: 13 Blue, 14 Orange... (no tracer)
+    return `${num} ${color}`;
 }
 
-// The swatch a strand wears: its colour, and the tracer stripe past 12.
+// The swatch a strand wears: its colour (past 12 the colours repeat).
 export function strandSwatch(n, cable) {
     const c = cable || {};
     const num = parseInt(n, 10);
     if (!Number.isFinite(num) || num < 1) return { base: '#777777', tracer: null };
-    const [name, base] = FIBER_COLORS[(num - 1) % 12];
-    const tier = Math.floor((num - 1) / 12);
-    if (c.subunits || tier === 0) return { base, tracer: null };
-    return { base, tracer: name === 'Black' ? '#F5F5F5' : '#1A1A1A' };
+    const base = FIBER_COLORS[(num - 1) % 12][1];
+    return { base, tracer: null };
 }
 
 export function swatchHTML(n, cable) {
@@ -517,15 +512,13 @@ export function emptyProject(name) {
     };
 }
 
-// "blue", "orange with black tracer": a strand's colour as words.
+// "blue", "orange": a strand's colour as words.
 export function strandColorWords(n, c) {
     const num = parseInt(n, 10);
     if (!Number.isFinite(num) || num < 1 || (c && c.labels === 'numbers')) return '';
     const color = FIBER_COLORS[(num - 1) % 12][0].toLowerCase();
     if (c && c.subunits) return `${FIBER_COLORS[(Math.ceil(num / 12) - 1) % 12][0].toLowerCase()} unit, ${color}`;
-    const tier = Math.floor((num - 1) / 12);
-    if (!tier) return color;
-    return `${color} with ${color === 'black' ? 'white' : 'black'} tracer${tier > 1 ? ` x${tier}` : ''}`;
+    return color;
 }
 
 // Paperwork calls a camera unit a SHED, never a HUT ("HUT 3" reads "SHED 3").

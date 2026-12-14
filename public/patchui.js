@@ -10,7 +10,7 @@ import { strandColorWords,
 const esc = s => escRaw(shedWord(s));
 
 // "Plug TAC 24 Red Fiber 7 (red) into CORE SWITCH SFP 1": the colour said
-// the way the strand reads ("blue", "orange with black tracer", "blue unit,
+// the way the strand reads ("blue", "orange", "blue unit,
 // orange"), or '' on a cable labelled in numbers.
 const inkOn = hex => {
     const v = parseInt(hex.slice(1), 16), r = v >> 16, g = (v >> 8) & 255, b = v & 255;
