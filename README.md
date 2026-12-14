@@ -47,6 +47,14 @@ The link `/p/<show>` plus that password lets a phone patch that one show and
 nothing else. Make a new password (or turn it off) to end access; do it for
 each show. The activity log also works without login, for debugging.
 
+**Passwords** can be changed from `/admin` > Logins (admin, crew), and
+patch passwords per show. A password set there replaces the environment
+variable; changing one signs that login out everywhere. Passwords need 8+
+characters. Hardening matches the LED calculator site: Secure/HttpOnly
+cookies, security headers and a content policy, scrypt hashing, login
+limits (5 misses per address per login and 20 per address per 15 minutes),
+and `OFP_SESSION_SECRET` is required when `NODE_ENV=production`.
+
 The `Dockerfile` and `railway.json` deploy it; pushes to `main` redeploy.
 
 ## Mac app

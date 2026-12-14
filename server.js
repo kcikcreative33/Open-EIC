@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { builtinLibrary } from './public/devices.js';
 import { applyPatch } from './public/shared.js';
-import { createAuth, cookieHeader, clearCookieHeader, generatePassword } from './auth.js';
+import { createAuth, MIN_PASSWORD, cookieHeader, clearCookieHeader, generatePassword } from './auth.js';
 import { createActivity, summarizeChange } from './activity.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -163,8 +163,19 @@ function clientIp(req) {
     }
     return req.socket.remoteAddress || '';
 }
+// The same baseline the LED calculator site uses: no framing, no content
+// sniffing, a tight referrer, and a content policy. The pages use small inline
+// scripts and styles, hence 'unsafe-inline'; nothing loads from another site.
+const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+function securityHeaders(req, res) {
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Content-Security-Policy', CSP);
+    if (isSecure(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+}
 function isSecure(req) {
-    return (TRUST_PROXY && req.headers['x-forwarded-proto'] === 'https') || PUBLIC_URL.startsWith('https://');
+    return process.env.NODE_ENV === 'production' || (TRUST_PROXY && req.headers['x-forwarded-proto'] === 'https') || PUBLIC_URL.startsWith('https://');
 }
 function redirect(res, to) {
     res.writeHead(302, { Location: to, 'Cache-Control': 'no-store' });
@@ -195,6 +206,7 @@ async function handle(req, res) {
     const m = p.match(/^\/api\/projects\/([^/]+)$/);
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
     const ip = clientIp(req);
+    securityHeaders(req, res);
 
     // ---- who is this? -----------------------------------------------------
     // With login on, a signed cookie says. With it off (the Mac app, a show
@@ -210,7 +222,7 @@ async function handle(req, res) {
     }
     if (p === '/api/auth/login' && req.method === 'POST') {
         const body = await readBody(req, 4096);
-        const r = AUTH.login({ name: body.name, password: body.password, show: ID_RE.test(body.show || '') ? body.show : null, ip });
+        const r = await AUTH.login({ name: body.name, password: body.password, show: ID_RE.test(body.show || '') ? body.show : null, ip });
         if (!r.ok) {
             LOG.log({ type: 'auth.fail', actor: String(body.name || '').slice(0, 40), role: null, ip, show: body.show || null, summary: r.error });
             return send(res, r.status, { error: r.error });
@@ -274,7 +286,7 @@ async function handle(req, res) {
         }
         if (p === '/api/admin/access' && req.method === 'GET') {
             return send(res, 200, {
-                loginOn: AUTH.enabled, crewLogin: AUTH.hasCrew, publicUrl: PUBLIC_URL || null,
+                loginOn: AUTH.enabled, crewLogin: AUTH.hasCrew(), logins: AUTH.roleInfo(), publicUrl: PUBLIC_URL || null,
                 shows: listProjects().map(s => ({ ...s, patch: AUTH.patchInfo(s.id) })),
             });
         }
@@ -284,8 +296,8 @@ async function handle(req, res) {
             if (!fs.existsSync(fileOf(am[1]))) return send(res, 404, { error: 'no such show' });
             const body = await readBody(req, 4096);
             const pw = body.password ? String(body.password) : generatePassword();
-            if (pw.length < 4) return send(res, 400, { error: 'Password is too short.' });
-            AUTH.setPatchPassword(am[1], pw);
+            if (pw.length < MIN_PASSWORD) return send(res, 400, { error: `Use at least ${MIN_PASSWORD} characters.` });
+            await AUTH.setPatchPassword(am[1], pw);
             note('access.patch-set', { show: am[1], summary: 'patch password set (everyone signed in to this show is signed out)' });
             return send(res, 200, { id: am[1], password: pw, path: `/p/${am[1]}`, link: PUBLIC_URL ? `${PUBLIC_URL}/p/${am[1]}` : null });
         }
@@ -293,6 +305,28 @@ async function handle(req, res) {
             const had = AUTH.clearPatchPassword(am[1]);
             if (had) note('access.patch-revoke', { show: am[1], summary: 'patch access turned off' });
             return send(res, 200, { id: am[1], revoked: had });
+        }
+        const lm = p.match(/^\/api\/admin\/passwords\/(admin|crew)$/);
+        if (lm && (req.method === 'POST' || req.method === 'DELETE')) {
+            if (!AUTH.enabled) return send(res, 400, { error: 'Turn on login first (set OFP_ADMIN_PASSWORD).' });
+            const role = lm[1];
+            let pw = null;
+            if (req.method === 'POST') {
+                const body = await readBody(req, 4096);
+                pw = body.password ? String(body.password) : generatePassword();
+                if (pw.length < MIN_PASSWORD) return send(res, 400, { error: `Use at least ${MIN_PASSWORD} characters.` });
+                await AUTH.setRolePassword(role, pw);
+                note('access.password-set', { summary: `${role} password changed (everyone signed in as ${role} is signed out)` });
+            } else {
+                AUTH.clearRolePassword(role);
+                note('access.password-reset', { summary: `${role} password set back to the server setting` });
+            }
+            // Changing the admin password signs out this browser too; keep this admin in.
+            if (role === 'admin') {
+                const c = AUTH.issue({ role: 'admin', name: sess.name });
+                if (c) res.setHeader('Set-Cookie', cookieHeader(c, isSecure(req)));
+            }
+            return send(res, 200, { role, password: pw });
         }
         if (p === '/api/admin/sign-out-all' && req.method === 'POST') {
             AUTH.revokeAll();

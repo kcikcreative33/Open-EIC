@@ -31,7 +31,7 @@ td.t { white-space:nowrap; color:#a0a0a0; }
 </style>
 </head>
 <body>
-<header><h1>Open EIC</h1><span class="tab on" data-t="log">Activity log</span><span class="tab" data-t="access">Patch access</span><span style="flex:1"></span><a href="/">Back to the planner</a></header>
+<header><h1>Open EIC</h1><span class="tab on" data-t="log">Activity log</span><span class="tab" data-t="access">Patch access</span><span class="tab" data-t="logins">Logins</span><span style="flex:1"></span><a href="/">Back to the planner</a></header>
 <main>
 <section id="log">
   <div class="row">
@@ -49,14 +49,19 @@ td.t { white-space:nowrap; color:#a0a0a0; }
   <div class="row"><button id="signout" class="danger">Sign out every crew and patch session</button><span id="login-note" class="note"></span></div>
   <table><thead><tr><th>Show</th><th>Patch access</th><th>Link</th><th></th></tr></thead><tbody id="shows"></tbody></table>
 </section>
+<section id="logins" hidden>
+  <p class="note">Change the admin and crew passwords here. Changing one signs that login out everywhere (you stay signed in). A password set here replaces the one in the server settings; "Use server setting" puts that one back.</p>
+  <table><thead><tr><th>Login</th><th>Status</th><th></th></tr></thead><tbody id="login-rows"></tbody></table>
+</section>
 </main>
 <script>
 const $ = s => document.querySelector(s);
 const esc = t => String(t ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
   document.querySelectorAll('.tab').forEach(x => x.classList.toggle('on', x === t));
-  $('#log').hidden = t.dataset.t !== 'log'; $('#access').hidden = t.dataset.t !== 'access';
+  $('#log').hidden = t.dataset.t !== 'log'; $('#access').hidden = t.dataset.t !== 'access'; $('#logins').hidden = t.dataset.t !== 'logins';
   if (t.dataset.t === 'access') loadAccess();
+  if (t.dataset.t === 'logins') loadLogins();
 });
 async function j(url, opt) { const r = await fetch(url, opt); const d = await r.json().catch(() => ({})); if (!r.ok) throw new Error(d.error || r.statusText); return d; }
 
@@ -94,6 +99,23 @@ async function loadAccess() {
 }
 // Re-draw the table but keep the one-time password on screen.
 async function keep(id, pw) { const html = document.getElementById('sh-' + id).innerHTML; await loadAccess(); document.getElementById('sh-' + id).innerHTML = html; }
+async function loadLogins() {
+  const d = await j('/api/admin/access');
+  const row = (role, label) => { const i = d.logins[role];
+    return `<tr><td>${label}</td><td>${i.set ? `set (${esc(i.source)}${i.updated ? ', ' + esc(new Date(i.updated).toLocaleString()) : ''})` : '<span class="off">not set</span>'}<div class="shown" id="pw-${role}"></div></td>
+      <td><input id="in-${role}" type="text" placeholder="new password" size="18" autocomplete="off"> <button class="pri" data-set="${role}">Set</button> <button data-gen="${role}">Make one for me</button>${i.source === 'admin page' ? ` <button class="danger" data-reset="${role}">Use server setting</button>` : ''}</td></tr>`; };
+  $('#login-rows').innerHTML = row('admin', 'Admin') + row('crew', 'Crew');
+  const save = async (role, pw) => {
+    if (!confirm(`Change the ${role} password? Everyone signed in as ${role} is signed out.`)) return;
+    try { const r = await j('/api/admin/passwords/' + role, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(pw ? { password: pw } : {}) });
+      await loadLogins(); document.getElementById('pw-' + role).innerHTML = `New password (shown once): <span class="pw">${esc(r.password)}</span>`; }
+    catch (e) { alert(e.message); } };
+  document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { const v = $('#in-' + b.dataset.set).value; if (v) save(b.dataset.set, v); });
+  document.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => save(b.dataset.gen, ''));
+  document.querySelectorAll('[data-reset]').forEach(b => b.onclick = async () => {
+    if (!confirm('Go back to the password in the server settings?')) return;
+    try { await j('/api/admin/passwords/' + b.dataset.reset, { method: 'DELETE' }); loadLogins(); } catch (e) { alert(e.message); } });
+}
 $('#signout').onclick = async () => {
   if (!confirm('Sign out every crew and patch session? Admin stays signed in.')) return;
   try { await j('/api/admin/sign-out-all', { method: 'POST' }); alert('Done.'); } catch (e) { alert(e.message); }

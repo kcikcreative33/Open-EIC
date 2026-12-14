@@ -10,26 +10,26 @@ import { createActivity, summarizeChange } from '../activity.js';
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'ofp-test-'));
 const reqWith = cookie => ({ headers: { cookie: `${COOKIE}=${encodeURIComponent(cookie.value)}` } });
 
-test('login is off unless an admin password is set', () => {
+test('login is off unless an admin password is set', async () => {
     const a = createAuth({ dataDir: tmp(), env: {} });
     assert.equal(a.enabled, false);
-    assert.equal(a.login({ name: 'x', password: 'y', ip: '1' }).ok, false);
+    assert.equal((await a.login({ name: 'x', password: 'y', ip: '1' })).ok, false);
 });
 
-test('admin, crew and wrong passwords', () => {
+test('admin, crew and wrong passwords', async () => {
     const a = createAuth({ dataDir: tmp(), env: { OFP_ADMIN_PASSWORD: 'adm', OFP_CREW_PASSWORD: 'crew' } });
-    const adm = a.login({ name: 'Jared', password: 'adm', ip: '1' });
+    const adm = await a.login({ name: 'Jared', password: 'adm', ip: '1' });
     assert.equal(adm.role, 'admin');
-    const crew = a.login({ name: 'Sam', password: 'crew', ip: '1' });
+    const crew = await a.login({ name: 'Sam', password: 'crew', ip: '1' });
     assert.equal(crew.role, 'crew');
     assert.deepEqual(a.session(reqWith(crew.cookie)), { role: 'crew', name: 'Sam', show: null });
-    assert.equal(a.login({ name: 'x', password: 'nope', ip: '1' }).status, 401);
-    assert.equal(a.login({ name: '', password: 'adm', ip: '1' }).status, 400);
+    assert.equal((await a.login({ name: 'x', password: 'nope', ip: '1' })).status, 401);
+    assert.equal((await a.login({ name: '', password: 'adm', ip: '1' })).status, 400);
 });
 
-test('a tampered cookie is refused', () => {
+test('a tampered cookie is refused', async () => {
     const a = createAuth({ dataDir: tmp(), env: { OFP_ADMIN_PASSWORD: 'adm', OFP_CREW_PASSWORD: 'crew' } });
-    const crew = a.login({ name: 'Sam', password: 'crew', ip: '1' });
+    const crew = await a.login({ name: 'Sam', password: 'crew', ip: '1' });
     const [body, sig] = crew.cookie.value.split('.');
     const claims = JSON.parse(Buffer.from(body, 'base64url').toString());
     claims.r = 'admin';
@@ -37,57 +37,75 @@ test('a tampered cookie is refused', () => {
     assert.equal(a.session(reqWith(forged)), null);
 });
 
-test('changing a password signs that role out', () => {
+test('changing a password signs that role out', async () => {
     const dir = tmp();
     const a = createAuth({ dataDir: dir, env: { OFP_ADMIN_PASSWORD: 'adm', OFP_CREW_PASSWORD: 'crew' } });
-    const crew = a.login({ name: 'Sam', password: 'crew', ip: '1' });
+    const crew = await a.login({ name: 'Sam', password: 'crew', ip: '1' });
     const b = createAuth({ dataDir: dir, env: { OFP_ADMIN_PASSWORD: 'adm', OFP_CREW_PASSWORD: 'crew2' } });
     assert.equal(b.session(reqWith(crew.cookie)), null);
 });
 
-test('patch passwords are per show and revocable', () => {
+test('patch passwords are per show and revocable', async () => {
     const a = createAuth({ dataDir: tmp(), env: { OFP_ADMIN_PASSWORD: 'adm' } });
-    assert.equal(a.login({ name: 'P', password: 'x', show: 'show-a', ip: '1' }).ok, false);
-    a.setPatchPassword('show-a', 'secret-1');
-    const ok = a.login({ name: 'Pat', password: 'secret-1', show: 'show-a', ip: '1' });
+    assert.equal((await a.login({ name: 'P', password: 'x', show: 'show-a', ip: '1' })).ok, false);
+    await a.setPatchPassword('show-a', 'secret-1');
+    const ok = await a.login({ name: 'Pat', password: 'secret-1', show: 'show-a', ip: '1' });
     assert.equal(ok.role, 'patch');
     assert.equal(a.session(reqWith(ok.cookie)).show, 'show-a');
-    assert.equal(a.login({ name: 'Pat', password: 'secret-1', show: 'show-b', ip: '1' }).ok, false);
+    assert.equal((await a.login({ name: 'Pat', password: 'secret-1', show: 'show-b', ip: '1' })).ok, false);
     // a new password kills the old session
-    a.setPatchPassword('show-a', 'secret-2');
+    await a.setPatchPassword('show-a', 'secret-2');
     assert.equal(a.session(reqWith(ok.cookie)), null);
-    const again = a.login({ name: 'Pat', password: 'secret-2', show: 'show-a', ip: '1' });
+    const again = await a.login({ name: 'Pat', password: 'secret-2', show: 'show-a', ip: '1' });
     assert.equal(a.session(reqWith(again.cookie)).role, 'patch');
     a.clearPatchPassword('show-a');
     assert.equal(a.session(reqWith(again.cookie)), null);
 });
 
-test('sign out everyone leaves admin alone', () => {
+test('sign out everyone leaves admin alone', async () => {
     let t = 1000;
     const a = createAuth({ dataDir: tmp(), env: { OFP_ADMIN_PASSWORD: 'adm', OFP_CREW_PASSWORD: 'crew' }, now: () => t });
-    const adm = a.login({ name: 'J', password: 'adm', ip: '1' });
-    const crew = a.login({ name: 'S', password: 'crew', ip: '1' });
+    const adm = await a.login({ name: 'J', password: 'adm', ip: '1' });
+    const crew = await a.login({ name: 'S', password: 'crew', ip: '1' });
     t = 2000; a.revokeAll(); t = 3000;
     assert.equal(a.session(reqWith(crew.cookie)), null);
     assert.equal(a.session(reqWith(adm.cookie)).role, 'admin');
 });
 
-test('too many wrong passwords are throttled', () => {
-    const a = createAuth({ dataDir: tmp(), env: { OFP_ADMIN_PASSWORD: 'adm' } });
-    for (let i = 0; i < 10; i++) a.login({ name: 'x', password: 'bad', ip: '9' });
-    assert.equal(a.login({ name: 'x', password: 'adm', ip: '9' }).status, 429);
-    assert.equal(a.login({ name: 'x', password: 'adm', ip: '8' }).ok, true);
+test('admin and crew passwords can be changed and reset', async () => {
+    const dir = tmp();
+    const a = createAuth({ dataDir: dir, env: { OFP_ADMIN_PASSWORD: 'adm', OFP_CREW_PASSWORD: 'crew' } });
+    const crew = await a.login({ name: 'S', password: 'crew', ip: '1' });
+    await a.setRolePassword('crew', 'newcrew');
+    assert.equal(a.session(reqWith(crew.cookie)), null);
+    assert.equal((await a.login({ name: 'S', password: 'crew', ip: '1' })).ok, false);
+    assert.equal((await a.login({ name: 'S', password: 'newcrew', ip: '1' })).role, 'crew');
+    await a.setRolePassword('admin', 'newadmin');
+    assert.equal((await a.login({ name: 'J', password: 'adm', ip: '1' })).ok, false);
+    assert.equal((await a.login({ name: 'J', password: 'newadmin', ip: '1' })).role, 'admin');
+    // a restart (new instance, same data folder) keeps them; resetting returns to the variable
+    const b = createAuth({ dataDir: dir, env: { OFP_ADMIN_PASSWORD: 'adm', OFP_CREW_PASSWORD: 'crew' } });
+    assert.equal((await b.login({ name: 'J', password: 'newadmin', ip: '2' })).role, 'admin');
+    b.clearRolePassword('admin');
+    assert.equal((await b.login({ name: 'J', password: 'adm', ip: '2' })).role, 'admin');
 });
 
-test('sessions expire', () => {
+test('too many wrong passwords are throttled', async () => {
+    const a = createAuth({ dataDir: tmp(), env: { OFP_ADMIN_PASSWORD: 'adm' } });
+    for (let i = 0; i < 5; i++) await a.login({ name: 'x', password: 'bad', ip: '9' });
+    assert.equal((await a.login({ name: 'x', password: 'adm', ip: '9' })).status, 429);
+    assert.equal((await a.login({ name: 'x', password: 'adm', ip: '8' })).ok, true);
+});
+
+test('sessions expire', async () => {
     let t = 0;
     const a = createAuth({ dataDir: tmp(), env: { OFP_ADMIN_PASSWORD: 'adm' }, now: () => t });
-    const adm = a.login({ name: 'J', password: 'adm', ip: '1' });
+    const adm = await a.login({ name: 'J', password: 'adm', ip: '1' });
     t = 31 * 24 * 3600 * 1000;
     assert.equal(a.session(reqWith(adm.cookie)), null);
 });
 
-test('activity log writes, filters and summarizes', () => {
+test('activity log writes, filters and summarizes', async () => {
     const log = createActivity(tmp());
     log.log({ type: 'project.update', actor: 'Sam', show: 'a', summary: 'cables +1' });
     log.log({ type: 'auth.login', actor: 'Jared' });
@@ -163,9 +181,29 @@ test('server: login gates everything, roles are enforced, patch is one show', as
     // a cross-site page can't write with a signed-in browser
     assert.equal((await call('PUT', `/api/projects/${id}`, { cookie: crew, body: {}, headers: { Origin: 'https://evil.example' } })).status, 403);
 
+    // admin changes the crew password from the admin page; the old one stops working
+    assert.equal((await call('POST', '/api/admin/passwords/crew', { cookie: crew, body: { password: 'zzzzzz' } })).status, 403);
+    assert.equal((await call('POST', '/api/admin/passwords/crew', { cookie: admin, body: { password: 'brandnew1' } })).status, 200);
+    assert.equal((await call('GET', '/api/projects', { cookie: crew })).status, 401);
+    assert.equal((await login('Sam', 'crew')).r.status, 401);
+    assert.equal((await login('Sam', 'brandnew1')).r.status, 200);
+    const adm2 = await call('POST', '/api/admin/passwords/admin', { cookie: admin, body: { password: 'newadmin1' } });
+    assert.equal(adm2.status, 200);
+    const keep = adm2.headers.get('set-cookie').split(';')[0];
+    assert.equal((await call('GET', '/api/admin/logs', { cookie: keep })).status, 200);
+    assert.equal((await call('GET', '/api/admin/logs', { cookie: admin })).status, 401);
+
     // turning it off signs the phone out
-    await call('DELETE', `/api/admin/access/${id}`, { cookie: admin });
+    await call('DELETE', `/api/admin/access/${id}`, { cookie: keep });
     assert.equal((await call('GET', `/api/projects/${id}`, { cookie: pc })).status, 401);
+
+    // security headers on everything, and guessing is slowed after 5 misses
+    const page = await call('GET', '/login');
+    assert.equal(page.headers.get('x-frame-options'), 'DENY');
+    assert.equal(page.headers.get('x-content-type-options'), 'nosniff');
+    assert.match(page.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+    for (let i = 0; i < 5; i++) await login('Eve', 'wrong-guess');
+    assert.equal((await login('Eve', 'brandnew1')).r.status, 429);
 });
 
 test('server: with no passwords set it behaves as before', async t => {
