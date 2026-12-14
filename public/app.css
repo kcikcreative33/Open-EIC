@@ -419,3 +419,6 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .fib-row b { font-size:17px; }
 .fib-row span { color:#b8b8b8; }
 #fq-more { align-self:flex-start; }
+.qk-btn.loc.plus { min-width:52px; font-size:26px; }
+.qk-add { display:flex; gap:6px; align-items:center; }
+.qk-add input { min-height:52px; font-size:16px; min-width:150px; }

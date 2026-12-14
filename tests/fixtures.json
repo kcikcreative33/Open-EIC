@@ -1,0 +1,804 @@
+{
+ "a": {
+  "name": "LED",
+  "locations": [
+   {
+    "id": "sr",
+    "name": "SR"
+   },
+   {
+    "id": "sl",
+    "name": "SL LED"
+   },
+   {
+    "id": "us",
+    "name": "Upstage LED"
+   },
+   {
+    "id": "srl",
+    "name": "SR LED"
+   }
+  ],
+  "cables": [
+   {
+    "id": "x1",
+    "name": "SR \u21c4 SL LED",
+    "kind": "tac",
+    "strands": 2,
+    "mode": "SM",
+    "grade": "OS2",
+    "unit": "ft",
+    "length": "",
+    "connA": "LC",
+    "connB": "",
+    "fromLoc": "sr",
+    "toLoc": "sl",
+    "labels": "colors",
+    "subunits": false,
+    "bad": [],
+    "notes": ""
+   },
+   {
+    "id": "x4",
+    "name": "SR \u21c4 Upstage LED",
+    "kind": "tac",
+    "strands": 2,
+    "mode": "SM",
+    "grade": "OS2",
+    "unit": "ft",
+    "length": "",
+    "connA": "LC",
+    "connB": "",
+    "fromLoc": "sr",
+    "toLoc": "us",
+    "labels": "colors",
+    "subunits": false,
+    "bad": [],
+    "notes": ""
+   },
+   {
+    "id": "x7",
+    "name": "SR \u21c4 SR LED",
+    "kind": "tac",
+    "strands": 2,
+    "mode": "SM",
+    "grade": "OS2",
+    "unit": "ft",
+    "length": "",
+    "connA": "LC",
+    "connB": "",
+    "fromLoc": "sr",
+    "toLoc": "srl",
+    "labels": "colors",
+    "subunits": false,
+    "bad": [],
+    "notes": ""
+   }
+  ],
+  "channels": [
+   {
+    "id": "x2",
+    "name": "SR H9 Card 1 OPT 1",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x1",
+    "assigned": [
+     1
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 1 OPT 1 (BiDi B)",
+    "bName": "sl CVT",
+    "bPort": "OPT 1 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x3",
+    "name": "SR H9 Card 1 OPT 2",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x1",
+    "assigned": [
+     2
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 1 OPT 2 (BiDi B)",
+    "bName": "sl CVT",
+    "bPort": "OPT 2 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x5",
+    "name": "SR H9 Card 2 OPT 1",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x4",
+    "assigned": [
+     1
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 2 OPT 1 (BiDi B)",
+    "bName": "us CVT",
+    "bPort": "OPT 1 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x6",
+    "name": "SR H9 Card 2 OPT 2",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x4",
+    "assigned": [
+     2
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 2 OPT 2 (BiDi B)",
+    "bName": "us CVT",
+    "bPort": "OPT 2 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x8",
+    "name": "SR H9 Card 3 OPT 1",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x7",
+    "assigned": [
+     1
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 3 OPT 1 (BiDi B)",
+    "bName": "srl CVT",
+    "bPort": "OPT 1 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x9",
+    "name": "SR H9 Card 3 OPT 2",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x7",
+    "assigned": [
+     2
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 3 OPT 2 (BiDi B)",
+    "bName": "srl CVT",
+    "bPort": "OPT 2 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   }
+  ]
+ },
+ "b": {
+  "name": "LED",
+  "locations": [
+   {
+    "id": "sr",
+    "name": "SR"
+   },
+   {
+    "id": "sl",
+    "name": "SL LED"
+   },
+   {
+    "id": "us",
+    "name": "Upstage LED"
+   },
+   {
+    "id": "srl",
+    "name": "SR LED"
+   },
+   {
+    "id": "truck",
+    "name": "Truck"
+   },
+   {
+    "id": "vv",
+    "name": "VV"
+   }
+  ],
+  "cables": [
+   {
+    "id": "x10",
+    "name": "SR \u21c4 SL LED",
+    "kind": "tac",
+    "strands": 2,
+    "mode": "SM",
+    "grade": "OS2",
+    "unit": "ft",
+    "length": "",
+    "connA": "LC",
+    "connB": "",
+    "fromLoc": "sr",
+    "toLoc": "sl",
+    "labels": "colors",
+    "subunits": false,
+    "bad": [],
+    "notes": ""
+   },
+   {
+    "id": "x13",
+    "name": "SR \u21c4 Upstage LED",
+    "kind": "tac",
+    "strands": 2,
+    "mode": "SM",
+    "grade": "OS2",
+    "unit": "ft",
+    "length": "",
+    "connA": "LC",
+    "connB": "",
+    "fromLoc": "sr",
+    "toLoc": "us",
+    "labels": "colors",
+    "subunits": false,
+    "bad": [],
+    "notes": ""
+   },
+   {
+    "id": "x16",
+    "name": "SR \u21c4 SR LED",
+    "kind": "tac",
+    "strands": 2,
+    "mode": "SM",
+    "grade": "OS2",
+    "unit": "ft",
+    "length": "",
+    "connA": "LC",
+    "connB": "",
+    "fromLoc": "sr",
+    "toLoc": "srl",
+    "labels": "colors",
+    "subunits": false,
+    "bad": [],
+    "notes": ""
+   },
+   {
+    "id": "x19",
+    "name": "Truck \u21c4 VV",
+    "kind": "tac",
+    "strands": 24,
+    "mode": "SM",
+    "grade": "OS2",
+    "unit": "ft",
+    "length": "",
+    "connA": "ST",
+    "connB": "",
+    "fromLoc": "truck",
+    "toLoc": "vv",
+    "labels": "colors",
+    "subunits": false,
+    "bad": [],
+    "notes": ""
+   }
+  ],
+  "channels": [
+   {
+    "id": "x11",
+    "name": "SR H9 Card 1 OPT 1",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x10",
+    "assigned": [
+     1
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 1 OPT 1 (BiDi B)",
+    "bName": "sl CVT",
+    "bPort": "OPT 1 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x12",
+    "name": "SR H9 Card 1 OPT 2",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x10",
+    "assigned": [
+     2
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 1 OPT 2 (BiDi B)",
+    "bName": "sl CVT",
+    "bPort": "OPT 2 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x14",
+    "name": "SR H9 Card 2 OPT 1",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x13",
+    "assigned": [
+     1
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 2 OPT 1 (BiDi B)",
+    "bName": "us CVT",
+    "bPort": "OPT 1 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x15",
+    "name": "SR H9 Card 2 OPT 2",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x13",
+    "assigned": [
+     2
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 2 OPT 2 (BiDi B)",
+    "bName": "us CVT",
+    "bPort": "OPT 2 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x17",
+    "name": "SR H9 Card 3 OPT 1",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x16",
+    "assigned": [
+     1
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 3 OPT 1 (BiDi B)",
+    "bName": "srl CVT",
+    "bPort": "OPT 1 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x18",
+    "name": "SR H9 Card 3 OPT 2",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x16",
+    "assigned": [
+     2
+    ],
+    "aName": "SR H9",
+    "aPort": "Card 3 OPT 2 (BiDi B)",
+    "bName": "srl CVT",
+    "bPort": "OPT 2 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x20",
+    "name": "Shed A TX 1",
+    "type": "sdi-12g",
+    "strands": 1,
+    "flow": "a2b",
+    "cableId": "x19",
+    "assigned": [
+     1
+    ],
+    "aName": "Shed A",
+    "aPort": "TX 1 (12G-SDI)",
+    "bName": "Shed B",
+    "bPort": "RX 1 (12G-SDI)",
+    "aSide": "",
+    "bSide": "",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x21",
+    "name": "Shed A RX 1",
+    "type": "sdi-12g",
+    "strands": 1,
+    "flow": "b2a",
+    "cableId": "x19",
+    "assigned": [
+     5
+    ],
+    "aName": "Shed A",
+    "aPort": "RX 1 (12G-SDI)",
+    "bName": "Shed B",
+    "bPort": "TX 1 (12G-SDI)",
+    "aSide": "",
+    "bSide": "",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x22",
+    "name": "Shed A TX 2",
+    "type": "sdi-12g",
+    "strands": 1,
+    "flow": "a2b",
+    "cableId": "x19",
+    "assigned": [
+     2
+    ],
+    "aName": "Shed A",
+    "aPort": "TX 2 (12G-SDI)",
+    "bName": "Shed B",
+    "bPort": "RX 2 (12G-SDI)",
+    "aSide": "",
+    "bSide": "",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x23",
+    "name": "Shed A RX 2",
+    "type": "sdi-12g",
+    "strands": 1,
+    "flow": "b2a",
+    "cableId": "x19",
+    "assigned": [
+     6
+    ],
+    "aName": "Shed A",
+    "aPort": "RX 2 (12G-SDI)",
+    "bName": "Shed B",
+    "bPort": "TX 2 (12G-SDI)",
+    "aSide": "",
+    "bSide": "",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x24",
+    "name": "Shed A TX 3",
+    "type": "sdi-12g",
+    "strands": 1,
+    "flow": "a2b",
+    "cableId": "x19",
+    "assigned": [
+     3
+    ],
+    "aName": "Shed A",
+    "aPort": "TX 3 (12G-SDI)",
+    "bName": "Shed B",
+    "bPort": "RX 3 (12G-SDI)",
+    "aSide": "",
+    "bSide": "",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x25",
+    "name": "Shed A RX 3",
+    "type": "sdi-12g",
+    "strands": 1,
+    "flow": "b2a",
+    "cableId": "x19",
+    "assigned": [
+     7
+    ],
+    "aName": "Shed A",
+    "aPort": "RX 3 (12G-SDI)",
+    "bName": "Shed B",
+    "bPort": "TX 3 (12G-SDI)",
+    "aSide": "",
+    "bSide": "",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x26",
+    "name": "Shed A TX 4",
+    "type": "sdi-12g",
+    "strands": 1,
+    "flow": "a2b",
+    "cableId": "x19",
+    "assigned": [
+     4
+    ],
+    "aName": "Shed A",
+    "aPort": "TX 4 (12G-SDI)",
+    "bName": "Shed B",
+    "bPort": "RX 4 (12G-SDI)",
+    "aSide": "",
+    "bSide": "",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x27",
+    "name": "Shed A RX 4",
+    "type": "sdi-12g",
+    "strands": 1,
+    "flow": "b2a",
+    "cableId": "x19",
+    "assigned": [
+     8
+    ],
+    "aName": "Shed A",
+    "aPort": "RX 4 (12G-SDI)",
+    "bName": "Shed B",
+    "bPort": "TX 4 (12G-SDI)",
+    "aSide": "",
+    "bSide": "",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x28",
+    "name": "Shed A Audio A",
+    "type": "audio",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x19",
+    "assigned": [
+     9
+    ],
+    "aName": "Shed A",
+    "aPort": "Audio A (BiDi A)",
+    "bName": "Shed B",
+    "bPort": "Audio B (BiDi B)",
+    "aSide": "A",
+    "bSide": "B",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x29",
+    "name": "Shed A Audio B",
+    "type": "audio",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x19",
+    "assigned": [
+     10
+    ],
+    "aName": "Shed A",
+    "aPort": "Audio B (BiDi B)",
+    "bName": "Shed B",
+    "bPort": "Audio A (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x30",
+    "name": "Shed A Network A",
+    "type": "sfp-bidi",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x19",
+    "assigned": [
+     11
+    ],
+    "aName": "Shed A",
+    "aPort": "Network A (BiDi A \u00b7 LC \u2192 ST)",
+    "bName": "Shed B",
+    "bPort": "Network B (BiDi B \u00b7 LC \u2192 ST)",
+    "aSide": "A",
+    "bSide": "B",
+    "aConv": "",
+    "bConv": "",
+    "color": "blue"
+   },
+   {
+    "id": "x31",
+    "name": "Shed A Network B",
+    "type": "sfp-bidi",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x19",
+    "assigned": [
+     12
+    ],
+    "aName": "Shed A",
+    "aPort": "Network B (BiDi B \u00b7 LC \u2192 ST)",
+    "bName": "Shed B",
+    "bPort": "Network A (BiDi A \u00b7 LC \u2192 ST)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x32",
+    "name": "Shed A HUT 1",
+    "type": "camera",
+    "strands": 2,
+    "flow": "straight",
+    "cableId": "x19",
+    "assigned": [
+     13,
+     14
+    ],
+    "aName": "Shed A",
+    "aPort": "HUT 1",
+    "bName": "Shed B",
+    "bPort": "HUT 1",
+    "aSide": "",
+    "bSide": "",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x33",
+    "name": "Shed A HUT 2",
+    "type": "camera",
+    "strands": 2,
+    "flow": "straight",
+    "cableId": "x19",
+    "assigned": [
+     15,
+     16
+    ],
+    "aName": "Shed A",
+    "aPort": "HUT 2",
+    "bName": "Shed B",
+    "bPort": "HUT 2",
+    "aSide": "",
+    "bSide": "",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   },
+   {
+    "id": "x34",
+    "name": "Shed A HUT 3",
+    "type": "camera",
+    "strands": 2,
+    "flow": "straight",
+    "cableId": "x19",
+    "assigned": [
+     17,
+     18
+    ],
+    "aName": "Shed A",
+    "aPort": "HUT 3",
+    "bName": "Shed B",
+    "bPort": "HUT 3",
+    "aSide": "",
+    "bSide": "",
+    "aConv": "",
+    "bConv": "",
+    "color": ""
+   }
+  ]
+ },
+ "c": {
+  "name": "LED",
+  "locations": [
+   {
+    "id": "a",
+    "name": "A"
+   },
+   {
+    "id": "b",
+    "name": "B"
+   }
+  ],
+  "cables": [
+   {
+    "id": "x35",
+    "name": "a \u21c4 b",
+    "kind": "tac",
+    "strands": 2,
+    "mode": "SM",
+    "grade": "OS2",
+    "unit": "ft",
+    "length": "",
+    "connA": "LC",
+    "connB": "",
+    "fromLoc": "a",
+    "toLoc": "b",
+    "labels": "colors",
+    "subunits": false,
+    "bad": [],
+    "notes": ""
+   }
+  ],
+  "channels": [
+   {
+    "id": "x36",
+    "name": "H5 Card 1 OPT 1",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x35",
+    "assigned": [
+     1
+    ],
+    "aName": "H5",
+    "aPort": "Card 1 OPT 1 (BiDi B)",
+    "bName": "CVT",
+    "bPort": "OPT 1 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   },
+   {
+    "id": "x37",
+    "name": "H5 Card 1 OPT 2",
+    "type": "led",
+    "strands": 1,
+    "flow": "bidi",
+    "cableId": "x35",
+    "assigned": [
+     2
+    ],
+    "aName": "H5",
+    "aPort": "Card 1 OPT 2 (BiDi B)",
+    "bName": "CVT",
+    "bPort": "OPT 2 (BiDi A)",
+    "aSide": "B",
+    "bSide": "A",
+    "aConv": "",
+    "bConv": "",
+    "color": "purple"
+   }
+  ]
+ }
+}

@@ -80,37 +80,9 @@ View › Copy Phone View Link gives the address to open on a phone.
    strands on that fiber (a pair starts on an odd strand) and keeps them.
    Name what it plugs into at each end of the fiber, and the port.
 
-4. **Devices** – place your gear at a location: a single channel (an AJA
-   FiDO, a BiDi SFP, a generic SDI ST or LC module) or a fiber group of ports
-   (a camera shed or rack panel, built in the order its panel reads: say
-   TX 1, RX 1 … TX 4, RX 4 (12G-SDI), Audio A and B on audio-over-fiber
-   units, Network A and B on BiDi SFPs behind an ST panel, and camera units).
-   **Device library** in the menu bar browses them by maker and category
-   and builds your own: name, maker, model, category, single or multimode,
-   and each port's signal, way (TX out of the device, RX in, BiDi, or a
-   duplex pair), panel connector and the gear's connector behind it. BiDi
-   optics and converters come in pairs, so a BiDi port is an **A** or a
-   **B** end, read from its name ("NET B 2" is a B end). A BiDi SFP or
-   audio-over-fiber port is always BiDi, so pick the signal and the rest
-   follows. SDI ports can be 12G-SDI or 3G-SDI: a run is named by its
-   slower end, so it reads 12G-SDI only when both ends are 12G (a 3G truck
-   to a 12G shed is 3G-SDI). Built in: the SDI Box 12G and SDI Box 3G, 8 ×
-   SDI each way on ST. The library lives in `data/library.json`.
-5. **Runs** – **Connect devices** joins a device to its twin at another
-   location: each TX meets the matching RX, and a BiDi A end meets a B end
-   (one shed's Network A meets the other shed's Network B). Every BiDi end
-   is marked A or B on the drawing and the strand map, and a run with an A
-   at both ends is flagged in Issues.
-   **Single run** adds one add-on run either way, to a device port or to an
-   open end (a patch, the truck).
-6. **The fiber is added for you** – one fiber per pair of locations, sized
-   to the strands the runs need (an 18-strand shed to its twin is a 24), its ends
-   the connector most ports use (ST, LC…), a converter noted where a port
-   differs. Strands are numbered device by device: TX first, then RX, then
-   BiDi, then pairs on odd strands, each device starting on a fresh pair,
-   and a run keeps its strands when others are added. Add your own fiber
-   between two locations and the runs use it instead; if it's full it says
-   so rather than splitting.
+4. **Name the ends** – each channel names what it plugs into at each end
+   of the fiber, and the port. Strands are handed out per fiber, so adding
+   another fiber between two locations gives you more room.
 
 Drag a channel onto another on the diagram or the strand map to swap their
 strands, or onto a spare strand on the strand map to move it there. Marking
@@ -118,10 +90,6 @@ a strand bad moves only the channel on it. "Re-pack every fiber" lays every
 fiber out again from strand 1 in channel order. A duplex pair transmits on
 its odd strand at the fiber's A end, so at the far end it is listed the
 other way round (TX/RX flip between ends).
-
-## NovaStar LED
-
-The library has the NovaStar H5 (three H_16xRJ45+2xfiber sending cards, Card 1–3 OPT 1–2) and H9 (five of those cards), and the CVT4K-S (OPT 1–2, with OPT 3–4 as their backups) and CVT10-S (OPT 1, OPT 2 backup) fiber converters. Every OPT holds a BiDi SFP on one LC strand: the H5/H9 take the purple B end, the CVTs the blue A end. Connecting an H5 to a CVT pairs Card 1 OPT 1 with OPT 1 and Card 1 OPT 2 with OPT 2; backup ports start unticked. Delete the OPT ports of cards that aren't fitted.
 
 ## Patch mode
 
@@ -175,7 +143,6 @@ Every change saves itself about a quarter second later; the menu bar shows "Savi
 | D | Place a device |
 | C | Connect two devices |
 | R | Add a single run |
-| L | Device library |
 | ? | Show the shortcuts |
 | Esc | Close a window or popup |
 
