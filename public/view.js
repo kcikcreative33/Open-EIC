@@ -28,6 +28,7 @@ function sw(n, c) {
 function render() {
     const P = project;
     $('#name').textContent = P.name || 'Fiber patch';
+    if (P.id) $('#pm').href = `/p/${encodeURIComponent(P.id)}`;
     document.title = `${P.name || 'Fiber'} · patch`;
     const locs = P.locations || [];
     if (!locs.some(l => l.id === here)) here = locs[0]?.id || '';

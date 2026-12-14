@@ -15,6 +15,7 @@ body { margin:0; background:var(--panel2); color:var(--text); font:15px/1.35 -ap
 header { position:sticky; top:0; z-index:5; background:linear-gradient(#3a3a3a,#323232); border-bottom:2px solid var(--accent); padding:10px 16px 10px; padding-top:max(10px, env(safe-area-inset-top)); }
 .title { display:flex; align-items:center; gap:8px; }
 .title h1 { margin:0; font-size:17px; font-weight:700; flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.pm { display:block; margin-top:8px; text-align:center; text-decoration:none; font-weight:800; letter-spacing:.06em; font-size:15px; padding:11px 12px; border-radius:6px; color:#fff; background:var(--accent); border:1px solid #8f1218; }
 .live { font-size:11px; color:var(--faint); white-space:nowrap; }
 .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--bad); margin-right:4px; }
 .dot.on { background:var(--ok); box-shadow:0 0 6px var(--ok); }
@@ -49,6 +50,7 @@ label.chk { display:flex; gap:6px; align-items:center; font-size:13px; color:var
 <body>
 <header>
   <div class="title"><h1 id="name">Fiber patch</h1><span class="live"><span class="dot" id="dot"></span><span id="ago">connecting…</span></span></div>
+  <a class="pm" id="pm" href="/patch">PATCH MODE</a>
   <div class="lbl">I'm standing at</div>
   <div class="locs" id="locs"></div>
   <input type="search" id="q" placeholder="Find a signal, device or colour">
