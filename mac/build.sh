@@ -29,7 +29,7 @@ cp "$WORK/icon.png" "$ROOT/public/app-icon.png"
 swiftc -O -o "$APP/Contents/MacOS/Open EIC" "$ROOT/mac/main.swift" -framework AppKit -framework WebKit
 
 # the planner and Node
-cp -R "$ROOT/public" "$ROOT/server.js" "$ROOT/package.json" "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES" "$APP/Contents/Resources/app/"
+cp -R "$ROOT/public" "$ROOT/server.js" "$ROOT/auth.js" "$ROOT/activity.js" "$ROOT/package.json" "$ROOT/LICENSE" "$ROOT/THIRD-PARTY-NOTICES" "$APP/Contents/Resources/app/"
 cp "$NODE_BIN" "$APP/Contents/Resources/node"
 chmod +x "$APP/Contents/Resources/node"
 
