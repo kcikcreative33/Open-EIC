@@ -286,7 +286,7 @@ function renderView() {
     issuesTab.innerHTML = `Issues${result.problems.length ? `<span class="badge" style="${errs ? '' : 'background:#9a6a00'}">${result.problems.length}</span>` : ''}`;
     const v = $('#view');
     if (tab === 'diagram') {
-        const onlyConn = localGet('ofp.onlyConnected', '1') === '1';
+        const onlyConn = localGet('ofp.onlyConnected', '0') === '1';
         v.innerHTML = `<label class="dg-opts noprint"><span><input type="checkbox" id="only-conn"${onlyConn ? ' checked' : ''}> Show only connected</span><span style="color:#909090">Off: every strand of every fiber shows, and a free one can be clicked to add a channel there.</span></label>`
             + (project.channels.length ? '<p class="draw-hint noprint">Click a strand or port to move it, mark it bad or add a barrel there; a fiber\'s label to edit or renumber it, a device to change it. Drag one channel onto another to swap.</p>' : '')
             + renderDiagram(project, result, { all: !onlyConn });
@@ -569,8 +569,8 @@ function quickChannelForm(at) {
         <div class="qk-route" id="qk-route"></div>
         <div class="qk-row" id="qk-ab"></div>
         <div class="qk-ends">
-          <div><div class="qk-h" id="qk-la"></div><input type="text" name="aName" placeholder="Device (blank: the place)"><input type="text" name="aPort" placeholder="Port (blank: next free)"></div>
-          <div><div class="qk-h" id="qk-lb"></div><input type="text" name="bName" placeholder="Device (blank: the place)"><input type="text" name="bPort" placeholder="Port (blank: next free)"></div>
+          <div><div class="qk-h" id="qk-la"></div><input type="text" name="aPort" placeholder="Port (blank: next free, e.g. TX 1)"><input type="text" name="aSig" placeholder="Signal, e.g. SW DA 23 (M/E 3)"></div>
+          <div><div class="qk-h" id="qk-lb"></div><input type="text" name="bPort" placeholder="Port (blank: next free, e.g. RX 1)"><input type="text" name="bSig" placeholder="Signal, e.g. Multiview for Lighting"></div>
         </div>
         <div class="qk-ends">
           <div><div class="qk-h">Name (optional)</div><input type="text" name="name" placeholder="e.g. Cam 1, Program return"></div>
@@ -615,7 +615,7 @@ function quickChannelForm(at) {
             draw(root);
         });
     };
-    openModal('New channel', html, root => {
+    openModal('Add signal', html, root => {
         const k = kind();
         if (st.from === st.to) { toast('Pick two different places.'); return false; }
         const name = val(root, 'name');
@@ -633,7 +633,8 @@ function quickChannelForm(at) {
             }
             return `${pre} ${n + 1}`;
         };
-        const fromDev = val(root, 'aName') || locName(st.from).toUpperCase(), toDev = val(root, 'bName') || locName(st.to).toUpperCase();
+        const fromDev = locName(st.from).toUpperCase(), toDev = locName(st.to).toUpperCase();
+        const sigF = val(root, 'aSig'), sigT = val(root, 'bSig');
         const dev = { from: [fromDev, val(root, 'aPort') || (prefix && nextPort(st.from, fromDev, prefix[0]))],
             to: [toDev, val(root, 'bPort') || (prefix && nextPort(st.to, toDev, prefix[1]))] };
         const step = (v, i) => (st.count > 1 && /\d+$/.test(v) ? v.replace(/\d+$/, m => String(+m + i)) : v);
@@ -653,6 +654,10 @@ function quickChannelForm(at) {
                     name: st.count > 1 ? `${name || k.label} ${i + 1}` : (name || `${k.label} ${project.channels.length + 1}`) };
                 if (li === 0) { ch[eP + 'Name'] = dev.from[0]; ch[eP + 'Port'] = step(dev.from[1], i); }
                 if (li === legs.length - 1) { ch[eQ + 'Name'] = dev.to[0]; ch[eQ + 'Port'] = step(dev.to[1], i); }
+                // the signal typed for each end: what feeds it, or where it goes
+                const sig = (e, v) => { if (v) applyPatch(ch, { [e === inputEnd(ch) ? 'patchIn' : 'patchOut']: st.count > 1 ? step(v, i) : v }); };
+                if (li === 0) sig(eP, sigF);
+                if (li === legs.length - 1) sig(eQ, sigT);
                 if (k.ab) { ch[eP + 'Side'] = sideF; ch[eQ + 'Side'] = sideT; }
                 project.channels.push(ch);
                 recompute();
@@ -667,6 +672,153 @@ function quickChannelForm(at) {
         changed();
     }, wire);
     $('#modal-back .modal').classList.add('wide');
+}
+
+// ---- touch forms: locations, show info, + ADD FIBER -------------------------
+const COMMON_LOCS = ['Truck', 'FOH', 'Stage Left', 'Stage Right', 'Upstage', 'Shed', 'Monitor World', 'Video World', 'Broadcast', 'Green Room'];
+function locationsForm(first) {
+    const list = project.locations.map(l => ({ ...l }));
+    const html = `<div class="full qk">
+        ${first ? '<p class="hint" style="font-size:15px;margin:0">Start with every place your fiber runs between. Tap to add, tap a name to rename it.</p>' : ''}
+        <div class="qk-h">Locations</div><div class="qk-locs" id="lc-list"></div>
+        <div class="qk-h">Tap to add</div><div class="qk-row" id="lc-common"></div>
+        <div class="qk-add"><input type="text" id="lc-new" placeholder="Type another place, e.g. Video Village"><button type="button" class="qk-btn sm on" id="lc-add"><b>+ Add</b></button></div>
+      </div>`;
+    const wire = root => {
+        const draw = () => {
+            root.querySelector('#lc-list').innerHTML = list.length ? list.map((l, i) => `<div class="qk-loc"><input data-i="${i}" value="${esc(l.name)}"><button type="button" class="qk-x" data-del="${i}" title="Remove">✕</button></div>`).join('')
+                : '<span class="hint">None yet.</span>';
+            root.querySelector('#lc-common').innerHTML = COMMON_LOCS.filter(n => !list.some(l => l.name.toLowerCase() === n.toLowerCase()))
+                .map(n => `<button type="button" class="qk-btn sm" data-common="${esc(n)}"><b>+ ${esc(n)}</b></button>`).join('');
+        };
+        const add = n => { n = String(n || '').trim(); if (n && !list.some(l => l.name.toLowerCase() === n.toLowerCase())) list.push({ id: uid(), name: n, where: '' }); draw(); };
+        root.addEventListener('click', e => {
+            const b = e.target.closest('button'); if (!b) return;
+            if (b.dataset.common) add(b.dataset.common);
+            else if (b.dataset.del != null) {
+                const l = list[+b.dataset.del];
+                if (project.cables.some(c => c.fromLoc === l.id || c.toLoc === l.id) && !confirm(`Fiber runs to ${l.name}. Remove it anyway?`)) return;
+                list.splice(+b.dataset.del, 1); draw();
+            } else if (b.id === 'lc-add') { const inp = root.querySelector('#lc-new'); add(inp.value); inp.value = ''; inp.focus(); }
+        });
+        root.addEventListener('input', e => { if (e.target.dataset.i != null) list[+e.target.dataset.i].name = e.target.value; });
+        root.querySelector('#lc-new').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(e.target.value); e.target.value = ''; } });
+        draw();
+    };
+    openModal(first ? 'Where does your fiber run?' : 'Locations', html, root => {
+        const typed = root.querySelector('#lc-new').value.trim();
+        if (typed && !list.some(l => l.name.toLowerCase() === typed.toLowerCase())) list.push({ id: uid(), name: typed, where: '' });
+        const gone = new Set(project.locations.map(l => l.id).filter(id => !list.some(l => l.id === id)));
+        project.locations = list.filter(l => l.name.trim()).map(l => ({ ...l, name: l.name.trim() }));
+        project.cables.forEach(c => { if (gone.has(c.fromLoc)) c.fromLoc = ''; if (gone.has(c.toLoc)) c.toLoc = ''; });
+        changed();
+        if (first && project.locations.length > 1) setTimeout(() => fiberQuickForm(), 50);
+    }, wire);
+    $('#modal-back .modal').classList.add('wide');
+    if (first) $('#modal-ok').textContent = 'Next: add fiber';
+}
+
+function showInfoForm() {
+    const p = project;
+    const fields = [['name', 'Show / project name'], ['venue', 'Venue'], ['date', 'Date'], ['company', 'Company (Property of)'], ['companyLine', 'Company web / phone'],
+        ['designer', 'Designer'], ['projectManager', 'Project manager'], ['drafter', 'Drafter'], ['engineer', 'Engineer'], ['revision', 'Revision, e.g. 1.1'],
+        ['sheetPrefix', 'Sheet number prefix, e.g. 3.'], ['notes', 'Notes']];
+    const html = fields.map(([k, label]) => `<label class="f${k === 'name' || k === 'notes' ? ' full' : ''}"><span>${label}</span><input type="text" name="${k}" value="${esc(p[k] || '')}"></label>`).join('')
+        + (p.locations.length || p.cables.length ? '' : '<div class="full"><button type="button" class="btn btn-sm" id="si-demo">Fill with a demo show</button></div>');
+    openModal('Show info', html, root => {
+        for (const [k] of fields) p[k] = val(root, k);
+        if (!p.name) p.name = 'Untitled show';
+        changed();
+    }, root => { const d = root.querySelector('#si-demo'); if (d) d.onclick = () => { closeModal(); fillDemo(); }; });
+}
+
+// + ADD FIBER: tap the two places, the kind, the ends and the strand count.
+const FIBER_KINDS = ['tac', 'opticalcon-duo', 'opticalcon-quad', 'smpte', 'mtp', 'breakout'];
+const FIBER_ENDS = ['ST', 'LC duplex', 'SC duplex', 'opticalCON DUO', 'opticalCON QUAD', 'MTP / MPO-12', 'SMPTE 304M (LEMO 3K.93C)'];
+function fiberQuickForm(preset = {}) {
+    if (project.locations.length < 2) { toast('Add at least two locations first.'); return locationsForm(true); }
+    const st = { from: preset.fromLoc || project.locations[0].id, to: preset.toLoc || project.locations[1].id,
+        kind: localGet('ofp.fiberKind', 'tac'), strands: +localGet('ofp.fiberStrands', '24') || 24, conn: localGet('ofp.fiberConn', 'ST'), mode: 'SM' };
+    const locBtns = (which, sel, skip) => project.locations.filter(l => l.id !== skip).map(l =>
+        `<button type="button" class="qk-btn loc${l.id === sel ? ' on' : ''}" data-${which}="${esc(l.id)}"><b>${esc(l.name)}</b></button>`).join('');
+    const nextName = () => { const n = project.cables.filter(c => c.kind === st.kind).length; return `${kindOf(st.kind).short} ${String.fromCharCode(65 + n % 26)}`; };
+    const html = `<div class="full qk">
+        <div class="qk-route" id="fq-route"></div>
+        <div class="qk-h">Fiber</div><div class="qk-row" id="fq-kind"></div>
+        <div class="qk-h">Strands</div><div class="qk-row" id="fq-n"></div>
+        <div class="qk-h">Ends</div><div class="qk-row" id="fq-conn"></div>
+        <div class="qk-h">Mode</div><div class="qk-row" id="fq-mode"></div>
+        <div class="qk-two"><div><div class="qk-h">Name</div><input type="text" name="name" id="fq-name"></div>
+          <div><div class="qk-h">Length (ft, optional)</div><input type="number" name="length" min="0" placeholder="500"></div></div>
+        <button type="button" class="btn btn-sm" id="fq-more">More options…</button>
+      </div>`;
+    const draw = root => {
+        root.querySelector('#fq-route').innerHTML = `
+            <div class="qk-side from"><div class="qk-h">From</div><div class="qk-row">${locBtns('from', st.from, st.to)}</div></div>
+            <div class="qk-mid"><div class="qk-h">&nbsp;</div><b style="font-size:28px;color:#888">⇄</b></div>
+            <div class="qk-side to"><div class="qk-h">To</div><div class="qk-row">${locBtns('to', st.to, st.from)}</div></div>`;
+        root.querySelector('#fq-kind').innerHTML = FIBER_KINDS.map(id => `<button type="button" class="qk-btn sm${id === st.kind ? ' on' : ''}" data-kind="${id}"><b>${esc(kindOf(id).short)}</b></button>`).join('');
+        root.querySelector('#fq-n').innerHTML = kindOf(st.kind).counts.map(n => `<button type="button" class="qk-btn sm${n === st.strands ? ' on' : ''}" data-n="${n}"><b>${n}</b></button>`).join('');
+        root.querySelector('#fq-conn').innerHTML = FIBER_ENDS.map(x => `<button type="button" class="qk-btn sm${x === st.conn ? ' on' : ''}" data-conn="${esc(x)}"><b>${esc(x.replace(/ \(.*\)$/, ''))}</b></button>`).join('');
+        root.querySelector('#fq-mode').innerHTML = Object.entries(MODES).map(([k, v]) => `<button type="button" class="qk-btn sm${k === st.mode ? ' on' : ''}" data-mode="${k}"><b>${esc(v)}</b></button>`).join('');
+        const nm = root.querySelector('#fq-name'); if (!nm.dataset.typed) nm.value = nextName();
+    };
+    const wire = root => {
+        draw(root);
+        root.querySelector('#fq-name').addEventListener('input', e => { e.target.dataset.typed = '1'; });
+        root.addEventListener('click', e => {
+            const b = e.target.closest('button'); if (!b) return;
+            const d = b.dataset;
+            if (d.from) st.from = d.from;
+            else if (d.to) st.to = d.to;
+            else if (d.kind) {
+                st.kind = d.kind; const k = kindOf(d.kind);
+                if (!k.counts.includes(st.strands)) st.strands = k.counts.includes(k.strands) ? k.strands : k.counts[0];
+                if (k.ends) st.conn = k.ends;
+            }
+            else if (d.n) st.strands = +d.n;
+            else if (d.conn) st.conn = d.conn;
+            else if (d.mode) st.mode = d.mode;
+            else if (b.id === 'fq-more') { closeModal(); return cableForm(null, { fromLoc: st.from, toLoc: st.to, kind: st.kind, strands: st.strands, connA: st.conn, mode: st.mode }); }
+            else return;
+            draw(root);
+        });
+    };
+    openModal('Add fiber', html, root => {
+        if (st.from === st.to) { toast('Pick two different places.'); return false; }
+        localSet('ofp.fiberKind', st.kind); localSet('ofp.fiberStrands', String(st.strands)); localSet('ofp.fiberConn', st.conn);
+        project.cables.push({ id: uid(), name: val(root, 'name') || nextName(), kind: st.kind, strands: st.strands, mode: st.mode,
+            grade: (GRADES[st.mode] || [])[0] || '', unit: 'ft', length: val(root, 'length'), connA: st.conn, connB: '',
+            fromLoc: st.from, toLoc: st.to, labels: 'colors', subunits: false, bad: [], notes: '' });
+        changed();
+        toast('Fiber added: tap a strand on the sheet to put a signal on it.');
+    }, wire);
+    $('#modal-back .modal').classList.add('wide');
+    $('#modal-ok').textContent = 'Add fiber';
+}
+
+// Every fiber, to edit or remove (the side panel's fiber list, as a popup).
+function fibersForm() {
+    const html = `<div class="full fib-list">${project.cables.length ? project.cables.map(c => {
+        const used = Object.keys(result.usage[c.id] || {}).length;
+        return `<div class="fib-row"><div class="grow"><b>${esc(c.name || cableTitle(c))}</b><br><span>${esc([cableTitle(c), connectorText(c), `${locName(c.fromLoc)} ⇄ ${locName(c.toLoc)}`, `${used}/${c.strands} used`].filter(Boolean).join(' · '))}</span></div>
+            <button type="button" class="qk-btn sm" data-edit="${esc(c.id)}"><b>Edit</b></button><button type="button" class="qk-btn sm" data-del="${esc(c.id)}"><b>✕</b></button></div>`;
+    }).join('') : '<span class="hint">No fiber yet. Tap + ADD FIBER.</span>'}</div>`;
+    openModal('Fibers', html, () => {}, root => {
+        root.addEventListener('click', e => {
+            const b = e.target.closest('button'); if (!b) return;
+            if (b.dataset.edit) { closeModal(); cableForm(project.cables.find(c => c.id === b.dataset.edit)); }
+            else if (b.dataset.del) {
+                const on = project.channels.filter(x => x.cableId === b.dataset.del);
+                if (!confirm(on.length ? `Remove this fiber and its ${on.length} signal${on.length > 1 ? 's' : ''}?` : 'Remove this fiber?')) return;
+                on.forEach(ch => removeChain(ch));
+                project.cables = project.cables.filter(x => x.id !== b.dataset.del);
+                changed(); closeModal(); fibersForm();
+            }
+        });
+    });
+    $('#modal-back .modal').classList.add('wide');
+    $('#modal-ok').textContent = 'Done';
 }
 
 function channelForm(ch, at, full) {
@@ -1829,7 +1981,13 @@ $('#btn-new').onclick = async () => {
     if (name == null) return;
     const p = await api('POST', '/api/projects', { project: emptyProject(name || 'Untitled show') });
     await loadProjects(p.id);
+    locationsForm(true);
 };
+$('#btn-add-fiber').onclick = () => fiberQuickForm();
+$('#btn-add-signal').onclick = () => (project.cables.length || project.locations.length > 1 ? quickChannelForm() : fiberQuickForm());
+$('#btn-locations').onclick = () => locationsForm(!project.locations.length);
+$('#btn-show-info').onclick = () => showInfoForm();
+$('#btn-fibers').onclick = () => fibersForm();
 $('#btn-delete').onclick = async () => {
     if (!confirm(`Delete "${project.name}"? It moves to the data/trash folder.`)) return;
     await api('DELETE', `/api/projects/${project.id}`);

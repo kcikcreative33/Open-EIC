@@ -128,7 +128,10 @@ function sections(project, result, opts = {}) {
     }
     // Every strand, not only the connected ones: a spare row per free strand
     // (a bad one says so), to click a new channel onto.
-    if (opts.all) for (const c of project.cables || []) {
+    // A fiber with nothing on it yet always shows its strands, so a new
+    // fiber lands on the sheet ready to click channels onto.
+    for (const c of project.cables || []) {
+        if (!opts.all && Object.keys((result.usage && result.usage[c.id]) || {}).length) continue;
         if (!L.loc[c.fromLoc] || !L.loc[c.toLoc]) continue;
         const [left, right] = locOrder.indexOf(c.fromLoc) <= locOrder.indexOf(c.toLoc) ? [c.fromLoc, c.toLoc] : [c.toLoc, c.fromLoc];
         const key = `${left}|${right}`;
@@ -316,7 +319,7 @@ export function renderDiagram(project, result, opts = {}) {
             <p class="caption">These channels are left off the drawing until they have strands. They do not print.</p></div></section>`;
     }
     if (!html) {
-        html = sheet(project, 'Fiber', '1', `<p class="caption">Nothing to draw yet. Add locations, the fiber cables between them, then a channel for each signal on a fiber. Strands are assigned automatically.</p>`);
+        html = sheet(project, 'Fiber', '1', `<p class="caption">Nothing to draw yet. Tap LOCATIONS to add the places your fiber runs between, then + ADD FIBER. A new fiber shows every strand here: tap one to put a signal on it.</p>`);
     }
     return html;
 }
