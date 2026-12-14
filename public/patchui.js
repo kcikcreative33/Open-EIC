@@ -2,10 +2,20 @@
 // pick the end you're standing at, then step through that end's patches one
 // at a time. Each end of a channel is checked off on its own, so one person
 // can patch each end at once.
-import {
+import { strandColorWords,
     patchOrder, inputEnd, linkEndAtCableEnd, connectorAt, converterText, strandName, strandSwatch, strandRole,
-    channelTypeOf, cableTitle, lengthText, esc, endPatched, patchKey,
+    channelTypeOf, cableTitle, lengthText, esc as escRaw, shedWord, endPatched, patchKey, FIBER_COLORS, joinedEnd, barrelNames,
 } from './shared.js';
+// Everything on paper goes through here, so a HUT always prints as a SHED.
+const esc = s => escRaw(shedWord(s));
+
+// "Plug TAC 24 Red Fiber 7 (red) into CORE SWITCH SFP 1": the colour said
+// the way the strand reads ("blue", "orange with black tracer", "blue unit,
+// orange"), or '' on a cable labelled in numbers.
+const inkOn = hex => {
+    const v = parseInt(hex.slice(1), 16), r = v >> 16, g = (v >> 8) & 255, b = v & 255;
+    return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#111' : '#fff';
+};
 
 const CSS = `
 .pu { color:var(--pu-text,#f0f0f0); font:15px/1.35 -apple-system,'Segoe UI',system-ui,sans-serif; display:flex; flex-direction:column; min-height:100%; }
@@ -27,7 +37,7 @@ const CSS = `
 .pu-bar { height:5px; background:rgba(255,255,255,.08); }
 .pu-bar i { display:block; height:100%; background:#1a9a48; transition:width .2s; }
 .pu-head { font-size:12px; color:#a8a8a8; text-transform:uppercase; letter-spacing:.07em; }
-.pu-name { font-size:22px; font-weight:800; margin:2px 0 14px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+.pu-name { font-size:15px; font-weight:700; color:#bdbdbd; margin:2px 0 10px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
 .pu-done { font-size:12px; background:#1a9a48; color:#fff; padding:3px 10px; border-radius:10px; letter-spacing:.05em; }
 .pu-here { background:#2a2a2a; border:2px solid #555; border-radius:10px; padding:16px; }
 .pu-here.ok { border-color:#1a9a48; background:#1f3325; }
@@ -47,6 +57,16 @@ const CSS = `
 .pu-foot button { font-size:17px; font-weight:700; padding:15px 6px; border-radius:8px; }
 .pu-foot button:disabled { opacity:.35; cursor:default; }
 .pu-foot .go { background:#1a9a48; border-color:#0f6e31; color:#fff; }
+.pu-do { display:flex; flex-direction:column; gap:12px; }
+.pu-step { display:flex; gap:12px; align-items:flex-start; }
+.pu-step > i { flex:none; width:38px; height:38px; border-radius:7px; border:1px solid rgba(255,255,255,.45); margin-top:2px; }
+.pu-step p { margin:0; font-size:22px; line-height:1.3; font-weight:400; color:#d8d8d8; }
+.pu-step p b { color:#fff; font-weight:800; }
+.pu-step p .to { color:#fff; font-weight:900; text-transform:uppercase; letter-spacing:.02em; }
+.pu-step p .col { display:inline-block; font-size:16px; font-weight:800; padding:1px 9px 2px; border-radius:6px; vertical-align:3px; border:1px solid rgba(255,255,255,.35); }
+.pu-step p em { display:inline-block; font-style:normal; font-size:13px; font-weight:800; letter-spacing:.06em; padding:2px 8px; border-radius:5px; background:#555; color:#fff; vertical-align:4px; }
+.pu-here.ok .pu-step p { color:#9fd8ad; }
+.pu-sub { font-size:12px; color:#a0a0a0; margin-top:12px; }
 .pu-empty { color:#a0a0a0; text-align:center; padding:40px 10px; }
 .pu-hint { font-size:11px; color:#909090; text-align:center; padding:0 16px 10px; }
 `;
@@ -122,7 +142,46 @@ export function mountPatch(root, opts) {
         const done = doneAt(chs, ce), mine = endPatched(ch, le), farDone = endPatched(ch, fe);
         const conv = converterText(ch, c, le);
         const [fk, flabel, fph] = le === inputEnd(ch) ? ['patchIn', 'Input signal', 'e.g. Cam 1 ISO'] : ['patchOut', 'Output destination', 'e.g. LED wall SL'];
-        const strands = asg.strands.map((s, i) => `<div>${sw(s, c)}${esc(strandName(s, c))}${asg.strands.length > 1 || ch.flow !== 'a2b' ? ` <em>${esc(strandRole(ch, i, le))}</em>` : ''}</div>`).join('');
+        const cname = c.name || cableTitle(c);
+        const target = (le, i) => {
+            const dev = (le === 'a' ? ch.aName : ch.bName) || '', port = (le === 'a' ? ch.aPort : ch.bPort) || '';
+            return [dev, port].filter(Boolean).join(' ') || ch.name || 'the device';
+        };
+        const showRole = asg.strands.length > 1 || ch.flow !== 'a2b';
+        const plug = (s, i, end, short) => {
+            const sv = strandSwatch(s, c), words = strandColorWords(s, c);
+            const pill = words ? ` <span class="col" style="background:${sv.base};color:${inkOn(sv.base)}">${esc(words)}</span>` : '';
+            const role = showRole ? ` <em>${esc(strandRole(ch, i, end))}</em>` : '';
+            return short
+                ? `Fiber <b>${esc(String(s))}</b>${words ? ` (${esc(words)})` : ''} → <b>${esc(target(end).toUpperCase())}</b>${showRole ? ` ${esc(strandRole(ch, i, end))}` : ''}`
+                : `<div class="pu-step">${sw(s, c)}<p>Plug <b>${esc(cname)}</b> Fiber <b>${esc(String(s))}</b>${pill} into <span class="to">${esc(target(end))}</span>${role}</p></div>`;
+        };
+        const pillOf = (s, cab) => {
+            const sv = strandSwatch(s, cab), words = strandColorWords(s, cab);
+            return words ? ` <span class="col" style="background:${sv.base};color:${inkOn(sv.base)}">${esc(words)}</span>` : '';
+        };
+        const bars = end => (R().barrels ? R().barrels.at(ch.id, end) : []);
+        const side = (r, end) => {
+            const mine = r.ends[0][0] === ch.id && r.ends[0][1] === end;
+            return mine ? { s: r.strand, c: r.cable, s2: r.strand2, c2: r.cable2 } : { s: r.strand2, c: r.cable2, s2: r.strand, c2: r.cable };
+        };
+        const barSteps = (end, short) => {
+            const rows = bars(end);
+            if (!rows.length) return '';
+            if (rows[0].kind === 'join') return rows.map(r => {
+                const x = side(r, end), n2 = x.c2.name || cableTitle(x.c2);
+                return short ? `Fiber <b>${esc(String(x.s))}</b> → barrel <b>${esc(r.n)}</b> → <b>${esc(n2)}</b> Fiber <b>${esc(String(x.s2))}</b>`
+                    : `<div class="pu-step">${sw(x.s, c)}<p>Barrel <b>${esc(cname)}</b> Fiber <b>${esc(String(x.s))}</b>${pillOf(x.s, c)} to <b>${esc(n2)}</b> Fiber <b>${esc(String(x.s2))}</b>${pillOf(x.s2, x.c2)} <em>${esc(r.n)}</em></p></div>`;
+            }).join(short ? '<br>' : '');
+            const conv = end === 'a' ? ch.aConv : ch.bConv, out = String(rows[0].out).replace(/ duplex$/, '');
+            const lines = rows.map(r => short ? `Fiber <b>${esc(String(r.strand))}</b> → barrel <b>${esc(r.n)}</b>`
+                : `<div class="pu-step">${sw(r.strand, c)}<p>Plug <b>${esc(cname)}</b> Fiber <b>${esc(String(r.strand))}</b>${pillOf(r.strand, c)} into barrel <b>${esc(r.n)}</b> <em>${esc(r.type)}</em></p></div>`);
+            const then = conv ? `the <b>${esc(out)} → ${esc(String(conv).replace(/ duplex$/, ''))} jumper</b> from ${rows.length > 1 ? 'the barrels' : 'the barrel'} into <span class="to">${esc(target(end))}</span>`
+                : `<span class="to">${esc(target(end))}</span> into ${rows.length > 1 ? 'the barrels' : 'the barrel'}`;
+            return lines.join(short ? '<br>' : '') + (short ? ` → <b>${esc(target(end).toUpperCase())}</b>` : `<div class="pu-step"><i style="background:#b07d00"></i><p>Then plug ${then}</p></div>`);
+        };
+        const steps = barSteps(le) || asg.strands.map((s, i) => plug(s, i, le)).join('');
+        const farSteps = barSteps(fe, true) || asg.strands.map((s, i) => plug(s, i, fe, true)).join('<br>');
         root.innerHTML = `<div class="pu">${nav(`PATCH MODE · ${esc(here.toUpperCase())}`,
                 '<button class="pu-crumb" data-pu="fibers">‹ Fibers</button><button class="pu-crumb" data-pu="ends">‹ Ends</button>')}
             <div class="pu-bar"><i style="width:${(done / n) * 100}%"></i></div>
@@ -130,14 +189,11 @@ export function mountPatch(root, opts) {
               <div class="pu-head">${esc(c.name || cableTitle(c))} · at the ${esc(here)} end · ${at + 1} of ${n} · ${done} done</div>
               <div class="pu-name">${esc(ch.name || 'Channel')}${mine ? '<span class="pu-done">✓ PATCHED HERE</span>' : ''}</div>
               <div class="pu-here${mine ? ' ok' : ''}">
-                <div class="dev">${esc((le === 'a' ? ch.aName : ch.bName) || '—')}</div>
-                <div class="port">${esc((le === 'a' ? ch.aPort : ch.bPort) || ch.name || '')}</div>
-                <div class="conn">Fiber end ${esc(connectorAt(c, ce) || '—')}${conv ? ` · converter ${esc(conv)}` : ''} · ${esc(channelTypeOf(ch.type).short)}</div>
-                <div class="pu-st">${strands}</div>
+                <div class="pu-do">${steps}</div>
+                <div class="pu-sub">Fiber end ${esc(connectorAt(c, ce) || '—')}${conv ? ` · converter ${esc(conv)}` : ''} · ${esc(channelTypeOf(ch.type).short)}</div>
                 <label>${flabel}<input data-pu-field="${fk}" value="${esc(ch[fk] || '')}" placeholder="${fph}" autocomplete="off" enterkeyhint="done"></label>
               </div>
-              <div class="pu-far">Far end, ${esc(there)}: <b>${esc((fe === 'a' ? ch.aName : ch.bName) || '—')}</b> · ${esc((fe === 'a' ? ch.aPort : ch.bPort) || '')}
-                ${farDone ? ' · <span class="tick">✓ patched there</span>' : ' · not patched there yet'}</div>
+              <div class="pu-far">Other end, ${esc(there)}${farDone ? ' · <span class="tick">✓ patched there</span>' : ' · not patched there yet'}<br>${farSteps}</div>
             </div>
             ${opts.hint ? `<div class="pu-hint">${opts.hint}</div>` : ''}
             <div class="pu-foot">
@@ -160,9 +216,12 @@ export function mountPatch(root, opts) {
         if (k === 'skip') return go(at + 1);
         if (!ch) return draw();
         const le = linkEnd(ch, st.end);
-        if (k === 'unmark') { opts.save(ch.id, { [patchKey(le)]: false }); return draw(); }
+        // A barrel joins two fibers: patching it patches both channels' ends.
+        const partner = joinedEnd(P(), R(), ch, le);
+        const mark = v => { opts.save(ch.id, { [patchKey(le)]: v }); if (partner) opts.save(partner.ch.id, { [patchKey(partner.le)]: v }); };
+        if (k === 'unmark') { mark(false); return draw(); }
         if (k === 'done') {
-            if (!endPatched(ch, le)) { opts.save(ch.id, { [patchKey(le)]: true }); if (navigator.vibrate) navigator.vibrate(30); }
+            if (!endPatched(ch, le)) { mark(true); if (navigator.vibrate) navigator.vibrate(30); }
             else if (at >= chs.length - 1) { st.cable = ''; st.end = ''; st.ch = ''; return draw(); }
             if (at < chs.length - 1) st.ch = chs[at + 1].id;
             return draw();

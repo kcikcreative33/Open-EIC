@@ -2,10 +2,13 @@
 // pages: a landscape sheet with a title block across the top, the FIBER
 // diagram (one row per link, the pair flipped at the far end), then FIBER
 // (CONT.) with a strand map per cable and the fiber cable pull list.
-import {
+import { flowOf, strandColorWords,
     strandName, swatchHTML, strandsAtEnd, strandRole, cableTitle,
-    connectorText, lengthText, MODES, channelTypeOf, linkEndAtCableEnd, esc, converterText, patchSignal, endPatched,
+    connectorText, lengthText, MODES, channelTypeOf, linkEndAtCableEnd, esc as escRaw, shedWord, converterText, patchSignal, endPatched,
+    barrelNames, throughEnd, inputEnd,
 } from './shared.js';
+// Everything on paper goes through here, so a HUT always prints as a SHED.
+const esc = s => escRaw(shedWord(s));
 
 export function lookup(project) {
     const byId = list => Object.fromEntries((list || []).map(x => [x.id, x]));
@@ -48,6 +51,8 @@ function callout(n, title, caption) {
 // ---- diagram ---------------------------------------------------------------
 function nameBox(row, end, side) {
     const ch = row.link;
+    if (row.spare) return `<div class="box ${side} spare"><span>spare</span></div>`;
+    if (row.bar && row.bar[end].some(r => r.kind === 'join')) return `<div class="box ${side} barrel" title="${esc(ch.name || '')} · barrel panel ${esc(row.bar[end][0].locName || '')}"><b>⊂⊃&nbsp;Barrel</b></div>`;
     const name = (end === 'a' ? ch.aName : ch.bName) || '';
     return `<div class="box ${side}" data-box="${esc(ch.id)}" data-end="${end}" title="Click to change this device"><b>${esc(name || ch.name || '—')}</b></div>`;
 }
@@ -56,7 +61,7 @@ function nameBox(row, end, side) {
 // the pair crosses over (1 Blue, 2 Orange  ->  2 Orange, 1 Blue).
 function strandBox(link, asg, cable, end, far) {
     let order = [...asg.strands];
-    if (far && (link.flow || 'duplex') === 'duplex') {
+    if (far && flowOf(link) === 'duplex') {
         order = [];
         for (let i = 0; i < asg.strands.length; i += 2) order.push(...asg.strands.slice(i, i + 2).reverse());
     }
@@ -64,9 +69,44 @@ function strandBox(link, asg, cable, end, far) {
         `<div class="st">${swatchHTML(s, cable)}${esc(strandName(s, cable))}${endPatched(link, end) ? '<b class="ok" title="Patched at this end">✓</b>' : ''}</div>`).join('')}</div>`;
 }
 
+const L_cable = (project, id) => (project.cables || []).find(c => c.id === id);
+const barsAt = (result, id, le, L) => (result.barrels ? result.barrels.at(id, le) : []).map(r => Object.assign(r, { locName: (L.loc[r.loc] || {}).name || '' }));
+
+// What a barreled end says in the converter column: "→ TAC24 Red 7, 8 →
+// SR CVT4k OPT 1" through to another fiber, or "LC–LC barrel → ST jumper".
+function barrelText(project, result, row, end) {
+    const rows = row.bar ? row.bar[end] : [];
+    if (!rows.length) return '';
+    const r = rows[0], link = row.link;
+    if (r.kind === 'join') {
+        const mine = r.ends[0][0] === link.id && r.ends[0][1] === end;
+        const other = mine ? r.cable2 : r.cable;
+        // "Barrel from TAC A #1 (blue)": the fiber and strand on the far side of the barrel
+        const nums = rows.map(x => (mine ? x.strand2 : x.strand));
+        const strandTxt = nums.map(n => { const w = strandColorWords(n, other); return `#${n}${w ? ` (${w})` : ''}`; }).join(', ');
+        return `⊂⊃ Barrel from ${other.name || cableTitle(other)} ${strandTxt}`;
+    }
+    const conv = end === 'a' ? link.aConv : link.bConv;
+    return `⊂⊃ ${barrelNames(rows)} ${r.type} barrel${conv ? ` → ${String(r.out).replace(/ duplex$/, '')}→${String(conv).replace(/ duplex$/, '')} jumper` : ''}`;
+}
+
+// "Barrel: TAC B 5 (slate) to TAC A 9 (yellow)": the strands either side of a
+// barrel, read left to right as the sheet reads (the far fiber first on the left).
+function barrelJoinLabel(row, end, side) {
+    const rows = row.bar[end].filter(x => x.kind === 'join');
+    const one = (cab, n) => { const w = strandColorWords(n, cab); return `${cab.name || cableTitle(cab)} ${n}${w ? ` (${w})` : ''}`; };
+    const mineFirst = x => x.ends[0][0] === row.link.id && x.ends[0][1] === end;
+    // one line per strand pair: each strand here meets one strand there
+    return rows.map(x => {
+        const here = one(mineFirst(x) ? x.cable : x.cable2, mineFirst(x) ? x.strand : x.strand2);
+        const there = one(mineFirst(x) ? x.cable2 : x.cable, mineFirst(x) ? x.strand2 : x.strand);
+        return side === 'l' ? `${there} to ${here}` : `${here} to ${there}`;
+    });
+}
+
 // One sheet per pair of locations; left is the pair's first-made location.
 // Rows run in fiber order, then strand order, as the patch sheet reads.
-function sections(project, result) {
+function sections(project, result, opts = {}) {
     const L = lookup(project);
     const locOrder = (project.locations || []).map(l => l.id);
     const cableOrder = (project.cables || []).map(c => c.id);
@@ -81,8 +121,26 @@ function sections(project, result) {
         if (!pairs.has(key)) pairs.set(key, { left, right, rows: [] });
         const leftEnd = la === left ? 'a' : 'b';
         const rightEnd = leftEnd === 'a' ? 'b' : 'a';
-        const nameAt = end => ((end === 'a' ? link.aName : link.bName) || '').trim().toLowerCase() || `#${link.id}`;
-        pairs.get(key).rows.push({ link, asg, leftEnd, rightEnd, ld: nameAt(leftEnd), rd: nameAt(rightEnd), cab: asg.cableId });
+        const bar = { a: barsAt(result, link.id, 'a', L), b: barsAt(result, link.id, 'b', L) };
+        const nameAt = end => (bar[end].some(r => r.kind === 'join') ? `#barrel|${link.id}` : '')
+            || ((end === 'a' ? link.aName : link.bName) || '').trim().toLowerCase() || `#${link.id}`;
+        pairs.get(key).rows.push({ link, asg, leftEnd, rightEnd, ld: nameAt(leftEnd), rd: nameAt(rightEnd), cab: asg.cableId, bar });
+    }
+    // Every strand, not only the connected ones: a spare row per free strand
+    // (a bad one says so), to click a new channel onto.
+    if (opts.all) for (const c of project.cables || []) {
+        if (!L.loc[c.fromLoc] || !L.loc[c.toLoc]) continue;
+        const [left, right] = locOrder.indexOf(c.fromLoc) <= locOrder.indexOf(c.toLoc) ? [c.fromLoc, c.toLoc] : [c.toLoc, c.fromLoc];
+        const key = `${left}|${right}`;
+        if (!pairs.has(key)) pairs.set(key, { left, right, rows: [] });
+        const used = (result.usage && result.usage[c.id]) || {};
+        const bad = new Set((c.bad || []).map(Number));
+        const leftEnd = c.fromLoc === left ? 'a' : 'b', rightEnd = leftEnd === 'a' ? 'b' : 'a';
+        for (let st = 1; st <= c.strands; st++) {
+            if (used[st]) continue;
+            pairs.get(key).rows.push({ spare: true, bad: bad.has(st), link: { id: `spare:${c.id}:${st}`, strands: 1, flow: 'a2b' },
+                asg: { cableId: c.id, strands: [st] }, leftEnd, rightEnd, ld: '#spare', rd: '#spare', cab: c.id, bar: null });
+        }
     }
     const out = [...pairs.values()].sort((x, y) =>
         locOrder.indexOf(x.left) - locOrder.indexOf(y.left) || locOrder.indexOf(x.right) - locOrder.indexOf(y.right));
@@ -129,7 +187,7 @@ const strandsOf = sec => sec.rows.reduce((n, r) => n + r.asg.strands.length, 0);
 function breakouts(secs) {
     const hubsOf = sec => {
         if (strandsOf(sec) > SHORT) return [];
-        const one = k => { const v = new Set(sec.rows.map(r => r[k])); return v.size === 1 ? [...v][0] : null; };
+        const one = k => { const v = new Set(sec.rows.map(r => r[k])); const x = v.size === 1 ? [...v][0] : null; return x && !x.startsWith('#') ? x : null; };
         return [one('ld') && { side: 'l', key: `${sec.left}|${one('ld')}` }, one('rd') && { side: 'r', key: `${sec.right}|${one('rd')}` }].filter(Boolean);
     };
     const count = new Map();
@@ -153,18 +211,19 @@ function breakouts(secs) {
     return out;
 }
 
+const convHead = (sec, side) => (!hasConv(sec, side) ? '' : sec.rows.some(r => r.bar && r.bar[side === 'left' ? r.leftEnd : r.rightEnd].length) ? 'Barrel / converter' : 'Converter');
 const hasConv = (sec, side) => sec.rows.some(r => {
     const end = side === 'left' ? r.leftEnd : r.rightEnd;
-    return end === 'a' ? r.link.aConv : r.link.bConv;
+    return (end === 'a' ? r.link.aConv : r.link.bConv) || (r.bar && r.bar[end].length);
 });
 
 // Columns: device | port | at the left | cable | at the right | port | device,
 // a device box spanning all of its rows.
-export function renderDiagram(project, result) {
+export function renderDiagram(project, result, opts = {}) {
     const L = lookup(project);
     let html = '';
     let n = 0;
-    for (const sec of sections(project, result)) {
+    for (const sec of sections(project, result, opts)) {
         n++;
         const ln = (L.loc[sec.left] || {}).name || '?';
         const rn = sec.breakout ? 'far end' : (L.loc[sec.right] || {}).name || '?';
@@ -178,7 +237,7 @@ export function renderDiagram(project, result) {
         };
         const row0 = 2;
         let cells = '';
-        for (const [start, k] of spans('ld')) cells += `<div class="dg-dev" style="grid-column:1;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].leftEnd, 'l')}</div>`;
+        for (const [start, k, key] of spans('ld')) if (!String(key).startsWith('#barrel')) cells += `<div class="dg-dev" style="grid-column:1;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].leftEnd, 'l')}</div>`;
         // one cable bubble per fiber, its channels fanning in from both sides
         // (drawFans draws the lines once the sheet is on screen)
         for (const [start, k, cid] of spans('cab')) {
@@ -191,35 +250,59 @@ export function renderDiagram(project, result) {
             cells += `<div class="dg-cell cab fan" data-sec="${n}" data-start="${start}" data-count="${k}" style="grid-column:5;grid-row:${row0 + start} / span ${k}">
                 <svg class="fan-lines" aria-hidden="true"></svg><span class="pill${split ? ' warn' : ''}" data-pill="${esc(cid)}" title="Click to change this fiber">${esc(pill)}${tally ? `<b class="tally${done === ends ? ' all' : ''}">${esc(tally)}</b>` : ''}</span></div>`;
         }
-        for (const [start, k] of spans('rd')) cells += `<div class="dg-dev" style="grid-column:9;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].rightEnd, 'r')}</div>`;
-        sec.rows.forEach(({ link, asg, leftEnd, rightEnd }, i) => {
+        for (const [start, k, key] of spans('rd')) if (!String(key).startsWith('#barrel')) cells += `<div class="dg-dev" style="grid-column:9;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].rightEnd, 'r')}</div>`;
+        sec.rows.forEach((row, i) => {
+            const { link, asg, leftEnd, rightEnd } = row;
             const c = L.cable[asg.cableId];
             const r = row0 + i;
-            const port = end => esc((end === 'a' ? link.aPort : link.bPort) || link.name || '')
-                + (patchSignal(link, end) ? ` <b class="sig">${esc(patchSignal(link, end))}</b>` : '');
+            if (row.spare) {
+                const s0 = asg.strands[0];
+                const cell = (col, inner = '', extra = '') => `<div class="dg-cell sp${row.bad ? ' bad' : ''}" data-spare="${esc(c.id)}:${s0}" ${extra} title="${row.bad ? 'Marked bad' : 'Free strand: click to add a channel here'}" style="grid-column:${col};grid-row:${r}">${inner}</div>`;
+                const sb = `<div class="strands"><div class="st">${swatchHTML(s0, c)}${esc(strandName(s0, c))}${row.bad ? ' <b class="badx">✕ bad</b>' : ''}</div></div>`;
+                cells += cell(2, row.bad ? '' : '<span class="add">+ add</span>') + cell(3)
+                    + cell(4, sb, `data-sec="${n}" data-side="l" data-row="${i}"`) + cell(6, sb, `data-sec="${n}" data-side="r" data-row="${i}"`)
+                    + cell(7) + cell(8, row.bad ? '' : '<span class="add">+ add</span>');
+                return;
+            }
+            const joined = end => row.bar && row.bar[end].some(x => x.kind === 'join');
+            // what feeds it or where it goes, typed right here (patch mode fills the same)
+            const sigIn = end => {
+                const v = patchSignal(link, end), src = end === inputEnd(link);
+                return `<input class="sig-in${v ? ' has' : ''}" data-sig="${esc(link.id)}|${end}" value="${esc(v)}" placeholder="+" title="${src ? 'Add the source: what feeds it here' : 'Add the destination: where it goes here'}" size="${v ? v.length + 1 : 1}">`;
+            };
+            const port = end => (joined(end) ? `⊂⊃ ${esc(barrelNames(row.bar[end]))}` : esc((end === 'a' ? link.aPort : link.bPort) || link.name || '') + ' ' + sigIn(end));
             const d = `data-ch="${esc(link.id)}" draggable="true" title="${esc([link.name, channelTypeOf(link.type).short, 'drag onto another channel to swap'].filter(Boolean).join(' · '))}"`;
             const conv = (end, col) => {
-                const t = converterText(link, c, end);
-                return `<div class="dg-cell ch${t ? ' ext' : ''}" ${d} style="grid-column:${col};grid-row:${r}">${t ? `<span class="conv">${esc(t)}</span>` : ''}</div>`;
+                const b = barrelText(project, result, row, end);
+                const t = b || converterText(link, c, end);
+                return `<div class="dg-cell ch${t ? ' ext' : ''}" ${d} style="grid-column:${col};grid-row:${r}">${t ? `<span class="conv${b ? ' bar' : ''}">${esc(t)}</span>` : ''}</div>`;
             };
-            cells += `
+            // a barrel through to another fiber is one box over the device,
+            // port and barrel columns: "Barrel: TAC B 5 (slate) to TAC A 9 (yellow)"
+            const merged = (end, col, side) => `<div class="dg-dev bar-join${endPatched(link, end) ? ' pt' : ''}" ${d} style="grid-column:${col} / span 3;grid-row:${r}"><div class="box ${side} barrel"><b>⊂⊃ Barrel:</b>${barrelJoinLabel(row, end, side).map(t => `<span>${esc(t)}</span>`).join('')}</div></div>`;
+            const leftCells = joined(leftEnd) ? merged(leftEnd, 1, 'l') : `
                 <div class="dg-cell ch${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span></div>
-                ${conv(leftEnd, 3)}
-                <div class="dg-cell ch${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="l" data-row="${i}" style="grid-column:4;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
-                <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="r" data-row="${i}" style="grid-column:6;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
+                ${conv(leftEnd, 3)}`;
+            const rightCells = joined(rightEnd) ? merged(rightEnd, 7, 'r') : `
                 ${conv(rightEnd, 7)}
                 <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} style="grid-column:8;grid-row:${r}"><span class="port">${port(rightEnd)}</span></div>`;
+            cells += `
+                ${leftCells}
+                <div class="dg-cell ch${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="l" data-row="${i}" style="grid-column:4;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
+                <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="r" data-row="${i}" style="grid-column:6;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
+                ${rightCells}`;
         });
-        const body = `<div class="dg">
-              <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">${hasConv(sec, 'left') ? 'Converter' : ''}</div><div class="dg-h">At the ${up(ln)}</div><div class="dg-h">Cable</div>
-              <div class="dg-h">At the ${up(rn)}</div><div class="dg-h">${hasConv(sec, 'right') ? 'Converter' : ''}</div><div class="dg-h">Port</div><div class="dg-h">${sec.breakout ? 'DEVICE' : up(rn)}</div>
+        const body = `<div class="dg${sec.rows.length > 8 ? ' dense' : ''}">
+              <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">${convHead(sec, 'left')}</div><div class="dg-h">At ${up(ln)}</div><div class="dg-h">Cable</div>
+              <div class="dg-h">At ${up(rn)}</div><div class="dg-h">${convHead(sec, 'right')}</div><div class="dg-h">Port</div><div class="dg-h">${sec.breakout ? 'DEVICE' : up(rn)}</div>
               ${cells}
             </div>
-            ${callout(n, `Fiber · ${ln} to ${rWhere}${sec.breakout ? ' · breakouts' : ''}${sec.part ? ` · ${sec.part}` : ''}`, sec.breakout
-                ? `Short fibers fanning out from one device, one bubble per fiber. One row per channel.`
-                : 'One row per channel. Dashed: a converter at the fiber end. A duplex pair flips between its ends.')}`;
-        html += sheet(project, 'Fiber', `${project.sheetPrefix || ''}${n}`, body);
+            `;
+        
+        html += sheet(project, `Fiber · ${ln} to ${rWhere}${sec.breakout ? ' · breakouts' : ''}${sec.part ? ` · ${sec.part}` : ''}`, `${project.sheetPrefix || ''}${n}`, body);
     }
+
+    html += renderBarrels(project, result, n);
 
     const unassigned = (project.channels || []).filter(l => !result.assignments[l.id]);
     if (unassigned.length) {
@@ -327,7 +410,7 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
             }
             const part = chunks > 1 ? ` · STRANDS ${lo}–${hi}` : '';
             pages.push({ blocks: [{ rows: rowCount + 2, html: `<h3 class="map-h">${up(cableHeading(c))}${part}</h3>
-                <table class="map"><tr><th>At the ${up(an)}</th><th>Port</th><th>${up(bn)}</th><th>At the ${up(bn)}</th></tr>${rows}</table>` }] });
+                <table class="map"><tr><th>At ${up(an)}</th><th>Port</th><th>${up(bn)}</th><th>At ${up(bn)}</th></tr>${rows}</table>` }] });
         }
     }
 
@@ -385,7 +468,7 @@ export function drawFans(root) {
     // Sizes are kept in cqw (hundredths of the sheet's width) so the same
     // fit holds when the sheet is printed at a different size.
     for (const dg of root.querySelectorAll('.dg')) {
-        dg.style.width = ''; dg.style.transform = ''; dg.style.marginBottom = ''; dg.style.marginLeft = '';
+        dg.style.width = ''; dg.style.transform = ''; dg.style.marginBottom = ''; dg.style.marginLeft = ''; dg.style.rowGap = '';
         const sheet = dg.closest('.sheet');
         // 1cqw is a hundredth of the sheet's content box (inside its padding)
         const sc = sheet && getComputedStyle(sheet);
@@ -399,18 +482,24 @@ export function drawFans(root) {
         const below = [...main.children].filter(x => x !== dg && x.classList.contains('callout'))
             .reduce((n, x) => n + x.offsetHeight + parseFloat(getComputedStyle(x).marginTop), 0);
         const roomH = sheet.clientWidth * 8.5 / 11 - parseFloat(sc.paddingTop) - parseFloat(sc.paddingBottom)
-            - (tb ? tb.offsetHeight : 0) - parseFloat(ps.paddingTop) - parseFloat(ps.paddingBottom) - below;
+            - (tb ? tb.offsetHeight : 0) - parseFloat(ps.paddingTop) - parseFloat(ps.paddingBottom) - below
+            - sheet.clientWidth * 8.5 / 11 * 0.08; // a strip at the bottom is kept for notes
         dg.style.width = 'max-content';
         // tracks can run past the grid's own box, so take the wider of the two
         const natural = Math.max(dg.getBoundingClientRect().width, dg.scrollWidth);
         const tall = dg.offsetHeight;
-        const k = Math.min(1, room / natural, roomH > 0 ? roomH / tall : 1);
-        if (k >= 0.995) { dg.style.width = ''; continue; }
-        dg.style.width = `${natural / unit}cqw`;
-        dg.style.transform = `scale(${k})`;
+        // grow small sheets and shrink full ones, so the drawing always fills the page
+        const k = Math.min(1.6, room / natural, roomH > 0 ? roomH / tall : 1.6);
+        // scaled, it still reaches both edges of the sheet: the cable column
+        // takes up the slack
+        dg.style.width = Math.abs(k - 1) < 0.005 ? '' : `${room / k / unit}cqw`;
+        if (Math.abs(k - 1) >= 0.005) dg.style.transform = `scale(${k})`;
+        // when the width is what holds it back, spread the rows out so the
+        // drawing still runs down to the notes strip at the bottom
+        const rows = getComputedStyle(dg).gridTemplateRows.split(' ').length;
+        const slack = roomH - dg.offsetHeight * k;
+        if (roomH > 0 && slack > 4 && rows > 12) dg.style.rowGap = `${slack / k / (rows - 1) / unit}cqw`;
         dg.style.marginBottom = `${-dg.offsetHeight * (1 - k) / unit}cqw`;
-        // shrunk to fit the height, it sits in the middle of the sheet
-        if (room - natural * k > 2) dg.style.marginLeft = `${(room - natural * k) / 2 / unit}cqw`;
     }
     for (const cell of root.querySelectorAll('.dg-cell.fan')) {
         const svg = cell.querySelector('svg.fan-lines'), pill = cell.querySelector('.pill');
@@ -439,4 +528,39 @@ export function drawFans(root) {
             }
         }
     }
+}
+
+// ---- barrels -----------------------------------------------------------------
+// One sheet per location with barrels: its barrel panel, barrel by barrel,
+// so the crew there can couple every line from one page.
+export function renderBarrels(project, result, n0 = 0) {
+    if (!result.barrels) return '';
+    const L = lookup(project);
+    let html = '', n = n0;
+    const st = (s, c) => `${swatchHTML(s, c)}${esc(strandName(s, c))}`;
+    const devAt = (ch, le) => [le === 'a' ? ch.aName : ch.bName, le === 'a' ? ch.aPort : ch.bPort].filter(Boolean).join(' ');
+    for (const loc of project.locations || []) {
+        const rows = result.barrels.byLoc.get(loc.id);
+        if (!rows || !rows.length) continue;
+        n++;
+        const body = rows.map(r => {
+            const cname = c => esc(c.name || cableTitle(c));
+            let out, line;
+            if (r.kind === 'join') {
+                out = `${cname(r.cable2)} ${st(r.strand2, r.cable2)}`;
+                const a = throughEnd(project, result, r.ch, r.le === 'a' ? 'b' : 'a');
+                const b = throughEnd(project, result, r.other, r.ole === 'a' ? 'b' : 'a');
+                line = `<b>${esc(r.ch.name || '')}</b><br>${esc(devAt(a.ch, a.le) || '—')} → ${esc(devAt(b.ch, b.le) || '—')}`;
+            } else {
+                const conv = r.le === 'a' ? r.ch.aConv : r.ch.bConv;
+                out = conv ? `${esc(String(r.out).replace(/ duplex$/, ''))} → ${esc(String(conv).replace(/ duplex$/, ''))} jumper` : 'straight to the gear';
+                line = `<b>${esc(r.ch.name || '')}</b><br>${esc(devAt(r.ch, r.le) || '—')}`;
+            }
+            return `<tr><td><b>${esc(r.n)}</b></td><td>${cname(r.cable)} ${st(r.strand, r.cable)}</td><td>${esc(r.type)}</td><td>${out}</td><td>${line}</td></tr>`;
+        }).join('');
+        const tbl = `<table class="map barrels"><tr><th>Barrel</th><th>Fiber in</th><th>Barrel</th><th>Out to</th><th>Line, end to end</th></tr>${body}</table>
+`;
+        html += sheet(project, `Barrel panel · ${loc.name}`, `${project.sheetPrefix || ''}${n}`, tbl);
+    }
+    return html;
 }

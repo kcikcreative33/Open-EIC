@@ -10,33 +10,12 @@ fiber diagram and a strand-by-strand patch sheet in the TIA-598 colour code
 black tracer). Anyone on the same network can open a live, read-only phone
 view and see the patch from whichever end they are standing at.
 
-## Get it
-
-**Mac app (easiest):** on the [Releases](https://github.com/kcikcreative33/Open-EIC/releases) page,
-download **Open-EIC-…-macOS-universal.dmg** (works on Apple silicon and
-Intel Macs), open it and drag **Open EIC.app** onto Applications. Nothing else is needed: Node is bundled inside.
-
-**Any computer, from source:**
-
-1. Install **Node.js 18 or newer** from [nodejs.org](https://nodejs.org).
-   Nothing else is needed (no `npm install`).
-2. On the [Releases](https://github.com/kcikcreative33/Open-EIC/releases)
-   page, download **Source code (zip)** and unzip it (or use the green
-   **Code** button › **Download ZIP**).
-3. Start it:
-   - **Mac:** double-click **Open EIC.command**.
-   - **Windows / Linux:** open a terminal in the unzipped folder and run
-     `npm start`.
-4. Open http://localhost:8640 in your browser. **Fill with a demo show**
-   shows a finished patch.
-
-**If macOS won't open it** ("can't be opened" or "unidentified developer"):
-right-click the app or **Open EIC.command**, choose **Open**, then **Open**
-again. Or go to System Settings › Privacy & Security and click
-**Open Anyway** next to the message about Open EIC. You only need to do
-this once.
-
 ## Run it
+
+Needs Node.js 18 or newer, nothing else (no `npm install`).
+
+- Double-click **Open EIC.command**, or
+- `npm start` and open http://localhost:8640
 
 The menu bar shows the phone-view address on your network
 (`http://<this-computer>:8640/view`). Editing works only on the computer
@@ -47,12 +26,8 @@ deleted ones move to `data/trash`.
 
 ## Mac app
 
-The Mac app on the Releases page is a native Mac window around the
-planner, with Node bundled inside so it runs on its own. Each published release gets a universal .dmg
-(Apple silicon and Intel) built by GitHub Actions. To build it
-yourself, run `mac/build.sh` (needs the Xcode command line tools); it makes
-**dist/Open EIC.app** with your Mac's Node inside, so it runs on Macs with
-the same chip (Apple silicon or Intel) as the one that built it. Opening
+`mac/build.sh` builds **dist/Open EIC.app**: a native Mac window around the
+planner, with this Mac's Node bundled inside so it runs on its own. Opening
 it starts the planner and its phone view; quitting stops both. Projects live
 in `~/Library/Application Support/Open EIC` (File › Show Projects Folder).
 View › Copy Phone View Link gives the address to open on a phone.
@@ -122,6 +97,29 @@ The green **PATCH MODE** button (or P) asks **which fiber**, then **which end yo
 Type the **input signal** (at the sending end) or **output destination** (at the receiving end) if you like; they print next to the ports. Patched ends turn green with a ✓ on their own side of the diagram, strand map, printout and phone view, and each fiber's label counts them ("3/4 ends patched", "✓ all patched").
 
 **📱 Phone** in Patch mode shows a QR code to `/patch` on your network: the same fiber → end → patch flow on a phone. Phones may only check off patches and type those two notes; every other change still needs the computer running Open EIC. The QR code is drawn locally (bundled [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator), MIT), so it works on a show network with no internet.
+
+## Barrels
+
+A barrel can go on either end of any channel (**Barrel at …** in the
+channel editor: pick the connector on its out side; ST on one side and LC
+on the other is a hybrid barrel). Add a **Converter** on the same end and
+it prints as the jumper from the barrel to the gear ("ST–ST barrel → ST→LC
+jumper"). **Barrel through to** couples the end to another channel at the
+same place, so a line runs on: FOH to the truck on one fiber, barreled
+there onto the fiber out to SR. Each strand meets the one that carries it
+on (TX into the strand that sends onward), and the line keeps its devices
+end to end. Every location's barrels sit on a barrel panel numbered B1,
+B2…; the fiber sheet shows **BARREL PANEL** at a coupled end, and each
+location with barrels gets a **Barrels** sheet listing them. Patch mode
+says it plainly: "Barrel **TAC 12 FOH** Fiber **3** (green) to
+**TAC24 Red** Fiber **1** (blue)", and patching a barrel checks off both
+fibers' ends.
+
+## Show only connected
+
+Untick **Show only connected** above the diagram and every strand of every
+fiber shows, free ones as spare rows (bad ones crossed out). Click a free
+strand to add a channel right there.
 
 ## Breakouts share a sheet
 

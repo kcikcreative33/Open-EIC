@@ -65,11 +65,11 @@ export function builtinLibrary() {
         { notes: name });
     return [
         dev('multidyne-hut', 'MultiDyne HUT-CP U2', 'MultiDyne', 'HUT-CP U2 camera unit', 'Camera', 'single',
-            [P('p1', 'HUT', 'camera', 'duplex', 'ST', { note: 'Fiber A + B' })]),
+            [P('p1', 'SHED', 'camera', 'duplex', 'ST', { note: 'Fiber A + B' })]),
         // SDI boxes: eight each way on ST, no camera units.
         ...[['12G', 'sdi-12g'], ['3G', 'sdi-3g']].map(([g, type]) => dev(`sdi-box-${g.toLowerCase()}`, `SDI Box ${g}`, 'Generic', `SDI box, 8 × ${g}-SDI each way`, 'Rack', 'rack',
             nums(8, n => [P(`tx${n}`, `TX ${n}`, type, 'tx', 'ST'), P(`rx${n}`, `RX ${n}`, type, 'rx', 'ST')]).flat(),
-            { notes: `8 × ${g}-SDI TX and 8 × RX on ST. No HUTs.` })),
+            { notes: `8 × ${g}-SDI TX and 8 × RX on ST. No SHEDs.` })),
         ...sdi('ST', '3G/12G-SDI'),
         ...sdi('LC', '3G/12G-SDI'),
         aja('FiDO-T-ST', '1-channel 3G-SDI to single-mode ST fiber transmitter', 'tx', 1, 'ST', '3G-SDI'),
@@ -428,7 +428,7 @@ export function syncFibers(project, { locName = id => id, uid = () => newId('c')
             const c = e.cable;
             const aEnd = !c || e.locA === c.fromLoc ? 'a' : 'b';
             const dir = e.portA.dir;
-            const flow = dir === 'duplex' ? 'duplex' : dir === 'bidi' ? 'bidi' : (dir === 'tx') === (aEnd === 'a') ? 'a2b' : 'b2a';
+            const flow = dir === 'duplex' ? (runType(e.portA, e.portB) === 'camera' ? 'straight' : 'duplex') : dir === 'bidi' ? 'bidi' : (dir === 'tx') === (aEnd === 'a') ? 'a2b' : 'b2a';
             const [sA, sB] = runSides(e.portA, e.portB);
             if (sA && sA === sB) problems.push({ runId: e.run.id, level: 'warn',
                 msg: `Both ends are BiDi ${sA}: ${e.rackA.name} ${e.portA.name} and ${e.farName} ${e.portB.name}. A BiDi A end must meet a B end; swap one of them.` });

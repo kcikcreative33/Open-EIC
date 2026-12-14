@@ -368,3 +368,19 @@ test('NovaStar H5 to a CVT4K-S: BiDi B end to A end, one strand each, backups st
     assert.ok(p.channels.every(ch => r.assignments[ch.id].strands.length === 1));
     assert.ok(!r.problems.some(x => x.level !== 'warn'));
 });
+
+test('barrels set on a run\'s channel stay when the fibers are synced again', () => {
+    const p = show();
+    const tx = place(p, 'gen-sdi-tx-st', 'FOH TX', 'foh'), rx = place(p, 'gen-sdi-rx-st', 'VV RX', 'vv');
+    p.runs.push(makeRun(tx, tx.ports[0], { locId: 'truck', name: 'Truck' }));
+    p.runs.push(makeRun(rx, rx.ports[0], { locId: 'truck', name: 'Truck' }));
+    syncFibers(p);
+    const [c1, c2] = p.channels;
+    const r = autoAssign(p);
+    const end = ch => ['a', 'b'].find(e => { const c = p.cables.find(k => k.id === ch.cableId); return (e === 'a' ? c.fromLoc : c.toLoc) === 'truck'; });
+    c1[end(c1) + 'Join'] = c2.id; c2[end(c2) + 'Join'] = c1.id;
+    syncFibers(p);
+    const r2 = autoAssign(p);
+    assert.equal(r2.barrels.byLoc.get('truck').length, 1);
+    assert.ok(r.assignments[c1.id]);
+});

@@ -97,7 +97,7 @@ export const CHANNEL_TYPES = [
     { id: 'madi', label: 'MADI', short: 'MADI', strands: 2, flow: 'duplex' },
     { id: 'audio', label: 'Analog audio over fiber', short: 'Audio', strands: 1, flow: 'bidi' },
     { id: 'intercom', label: 'Intercom', short: 'Intercom', strands: 2, flow: 'duplex' },
-    { id: 'camera', label: 'Camera (fiber camera / CCU)', short: 'Camera', strands: 2, flow: 'duplex' },
+    { id: 'camera', label: 'Camera (fiber camera / CCU)', short: 'Camera', strands: 2, flow: 'straight' },
     { id: 'led', label: 'LED processor (OPT)', short: 'LED', strands: 2, flow: 'duplex' },
     { id: 'kvm', label: 'KVM extender', short: 'KVM', strands: 2, flow: 'duplex' },
     { id: 'tally', label: 'Tally / GPIO', short: 'Tally', strands: 2, flow: 'duplex' },
@@ -109,7 +109,17 @@ export const FLOWS = {
     a2b: 'One way, A end sends',
     b2a: 'One way, B end sends',
     bidi: 'BiDi (both ways on each strand)',
+    straight: 'Straight through (A to A, B to B)',
 };
+
+// How a link's strands run. Camera HUTs (MultiDyne and the like) have an
+// A and a B ST port that go A to A and B to B, so a camera that an older
+// show saved as a duplex pair reads as straight through.
+export function flowOf(link) {
+    const n = (link && link.strands) || 1;
+    const flow = (link && link.flow) || (n === 1 ? 'a2b' : 'duplex');
+    return link && link.type === 'camera' && flow === 'duplex' ? 'straight' : flow;
+}
 
 export const kindOf = id => CABLE_KINDS.find(k => k.id === id) || CABLE_KINDS[CABLE_KINDS.length - 1];
 export const channelTypeOf = id => CHANNEL_TYPES.find(t => t.id === id) || CHANNEL_TYPES[CHANNEL_TYPES.length - 1];
@@ -144,7 +154,7 @@ export function connectorAt(c, end) {
 export function converterText(ch, c, end) {
     const to = end === 'a' ? ch.aConv : ch.bConv;
     if (!to) return '';
-    const from = c ? connectorAt(c, end) : '';
+    const from = (end === 'a' ? ch.aBarrel : ch.bBarrel) || (c ? connectorAt(c, end) : '');
     return from ? `${from} → ${to}` : `→ ${to}`;
 }
 
@@ -162,7 +172,7 @@ export function connectorText(c) {
 // patch sheet (Shed "TX 1, RX 1" / Truck "RX 1, TX 1").
 export function strandRole(link, i, end) {
     const n = link.strands || 1;
-    const flow = link.flow || (n === 1 ? 'a2b' : 'duplex');
+    const flow = flowOf(link);
     if (flow === 'bidi') {
         const side = end === 'a' ? link.aSide : end === 'b' ? link.bSide : '';
         return n > 1 ? `BiDi ${i + 1}` : side ? `BiDi ${side}` : 'BiDi';
@@ -174,6 +184,8 @@ export function strandRole(link, i, end) {
     const pair = Math.floor(i / 2) + 1;
     const odd = i % 2 === 0;
     if (n % 2 === 1 && i === n - 1) return 'Spare';
+    // Straight through: the same letter at both ends.
+    if (flow === 'straight') return (odd ? 'A' : 'B') + (n > 2 ? ` ${pair}` : '');
     const tx = odd === (end === 'a');
     return (tx ? 'TX' : 'RX') + (n > 2 ? ` ${pair}` : '');
 }
@@ -182,8 +194,7 @@ export function strandRole(link, i, end) {
 // the far end lists "2 Orange, 1 Blue".
 export function strandsAtEnd(link, strands, end) {
     const rows = strands.map((s, i) => ({ strand: s, i, role: strandRole(link, i, end) }));
-    const flow = link.flow || 'duplex';
-    if (flow !== 'duplex') return rows;
+    if (flowOf(link) !== 'duplex') return rows;
     const out = [];
     for (let i = 0; i < rows.length; i += 2) {
         const pair = rows.slice(i, i + 2);
@@ -287,7 +298,141 @@ export function autoAssign(project) {
         if (had) problems.push({ linkId: ch.id, level: 'warn', msg: `Its strands were bad or taken, so it moved to ${pick.strands.join(', ')}.` });
         else if (pick.split) problems.push({ linkId: ch.id, level: 'warn', msg: 'Its strands are not side by side on the fiber.' });
     }
-    return { assignments, problems, usage };
+    const out = { assignments, problems, usage };
+    out.barrels = planBarrels(p, out);
+    problems.push(...out.barrels.problems);
+    return out;
+}
+
+// ---- Barrels ----------------------------------------------------------------
+// A barrel couples a fiber's strand to something at one end: to a converter
+// jumper or straight to the gear (ch.aBarrel / ch.bBarrel: the connector on
+// the barrel's out side, '' for none), or to a strand of another fiber, so a
+// line runs on through (ch.aJoin / ch.bJoin: the other channel's id). Every
+// location's barrels sit on one barrel panel there, numbered B1, B2... in
+// fiber and strand order.
+const ln = (le, k) => (le === 'a' ? 'a' : 'b') + k;
+export const barrelOut = (ch, le) => ch[ln(le, 'Barrel')] || '';
+export const joinOf = (ch, le) => ch[ln(le, 'Join')] || '';
+
+// The cable end ('a' = fromLoc) where a channel's link end sits, and its location.
+export function cableEndOf(asg, le) { return linkEndAtCableEnd(asg, 'a') === le ? 'a' : 'b'; }
+export function endLocation(project, result, ch, le) {
+    const asg = result.assignments[ch.id];
+    const c = asg && (project.cables || []).find(x => x.id === asg.cableId);
+    if (!c) return '';
+    return cableEndOf(asg, le) === 'a' ? c.fromLoc : c.toLoc;
+}
+
+// The other channel's end that a joined end meets: the one at the same place.
+export function joinedEnd(project, result, ch, le) {
+    const id = joinOf(ch, le);
+    const other = id && (project.channels || []).find(x => x.id === id);
+    if (!other || other === ch) return null;
+    const here = endLocation(project, result, ch, le);
+    if (!here) return null;
+    const ends = ['a', 'b'].filter(e => endLocation(project, result, other, e) === here);
+    if (!ends.length) return null;
+    const back = ends.find(e => joinOf(other, e) === ch.id) || ends[0];
+    return { ch: other, le: back };
+}
+
+// Which strand of the other fiber each strand meets in the barrel: what one
+// end sends, the other end's strand carries on (TX meets the strand that
+// transmits onward), straight-through and BiDi strands keep their order.
+export function pairStrands(ch, le, other, ole, result) {
+    const a = result.assignments[ch.id].strands, b = result.assignments[other.id].strands;
+    const flip = r => (r.startsWith('TX') ? r.replace('TX', 'RX') : r.startsWith('RX') ? r.replace('RX', 'TX') : r);
+    const used = new Set();
+    return a.map((s, i) => {
+        const want = flip(strandRole(ch, i, le).replace(/ \d+$/, ''));
+        let j = b.findIndex((_, k) => !used.has(k) && strandRole(other, k, ole).replace(/ \d+$/, '') === want);
+        if (j < 0) j = b.findIndex((_, k) => !used.has(k));
+        if (j < 0) return null;
+        used.add(j);
+        return b[j];
+    });
+}
+
+// Follow a line through its barrels to the gear at the far end.
+export function throughEnd(project, result, ch, le) {
+    const seen = new Set();
+    let cur = { ch, le };
+    const hops = [];
+    for (;;) {
+        const j = joinedEnd(project, result, cur.ch, cur.le);
+        if (!j || seen.has(j.ch.id)) return { ...cur, hops };
+        seen.add(cur.ch.id);
+        hops.push(j);
+        cur = { ch: j.ch, le: j.le === 'a' ? 'b' : 'a' };
+    }
+}
+
+export function planBarrels(project, result) {
+    const locs = project.locations || [], cables = project.cables || [];
+    const order = new Map(cables.map((c, i) => [c.id, i]));
+    const byLoc = new Map(), byEnd = new Map(), problems = [], done = new Set();
+    const chs = (project.channels || []).filter(ch => result.assignments[ch.id]).sort((x, y) => {
+        const a = result.assignments[x.id], b = result.assignments[y.id];
+        return (order.get(a.cableId) ?? 0) - (order.get(b.cableId) ?? 0) || Math.min(...a.strands) - Math.min(...b.strands);
+    });
+    const cableOf = ch => cables.find(c => c.id === result.assignments[ch.id].cableId);
+    const add = (loc, row) => {
+        if (!byLoc.has(loc)) byLoc.set(loc, []);
+        const list = byLoc.get(loc);
+        row.n = `B${list.length + 1}`;
+        list.push(row);
+        for (const [c, e] of row.ends) {
+            const k = `${c}|${e}`;
+            if (!byEnd.has(k)) byEnd.set(k, []);
+            byEnd.get(k).push(row);
+        }
+    };
+    for (const ch of chs) {
+        for (const le of ['a', 'b']) {
+            if (done.has(`${ch.id}|${le}`)) continue;
+            const loc = endLocation(project, result, ch, le), c = cableOf(ch), ce = cableEndOf(result.assignments[ch.id], le);
+            const strands = result.assignments[ch.id].strands;
+            if (joinOf(ch, le)) {
+                const j = joinedEnd(project, result, ch, le);
+                if (!j || !result.assignments[j.ch.id]) {
+                    const o = (project.channels || []).find(x => x.id === joinOf(ch, le));
+                    problems.push({ linkId: ch.id, msg: o ? `It is barreled to ${o.name || 'a channel'}, but they don't meet at ${(locs.find(l => l.id === loc) || {}).name || 'that end'}.` : 'The channel it was barreled to is gone.' });
+                    continue;
+                }
+                done.add(`${j.ch.id}|${j.le}`);
+                const c2 = cableOf(j.ch), ce2 = cableEndOf(result.assignments[j.ch.id], j.le);
+                const s2 = result.assignments[j.ch.id].strands;
+                if (s2.length !== strands.length) problems.push({ linkId: ch.id, level: 'warn', msg: `It has ${strands.length} strand${strands.length > 1 ? 's' : ''} but ${j.ch.name || 'the channel'} it is barreled to has ${s2.length}.` });
+                const pairs = pairStrands(ch, le, j.ch, j.le, result);
+                strands.forEach((s, i) => {
+                    if (pairs[i] == null) return;
+                    const f1 = connectorAt(c, ce), f2 = connectorAt(c2, ce2);
+                    add(loc, { kind: 'join', loc, ends: [[ch.id, le], [j.ch.id, j.le]], ch, le, cable: c, strand: s,
+                        other: j.ch, ole: j.le, cable2: c2, strand2: pairs[i], type: barrelType(f1, f2) });
+                });
+            } else if (barrelOut(ch, le)) {
+                const f = connectorAt(c, ce), out = barrelOut(ch, le);
+                const conv = ch[ln(le, 'Conv')] || '';
+                strands.forEach(s => add(loc, { kind: 'end', loc, ends: [[ch.id, le]], ch, le, cable: c, strand: s,
+                    type: barrelType(f, out), out, conv }));
+            }
+        }
+    }
+    return { byLoc, problems, at: (chId, le) => byEnd.get(`${chId}|${le}`) || [] };
+}
+
+const bare = x => String(x || '').replace(/ duplex$/, '');
+export function barrelType(a, b) {
+    const x = bare(a) || '?', y = bare(b || a) || '?';
+    return x === y ? `${x}–${y}` : `${x}–${y} hybrid`;
+}
+// "B1–B2" or "B1, B3" for one end's barrels.
+export function barrelNames(rows) {
+    const ns = rows.map(r => +r.n.slice(1));
+    if (!ns.length) return '';
+    if (ns.every((n, i) => !i || n === ns[i - 1] + 1) && ns.length > 1) return `B${ns[0]}–B${ns[ns.length - 1]}`;
+    return ns.map(n => `B${n}`).join(', ');
 }
 
 // Shows saved before channels had devices at locations and links between
@@ -370,4 +515,22 @@ export function emptyProject(name) {
         name: name || 'Untitled show', venue: '', date: '',
         locations: [], cables: [], channels: [],
     };
+}
+
+// "blue", "orange with black tracer": a strand's colour as words.
+export function strandColorWords(n, c) {
+    const num = parseInt(n, 10);
+    if (!Number.isFinite(num) || num < 1 || (c && c.labels === 'numbers')) return '';
+    const color = FIBER_COLORS[(num - 1) % 12][0].toLowerCase();
+    if (c && c.subunits) return `${FIBER_COLORS[(Math.ceil(num / 12) - 1) % 12][0].toLowerCase()} unit, ${color}`;
+    const tier = Math.floor((num - 1) / 12);
+    if (!tier) return color;
+    return `${color} with ${color === 'black' ? 'white' : 'black'} tracer${tier > 1 ? ` x${tier}` : ''}`;
+}
+
+// Paperwork calls a camera unit a SHED, never a HUT ("HUT 3" reads "SHED 3").
+// A product name such as MultiDyne HUT-CP is left as it is.
+export function shedWord(s) {
+    return String(s ?? '').replace(/\b(HUT|Hut|hut)(S|s)?\b(?!-)/g, (m, w, pl) =>
+        (w === 'HUT' ? 'SHED' : w === 'Hut' ? 'Shed' : 'shed') + (pl ? (w === 'HUT' ? 'S' : 's') : ''));
 }

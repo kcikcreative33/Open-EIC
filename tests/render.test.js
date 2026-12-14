@@ -25,7 +25,7 @@ function ledShow(extra) {
     const r = autoAssign(p);
     return renderDiagram(p, r);
 }
-const sheets = html => (html.match(/class="callout"/g) || []).length;
+const sheets = html => (html.match(/<section class="sheet">/g) || []).length;
 
 test('short breakouts from one H9 to three CVTs share one sheet', () => {
     const html = ledShow();
@@ -61,4 +61,13 @@ test('each end is checked off on its own side; the fiber counts patched ends; no
     applyPatch(p.channels[0], { patchedB: true });
     out = renderDiagram(p, autoAssign(p));
     assert.match(out, /✓ all patched/);
+});
+
+test('paperwork calls a camera HUT a SHED', () => {
+    const p = { name: 'Cam', locations: [{ id: 't', name: 'Truck' }, { id: 'f', name: 'FOH' }],
+        cables: [{ id: 'c1', name: 'TAC A', fromLoc: 't', toLoc: 'f', strands: 12, connA: 'ST', connB: 'ST', bad: [] }],
+        channels: [{ id: 'k1', name: 'Cam 1', cableId: 'c1', strands: 2, flow: 'straight', type: 'camera', aName: 'TRUCK', aPort: 'HUT 1', bName: 'FOH', bPort: 'HUT 1' }] };
+    const html = renderDiagram(p, autoAssign(p));
+    assert.ok(html.includes('SHED 1'));
+    assert.ok(!/\bHUT\b/.test(html.replace(/HUT-CP/g, '')));
 });

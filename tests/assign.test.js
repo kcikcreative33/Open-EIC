@@ -106,3 +106,41 @@ test('old shows (devices + links) become channels facing their fiber', () => {
     assert.equal(p.links, undefined);
     assert.equal(migrateToChannels(p), false);
 });
+
+test('camera HUT fibers run straight through: A to A, B to B', async () => {
+    const { strandRole, strandsAtEnd } = await import('../public/shared.js');
+    for (const flow of ['straight', 'duplex']) {   // 'duplex' = a camera saved by an older version
+        const cam = { type: 'camera', strands: 2, flow };
+        assert.deepEqual([0, 1].map(i => strandRole(cam, i, 'a')), ['A', 'B']);
+        assert.deepEqual([0, 1].map(i => strandRole(cam, i, 'b')), ['A', 'B']);
+        assert.deepEqual(strandsAtEnd(cam, [3, 4], 'b').map(r => r.strand), [3, 4]);
+    }
+    const sfp = { type: 'sfp', strands: 2, flow: 'duplex' };
+    assert.deepEqual([0, 1].map(i => strandRole(sfp, i, 'b')), ['RX', 'TX']);
+});
+
+test('barrels: a line runs on through a barrel, each strand meeting the one that carries it on', async () => {
+    const { autoAssign, throughEnd } = await import('../public/shared.js');
+    const p = {
+        locations: [{ id: 'foh', name: 'FOH' }, { id: 'truck', name: 'Truck' }, { id: 'sr', name: 'SR' }],
+        cables: [
+            { id: 'c1', name: 'TAC 12 FOH', kind: 'tac', strands: 12, connA: 'ST', fromLoc: 'foh', toLoc: 'truck', bad: [] },
+            { id: 'c2', name: 'TAC24 Red', kind: 'tac', strands: 24, connA: 'LC', fromLoc: 'truck', toLoc: 'sr', bad: [] },
+        ],
+        channels: [
+            { id: 'x', name: 'SDI', type: 'sdi', strands: 1, flow: 'a2b', cableId: 'c1', aName: 'FOH sw', bName: 'TRUCK', bPort: 'RX 1', bBarrel: 'ST', bConv: 'LC' },
+            { id: 'k1', name: 'LED', type: 'led', strands: 2, flow: 'duplex', cableId: 'c1', aName: 'MX40', aPort: 'OPT 1', bJoin: 'k2' },
+            { id: 'k2', name: 'LED SR', type: 'led', strands: 2, flow: 'duplex', cableId: 'c2', aJoin: 'k1', bName: 'CVT4k', bPort: 'OPT 1' },
+        ],
+    };
+    const r = autoAssign(p);
+    const truck = r.barrels.byLoc.get('truck');
+    assert.deepEqual(truck.map(b => [b.n, b.kind, b.strand, b.strand2 ?? null, b.type]),
+        [['B1', 'end', 1, null, 'ST–ST'], ['B2', 'join', 3, 1, 'ST–LC hybrid'], ['B3', 'join', 4, 2, 'ST–LC hybrid']]);
+    assert.equal(r.barrels.at('k2', 'a').length, 2);
+    const far = throughEnd(p, r, p.channels[1], 'b');
+    assert.equal(far.ch.id, 'k2'); assert.equal(far.le, 'b');
+    assert.deepEqual(r.problems, []);
+    p.channels.splice(2, 1);
+    assert.match(autoAssign(p).problems[0].msg, /gone/);
+});
