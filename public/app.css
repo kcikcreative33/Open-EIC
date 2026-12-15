@@ -433,3 +433,4 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .pill .pl { display:block; white-space:nowrap; }
 .pill { max-width:none; }
 .dg.multi .pill { max-width:none; }
+.tb-co .tb-sub { font-style:normal; font-size:1.5cqw; font-weight:800; letter-spacing:.12em; color:#111; margin-top:.2cqw; }

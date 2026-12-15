@@ -24,23 +24,24 @@ const up = s => esc(String(s || '').toUpperCase());
 // ---- the sheet and its title block ---------------------------------------
 // The title block runs across the top of the sheet; the drawing has the
 // whole width below it.
-function titleBlock(project, title, number) {
+function titleBlock(project, title, number, kind = 'Fiber') {
     const people = [['Designer', project.designer], ['Project Manager', project.projectManager],
         ['Drafter', project.drafter], ['Engineer', project.engineer]].filter(([, v]) => v);
     const today = new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     return `<header class="tb">
         <div class="tb-co">${project.company ? `<span>PROPERTY OF</span><b>${up(project.company)}</b>` : '<b>OPEN EIC</b>'}
+          <em class="tb-sub">${up(kind)}</em>
           ${project.companyLine ? `<small>${esc(project.companyLine)}</small>` : ''}</div>
         <div class="tb-show"><b>${esc(project.name || 'Untitled show')}</b>${project.venue ? `<span>${up(project.venue)}</span>` : ''}${project.date ? `<span>${esc(project.date)}</span>` : ''}</div>
         ${people.length ? `<div class="tb-people">${people.map(([k, v]) => `<span><b>${k}:</b> ${esc(v)}</span>`).join('')}</div>` : ''}
         ${project.notes ? `<div class="tb-notes"><b>Notes:</b> <span>${esc(project.notes)}</span></div>` : ''}
-        <div class="tb-title${title.length > 44 ? ' long' : title.length > 30 ? ' mid' : ''}">${up(title)}</div>
+        <div class="tb-title${title.length > 40 ? ' long' : title.length > 22 ? ' mid' : ''}">${up(title)}</div>
         <div class="tb-num"><span>Sheet</span><b>${esc(number)}</b><em>${esc(today)}</em></div>
     </header>`;
 }
 
-function sheet(project, title, number, body) {
-    return `<section class="sheet">${titleBlock(project, title, number)}<div class="sheet-main">${body}
+function sheet(project, title, number, body, kind) {
+    return `<section class="sheet">${titleBlock(project, title, number, kind)}<div class="sheet-main">${body}
         <div class="rev">${esc(project.revision ? `rev ${project.revision}` : "")}</div></div></section>`;
 }
 
@@ -227,7 +228,7 @@ export function renderDiagram(project, result, opts = {}) {
         n++;
         const ln = (L.loc[sec.left] || {}).name || '?';
         const rn = sec.breakout ? 'far end' : (L.loc[sec.right] || {}).name || '?';
-        const rWhere = sec.breakout ? sec.rights.map(id => (L.loc[id] || {}).name || '?').join(', ') : rn;
+        const rWhere = sec.breakout ? sec.rights.map(id => (L.loc[id] || {}).name || '?').join(' / ') : rn;
         const spans = key => {
             const out = []; let start = 0;
             sec.rows.forEach((r, i) => {
@@ -297,7 +298,7 @@ export function renderDiagram(project, result, opts = {}) {
             </div>
             `;
         
-        html += sheet(project, `Fiber · ${ln} to ${rWhere}${sec.breakout ? ' · breakouts' : ''}${sec.part ? ` · ${sec.part}` : ''}`, `${project.sheetPrefix || ''}${n}`, body);
+        html += sheet(project, `${ln} → ${rWhere}${sec.part ? ` · ${sec.part}` : ''}`, `${project.sheetPrefix || ''}${n}`, body);
     }
 
     html += renderBarrels(project, result, n);
@@ -329,7 +330,7 @@ export function cableHeading(c) {
 export function renderStrandMap(project, result, { editable = false } = {}) {
     const L = lookup(project);
     const cables = project.cables || [];
-    if (!cables.length) return sheet(project, 'Fiber (cont.)', `${project.sheetPrefix || ''}2`, '<p class="caption">No fiber cables yet.</p>');
+    if (!cables.length) return sheet(project, 'Strand map', `${project.sheetPrefix || ''}2`, '<p class="caption">No fiber cables yet.</p>');
 
     // A page holds one fiber, 24 strands at most: a bigger fiber goes on
     // over as many pages as it needs. Each page's type is sized so its rows
@@ -452,7 +453,7 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
     return pages.map((pg, i) => {
         const fs = Math.min(1.3, 33 / Math.max(1, fill(pg)));
         const note = editable && i === 0 ? `<p class="caption noprint" style="margin:0 0 .6cqw">Every strand is listed so you can click one to mark it bad or good. Printed, spare runs collapse to one line.</p>` : '';
-        return sheet(project, 'Fiber (cont.)', `${project.sheetPrefix || ''}${first + i}`,
+        return sheet(project, 'Strand map', `${project.sheetPrefix || ''}${first + i}`,
             `${note}<div class="map-page" style="--fs:${fs.toFixed(3)}cqw">${pg.blocks.map(x => x.html).join('')}</div>`);
     }).join('');
 }
@@ -558,7 +559,7 @@ export function renderBarrels(project, result, n0 = 0) {
         }).join('');
         const tbl = `<table class="map barrels"><tr><th>Barrel</th><th>Fiber in</th><th>Barrel</th><th>Out to</th><th>Line, end to end</th></tr>${body}</table>
 `;
-        html += sheet(project, `Barrel panel · ${loc.name}`, `${project.sheetPrefix || ''}${n}`, tbl);
+        html += sheet(project, `${loc.name}`, `${project.sheetPrefix || ''}${n}`, tbl, 'Barrels');
     }
     return html;
 }
