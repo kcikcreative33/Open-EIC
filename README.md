@@ -124,7 +124,7 @@ strand to add a channel right there.
 
 ## Breakouts share a sheet
 
-Short fibers (12 strands or fewer) that fan out from one device to several places, like an H9 feeding CVTs at SL, Upstage and SR, are drawn together on one sheet: the device on the left, one bubble per fiber, each far device on the right. Longer fibers keep a sheet per pair of places.
+Fibers that fan out from one location to several places are drawn together on one sheet while they fit (see Sheet layout below): the shared location on the left, one bubble per fiber, each far device on the right.
 
 ## One of each A/B pair
 
