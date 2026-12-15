@@ -214,12 +214,6 @@ function breakouts(secs) {
     return out;
 }
 
-const convHead = (sec, side) => (!hasConv(sec, side) ? '' : sec.rows.some(r => r.bar && r.bar[side === 'left' ? r.leftEnd : r.rightEnd].length) ? 'Barrel / converter' : 'Converter');
-const hasConv = (sec, side) => sec.rows.some(r => {
-    const end = side === 'left' ? r.leftEnd : r.rightEnd;
-    return (end === 'a' ? r.link.aConv : r.link.bConv) || (r.bar && r.bar[end].length);
-});
-
 // Columns: device | port | at the left | cable | at the right | port | device,
 // a device box spanning all of its rows.
 export function renderDiagram(project, result, opts = {}) {
@@ -250,10 +244,10 @@ export function renderDiagram(project, result, opts = {}) {
             const all = (L.chOn[cid] || []);
             const ends = all.length * 2, done = all.reduce((n, x) => n + endPatched(x, 'a') + endPatched(x, 'b'), 0);
             const tally = done ? (done === ends ? '✓ all patched' : `${done}/${ends} ends patched`) : '';
-            cells += `<div class="dg-cell cab fan" data-sec="${n}" data-start="${start}" data-count="${k}" style="grid-column:5;grid-row:${row0 + start} / span ${k}">
+            cells += `<div class="dg-cell cab fan" data-sec="${n}" data-start="${start}" data-count="${k}" style="grid-column:4;grid-row:${row0 + start} / span ${k}">
                 <svg class="fan-lines" aria-hidden="true"></svg><span class="pill${split ? ' warn' : ''}" data-pill="${esc(cid)}" title="Click to change this fiber">${esc(pill)}${tally ? `<b class="tally${done === ends ? ' all' : ''}">${esc(tally)}</b>` : ''}</span></div>`;
         }
-        for (const [start, k, key] of spans('rd')) if (!String(key).startsWith('#barrel')) cells += `<div class="dg-dev" style="grid-column:9;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].rightEnd, 'r')}</div>`;
+        for (const [start, k, key] of spans('rd')) if (!String(key).startsWith('#barrel')) cells += `<div class="dg-dev" style="grid-column:7;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].rightEnd, 'r')}</div>`;
         sec.rows.forEach((row, i) => {
             const { link, asg, leftEnd, rightEnd } = row;
             const c = L.cable[asg.cableId];
@@ -262,9 +256,9 @@ export function renderDiagram(project, result, opts = {}) {
                 const s0 = asg.strands[0];
                 const cell = (col, inner = '', extra = '') => `<div class="dg-cell sp${row.bad ? ' bad' : ''}" data-spare="${esc(c.id)}:${s0}" ${extra} title="${row.bad ? 'Marked bad' : 'Free strand: click to add a channel here'}" style="grid-column:${col};grid-row:${r}">${inner}</div>`;
                 const sb = `<div class="strands"><div class="st">${swatchHTML(s0, c)}${esc(strandName(s0, c))}${row.bad ? ' <b class="badx">✕ bad</b>' : ''}</div></div>`;
-                cells += cell(2, row.bad ? '' : '<span class="add">+ add</span><span class="port blank">&nbsp;</span>') + cell(3)
-                    + cell(4, sb, `data-sec="${n}" data-side="l" data-row="${i}"`) + cell(6, sb, `data-sec="${n}" data-side="r" data-row="${i}"`)
-                    + cell(7) + cell(8, row.bad ? '' : '<span class="add">+ add</span><span class="port blank">&nbsp;</span>');
+                cells += cell(2, row.bad ? '' : '<span class="add">+ add</span><span class="port blank">&nbsp;</span>')
+                    + cell(3, sb, `data-sec="${n}" data-side="l" data-row="${i}"`) + cell(5, sb, `data-sec="${n}" data-side="r" data-row="${i}"`)
+                    + cell(6, row.bad ? '' : '<span class="add">+ add</span><span class="port blank">&nbsp;</span>');
                 return;
             }
             const joined = end => row.bar && row.bar[end].some(x => x.kind === 'join');
@@ -275,29 +269,26 @@ export function renderDiagram(project, result, opts = {}) {
             };
             const port = end => (joined(end) ? `⊂⊃ ${esc(barrelNames(row.bar[end]))}` : esc((end === 'a' ? link.aPort : link.bPort) || link.name || '') + ' ' + sigIn(end));
             const d = `data-ch="${esc(link.id)}" draggable="true" title="${esc([link.name, channelTypeOf(link.type).short, 'drag onto another channel to swap'].filter(Boolean).join(' · '))}"`;
-            const conv = (end, col) => {
-                const b = barrelText(project, result, row, end);
-                const t = b || converterText(link, c, end);
-                return `<div class="dg-cell ch${t ? ' ext' : ''}" ${d} style="grid-column:${col};grid-row:${r}">${t ? `<span class="conv${b ? ' bar' : ''}">${esc(t)}</span>` : ''}</div>`;
-            };
+            // a converter or a barrel that isn't joined to another fiber: a small
+            // chip beside the port, on the side nearest the cable
+            const convT = end => { const b = barrelText(project, result, row, end); const t = b || converterText(link, c, end); return { t, b }; };
+            const chip = end => { const { t, b } = convT(end); return t ? `<span class="conv${b ? ' bar' : ''}">${esc(t)}</span>` : ''; };
             // a barrel through to another fiber is one box over the device,
             // port and barrel columns: "Barrel: TAC B 5 (slate) to TAC A 9 (yellow)"
-            const merged = (end, col, side) => `<div class="dg-dev bar-join${endPatched(link, end) ? ' pt' : ''}" ${d} style="grid-column:${col} / span 3;grid-row:${r}"><div class="box ${side} barrel"><b>⊂⊃ Barrel:</b>${barrelJoinLabel(row, end, side).map(t => `<span>${esc(t)}</span>`).join('')}</div></div>`;
+            const merged = (end, col, side) => `<div class="dg-dev bar-join${endPatched(link, end) ? ' pt' : ''}" ${d} style="grid-column:${col} / span 2;grid-row:${r}"><div class="box ${side} barrel"><b>⊂⊃ Barrel:</b>${barrelJoinLabel(row, end, side).map(t => `<span>${esc(t)}</span>`).join('')}</div></div>`;
             const leftCells = joined(leftEnd) ? merged(leftEnd, 1, 'l') : `
-                <div class="dg-cell ch${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span></div>
-                ${conv(leftEnd, 3)}`;
-            const rightCells = joined(rightEnd) ? merged(rightEnd, 7, 'r') : `
-                ${conv(rightEnd, 7)}
-                <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} style="grid-column:8;grid-row:${r}"><span class="port">${port(rightEnd)}</span></div>`;
+                <div class="dg-cell ch${convT(leftEnd).t ? ' ext' : ''}${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span>${chip(leftEnd)}</div>`;
+            const rightCells = joined(rightEnd) ? merged(rightEnd, 6, 'r') : `
+                <div class="dg-cell ch${convT(rightEnd).t ? ' ext' : ''}${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} style="grid-column:6;grid-row:${r}">${chip(rightEnd)}<span class="port">${port(rightEnd)}</span></div>`;
             cells += `
                 ${leftCells}
-                <div class="dg-cell ch${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="l" data-row="${i}" style="grid-column:4;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
-                <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="r" data-row="${i}" style="grid-column:6;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
+                <div class="dg-cell ch${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="l" data-row="${i}" style="grid-column:3;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
+                <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="r" data-row="${i}" style="grid-column:5;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
                 ${rightCells}`;
         });
         const body = `<div class="dg${sec.rows.length > 8 ? ' dense' : ''}">
-              <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">${convHead(sec, 'left')}</div><div class="dg-h">At ${up(ln)}</div><div class="dg-h">Cable</div>
-              <div class="dg-h">At ${up(rn)}</div><div class="dg-h">${convHead(sec, 'right')}</div><div class="dg-h">Port</div><div class="dg-h">${sec.breakout ? 'DEVICE' : up(rn)}</div>
+              <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">At ${up(ln)}</div><div class="dg-h">Cable</div>
+              <div class="dg-h">At ${up(rn)}</div><div class="dg-h">Port</div><div class="dg-h">${sec.breakout ? 'DEVICE' : up(rn)}</div>
               ${cells}
             </div>
             `;

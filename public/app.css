@@ -157,7 +157,7 @@ label.f > span, .lbl { color:var(--ps-dim); text-transform:uppercase; font-size:
 .callout p { margin:.4cqw 0 0; font-size:1.25cqw; }
 
 /* diagram: device | port | at left | cable | at right | port | device */
-.dg { display:grid; grid-template-columns:fit-content(13cqw) max-content fit-content(11cqw) max-content minmax(max-content,1fr) max-content fit-content(11cqw) max-content fit-content(13cqw); font-size:1.8cqw; width:100%; transform-origin:top left; }
+.dg { display:grid; grid-template-columns:fit-content(13cqw) max-content max-content minmax(max-content,1fr) max-content max-content fit-content(13cqw); font-size:1.8cqw; width:100%; transform-origin:top left; }
 .dg-h { grid-row:1; font-size:1.8cqw; font-weight:800; text-transform:uppercase; padding:.3cqw .3cqw .5cqw; text-align:center; border-bottom:2px solid #555; margin-bottom:.8cqw; display:flex; align-items:flex-end; justify-content:center; line-height:1.1; }
 .dg-dev { display:flex; padding:.35cqw 0; }
 .dg-dev .box { flex:1; min-width:8cqw; position:relative; z-index:1; background:#fff; border:2px solid var(--ink); padding:.8cqw .8cqw;
