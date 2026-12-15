@@ -328,7 +328,7 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 /* spare strands, when the diagram shows every strand */
 .dg-dev .box.spare { border:1.5px dashed #bbb; background:#fafafa; align-items:center; justify-content:center; }
 .dg-dev .box.spare span { color:#999; text-transform:uppercase; letter-spacing:.08em; }
-.dg-cell.sp .strands .st { color:#888; border-style:dashed; }
+.dg-cell.sp .strands .st { color:#888; border-style:dashed; padding:0 .5cqw; }
 .dg-cell.sp .add { color:#1a9a48; font-weight:700; font-size:1.8cqw; }
 .dg-cell.sp.bad .strands .st { color:#b82535; text-decoration:line-through; }
 .dg-cell.sp .badx { color:#b82535; text-decoration:none; }
