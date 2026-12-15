@@ -167,3 +167,11 @@ full terms.
 
 <!-- deploy test -->
 <!-- deploy test 2 -->
+
+## Sheet layout
+
+Fibers that start at the same location share a sheet while they fit: one sheet holds 1 x 24-strand fiber, 2 x 12, 3 x 8, 4 x 6 or 8 x 4 (a size in between counts as the next size up, and a mix adds up: a 12 and two 6s fill one). A fiber bigger than 24 strands goes over several sheets of 24.
+
+## Versions
+
+Small changes are 0.8.x; the version lives in `package.json` and shows in the app's header.

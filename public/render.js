@@ -153,7 +153,7 @@ function sections(project, result, opts = {}) {
     }
     // Breakouts: short fibers (12 strands or fewer) fanning out from one
     // device to several places share a sheet, the device on the left.
-    const merged = breakouts(out);
+    const merged = breakouts(out, L);
     out.length = 0; out.push(...merged);
     // A sheet holds 24 strands at most, one TAC 24's worth: a bigger fiber
     // goes on over more sheets, 1-24, 25-48..., and small fibers between the
@@ -172,8 +172,8 @@ function sections(project, result, opts = {}) {
         const groups = [];
         for (const b of blocks) {
             const g = groups[groups.length - 1];
-            if (g && g.n + size(b) <= PER && g.blocks.every(x => x.cab !== b.cab)) { g.blocks.push(b); g.n += size(b); }
-            else groups.push({ blocks: [b], n: size(b) });
+            if (g && g.u + unitOf(L.cable[b.cab]) <= 1.0001 && g.blocks.every(x => x.cab !== b.cab)) { g.blocks.push(b); g.n += size(b); g.u += unitOf(L.cable[b.cab]); }
+            else groups.push({ blocks: [b], n: size(b), u: unitOf(L.cable[b.cab]) });
         }
         groups.forEach((g, i) => {
             const one = g.blocks.length === 1 && L.cable[g.blocks[0].cab] && L.cable[g.blocks[0].cab].strands > PER;
@@ -185,13 +185,16 @@ function sections(project, result, opts = {}) {
     return pages;
 }
 
-const SHORT = 12, PER_SHEET = 24;
-const strandsOf = sec => sec.rows.reduce((n, r) => n + r.asg.strands.length, 0);
-function breakouts(secs) {
+// How much of a sheet a fiber takes: one 24 fills it, two 12s, three 8s, four
+// 6s or eight 4s do (a size between is rounded up to the next). Fibers bigger
+// than 24 fill whole sheets.
+const unitOf = c => { const s = (c && c.strands) || 24; return s <= 4 ? 1 / 8 : s <= 6 ? 1 / 4 : s <= 8 ? 1 / 3 : s <= 12 ? 1 / 2 : 1; };
+const unitsOf = (sec, L) => [...new Set(sec.rows.map(r => r.asg.cableId))].reduce((n, id) => n + unitOf(L.cable[id]), 0);
+// Fibers that start at the same location share a sheet while they fit.
+function breakouts(secs, L) {
     const hubsOf = sec => {
-        if (strandsOf(sec) > SHORT) return [];
-        const one = k => { const v = new Set(sec.rows.map(r => r[k])); const x = v.size === 1 ? [...v][0] : null; return x && !x.startsWith('#') ? x : null; };
-        return [one('ld') && { side: 'l', key: `${sec.left}|${one('ld')}` }, one('rd') && { side: 'r', key: `${sec.right}|${one('rd')}` }].filter(Boolean);
+        if (unitsOf(sec, L) >= 1) return [];
+        return [{ side: 'l', key: sec.left }, { side: 'r', key: sec.right }];
     };
     const count = new Map();
     for (const sec of secs) for (const h of hubsOf(sec)) count.set(h.key, (count.get(h.key) || 0) + 1);
@@ -203,7 +206,7 @@ function breakouts(secs) {
         const s2 = hub.side === 'l' ? sec : { left: sec.right, right: sec.left,
             rows: sec.rows.map(r => ({ ...r, leftEnd: r.rightEnd, rightEnd: r.leftEnd, ld: r.rd, rd: r.ld })) };
         let g = open.get(hub.key);
-        if (!g || strandsOf(g) + strandsOf(s2) > PER_SHEET) {
+        if (!g || unitsOf(g, L) + unitsOf(s2, L) > 1.0001) {
             g = { left: s2.left, right: s2.right, rights: [], rows: [], breakout: true };
             open.set(hub.key, g); out.push(g);
         }
