@@ -146,6 +146,15 @@ export function labelCables(project) {
     }
 }
 
+// The fiber's type for the bubble: "TAC 24 ST", "MTP 24", "opticalCON DUO 2".
+// The end connector joins it unless the type already names it.
+export function cableTypeLine(c) {
+    const k = kindOf(c.kind), title = `${k.short} ${c.strands}`;
+    const conn = connectorText(c).replace(/ duplex/g, '').replace(/ \(.*?\)/g, '').trim();
+    const named = conn && k.short.toLowerCase().includes(conn.toLowerCase().split('/')[0].trim().split(' ')[0]);
+    return conn && !named ? `${title} ${conn}` : title;
+}
+
 export function cableTitle(c) {
     const k = kindOf(c.kind);
     return `${k.short} ${c.strands}`;

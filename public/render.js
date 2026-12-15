@@ -3,7 +3,7 @@
 // diagram (one row per link, the pair flipped at the far end), then FIBER
 // (CONT.) with a strand map per cable and the fiber cable pull list.
 import { flowOf, strandColorWords,
-    strandName, swatchHTML, strandsAtEnd, strandRole, cableTitle,
+    strandName, swatchHTML, strandsAtEnd, strandRole, cableTitle, cableTypeLine,
     connectorText, lengthText, MODES, channelTypeOf, linkEndAtCableEnd, esc as escRaw, shedWord, converterText, patchSignal, endPatched,
     barrelNames, throughEnd, inputEnd,
 } from './shared.js';
@@ -242,13 +242,13 @@ export function renderDiagram(project, result, opts = {}) {
         // (drawFans draws the lines once the sheet is on screen)
         for (const [start, k, cid] of spans('cab')) {
             const c = L.cable[cid];
-            const pill = [c.name || cableTitle(c), cableTitle(c), lengthText(c), MODES[c.mode]].filter(Boolean).join(' · ');
+            const pill = [c.name || cableTitle(c), cableTypeLine(c), lengthText(c), MODES[c.mode]].filter(Boolean).map(x => `<span class="pl">${esc(x)}</span>`).join('');
             const split = sec.rows.slice(start, start + k).some(r => r.asg.split);
             const all = (L.chOn[cid] || []);
             const ends = all.length * 2, done = all.reduce((n, x) => n + endPatched(x, 'a') + endPatched(x, 'b'), 0);
             const tally = done ? (done === ends ? '✓ all patched' : `${done}/${ends} ends patched`) : '';
             cells += `<div class="dg-cell cab fan" data-sec="${n}" data-start="${start}" data-count="${k}" style="grid-column:4;grid-row:${row0 + start} / span ${k}">
-                <svg class="fan-lines" aria-hidden="true"></svg><span class="pill${split ? ' warn' : ''}" data-pill="${esc(cid)}" title="Click to change this fiber">${esc(pill)}${tally ? `<b class="tally${done === ends ? ' all' : ''}">${esc(tally)}</b>` : ''}</span></div>`;
+                <svg class="fan-lines" aria-hidden="true"></svg><span class="pill${split ? ' warn' : ''}" data-pill="${esc(cid)}" title="Click to change this fiber">${pill}${tally ? `<b class="tally${done === ends ? ' all' : ''}">${esc(tally)}</b>` : ''}</span></div>`;
         }
         for (const [start, k, key] of spans('rd')) if (!String(key).startsWith('#barrel')) cells += `<div class="dg-dev" style="grid-column:7;grid-row:${row0 + start} / span ${k}">${nameBox(sec.rows[start], sec.rows[start].rightEnd, 'r')}</div>`;
         sec.rows.forEach((row, i) => {

@@ -429,3 +429,7 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .dg.multi .pill { font-size:1.4cqw; max-width:19cqw; }
 .tb-title.mid { font-size:2cqw; }
 .tb-title.long { font-size:1.55cqw; }
+/* the fiber bubble: name, type and end, length, mode: one line each */
+.pill .pl { display:block; white-space:nowrap; }
+.pill { max-width:none; }
+.dg.multi .pill { max-width:none; }
