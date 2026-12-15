@@ -133,7 +133,7 @@ export function lengthText(c) {
 // c.name (every screen reads it from there) each time the show is worked out.
 export function labelCables(project) {
     const list = (project && project.locations) || [];
-    const locs = new Map(list.map(l => [l.id, l.name]));
+    const locs = new Map(list.map(l => [l.id, String(l.name || '').trim()]));
     const at = id => list.findIndex(l => l.id === id);
     const seen = {};
     for (const c of (project && project.cables) || []) {

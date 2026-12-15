@@ -228,7 +228,8 @@ export function renderDiagram(project, result, opts = {}) {
         n++;
         const ln = (L.loc[sec.left] || {}).name || '?';
         const rn = sec.breakout ? 'far end' : (L.loc[sec.right] || {}).name || '?';
-        const rWhere = sec.breakout ? sec.rights.map(id => (L.loc[id] || {}).name || '?').join(' / ') : rn;
+        const nb = s => String(s || '?').trim().replace(/\s+/g, '\u00a0');
+        const rWhere = sec.breakout ? sec.rights.map(id => nb((L.loc[id] || {}).name)).join(' / ') : nb(rn);
         const spans = key => {
             const out = []; let start = 0;
             sec.rows.forEach((r, i) => {
@@ -298,7 +299,7 @@ export function renderDiagram(project, result, opts = {}) {
             </div>
             `;
         
-        html += sheet(project, `${ln} → ${rWhere}${sec.part ? ` · ${sec.part}` : ''}`, `${project.sheetPrefix || ''}${n}`, body);
+        html += sheet(project, `${nb(ln)} → ${rWhere}${sec.part ? ` · ${sec.part}` : ''}`, `${project.sheetPrefix || ''}${n}`, body);
     }
 
     html += renderBarrels(project, result, n);

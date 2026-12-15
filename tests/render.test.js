@@ -16,7 +16,7 @@ const sheets = html => (html.match(/<section class="sheet">/g) || []).length;
 test('short breakouts from one H9 to three CVTs share one sheet', () => {
     const html = draw(show('a'));
     assert.equal(sheets(html), 1);
-    assert.match(html, /SL LED \/ UPSTAGE LED \/ SR LED/i);
+    assert.match(html, /SL\sLED \/ UPSTAGE\sLED \/ SR\sLED/i);
     assert.equal((html.match(/data-pill=/g) || []).length, 3);   // one bubble per fiber
 });
 
