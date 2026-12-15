@@ -154,7 +154,7 @@ export function mountPatch(root, opts) {
             const role = showRole ? ` <em>${esc(strandRole(ch, i, end))}</em>` : '';
             return short
                 ? `Fiber <b>${esc(String(s))}</b>${words ? ` (${esc(words)})` : ''} → <b>${esc(target(end).toUpperCase())}</b>${showRole ? ` ${esc(strandRole(ch, i, end))}` : ''}`
-                : `<div class="pu-step">${sw(s, c)}<p>Plug <b>${esc(cname)}</b> Fiber <b>${esc(String(s))}</b>${pill} into <span class="to">${esc(target(end))}</span>${role}</p></div>`;
+                : `<div class="pu-step">${sw(s, c)}<p>Plug <b>FIBER ${esc(String(s))}</b>${pill} into <span class="to">${esc(target(end))}</span>${role}</p></div>`;
         };
         const pillOf = (s, cab) => {
             const sv = strandSwatch(s, cab), words = strandColorWords(s, cab);
@@ -175,7 +175,7 @@ export function mountPatch(root, opts) {
             }).join(short ? '<br>' : '');
             const conv = end === 'a' ? ch.aConv : ch.bConv, out = String(rows[0].out).replace(/ duplex$/, '');
             const lines = rows.map(r => short ? `Fiber <b>${esc(String(r.strand))}</b> → barrel <b>${esc(r.n)}</b>`
-                : `<div class="pu-step">${sw(r.strand, c)}<p>Plug <b>${esc(cname)}</b> Fiber <b>${esc(String(r.strand))}</b>${pillOf(r.strand, c)} into barrel <b>${esc(r.n)}</b> <em>${esc(r.type)}</em></p></div>`);
+                : `<div class="pu-step">${sw(r.strand, c)}<p>Plug <b>FIBER ${esc(String(r.strand))}</b>${pillOf(r.strand, c)} into barrel <b>${esc(r.n)}</b> <em>${esc(r.type)}</em></p></div>`);
             const then = conv ? `the <b>${esc(out)} → ${esc(String(conv).replace(/ duplex$/, ''))} jumper</b> from ${rows.length > 1 ? 'the barrels' : 'the barrel'} into <span class="to">${esc(target(end))}</span>`
                 : `<span class="to">${esc(target(end))}</span> into ${rows.length > 1 ? 'the barrels' : 'the barrel'}`;
             return lines.join(short ? '<br>' : '') + (short ? ` → <b>${esc(target(end).toUpperCase())}</b>` : `<div class="pu-step"><i style="background:#b07d00"></i><p>Then plug ${then}</p></div>`);
