@@ -247,7 +247,6 @@ function cableForm(c, preset) {
             <input type="text" name="${name}" value="${esc(value || '')}" placeholder="Type the connector" style="${known ? 'display:none' : ''}">`;
     };
     const html = `
-      <label class="f full"><span>Name / ID</span><input type="text" name="name" value="${esc(c.name || '')}" placeholder="e.g. TAC A, TAC 24 Red"></label>
       ${c.auto ? `<label class="f full check"><input type="checkbox" name="autoSize"${c.autoSize === false ? '' : ' checked'}> <span>Set the strand count and end connectors from the runs (added for the runs between these locations)</span></label>` : ''}
       <label class="f"><span>Type</span><select name="kind">${CABLE_KINDS.map(k => opt(k.id, k.label, c.kind)).join('')}</select></label>
       <label class="f"><span>Strands</span><select data-strands></select><input type="number" name="strands" min="1" max="864" value="${c.strands}" placeholder="Type a count" style="display:none"></label>
@@ -319,14 +318,14 @@ function cableForm(c, preset) {
         };
         fillCounts(); fillGrades(); drawBad();
     };
-    openModal(isNew ? 'New fiber cable' : `Edit ${c.name || 'cable'}`, html, root => {
+    openModal(isNew ? 'New fiber cable' : `Edit ${c.name || 'fiber'}`, html, root => {
         const strands = parseInt(val(root, 'strands'), 10);
         if (!(strands >= 1)) { toast('Give the cable a strand count.'); return false; }
         const fromLoc = val(root, 'fromLoc'), toLoc = val(root, 'toLoc');
         if (fromLoc && fromLoc === toLoc) { toast('A cable runs between two different locations.'); return false; }
         const labels = val(root, 'labels');
         const out = {
-            ...c, id: c.id || uid(), name: val(root, 'name'), kind: val(root, 'kind'), strands,
+            ...c, id: c.id || uid(), kind: val(root, 'kind'), strands,
             mode: val(root, 'mode'), grade: val(root, 'grade'), length: val(root, 'length'), unit: val(root, 'unit'),
             connA: val(root, 'connA'), connB: val(root, 'connB'), fromLoc, toLoc, notes: val(root, 'notes'),
             labels: labels === 'numbers' ? 'numbers' : 'colors', subunits: labels === 'subunits',
@@ -349,7 +348,7 @@ function joinOpts(ch, v) {
     const others = project.channels.filter(x => x !== ch);
     return opt('', 'None: ends here', v || '') + others.map(x => {
         const c = project.cables.find(k => k.id === x.cableId);
-        return opt(x.id, `${x.name || 'Channel'} · on ${c ? c.name || cableTitle(c) : '?'}${c ? ` (${locName(c.fromLoc)} ⇄ ${locName(c.toLoc)})` : ''}`, v || '');
+        return opt(x.id, `${x.name || 'Channel'} · on ${c ? c.name || cableTitle(c) : '?'}`, v || '');
     }).join('');
 }
 // Couple one channel end to another channel, both ways: the other channel
@@ -477,7 +476,7 @@ function quickChannelForm(at) {
         root.querySelector('#qk-lb').textContent = `At ${T}`;
         root.querySelector('#qk-n').textContent = st.count;
         const legs = plan(project, st.count);
-        root.querySelector('#qk-next').textContent = legs.map(l => `${locName(l.p)} → ${locName(l.q)}: ${l.c ? l.c.name || cableTitle(l.c) : 'a new TAC 24 is added'}`).join('  ⊂⊃  ')
+        root.querySelector('#qk-next').textContent = legs.map(l => `${l.c ? l.c.name || cableTitle(l.c) : `${locName(l.p)} → ${locName(l.q)}: a new TAC 24 is added`}`).join('  ⊂⊃  ')
             + (st.count > 1 ? ` · ${st.count} of them` : '');
     };
     const wire = root => {
@@ -523,7 +522,7 @@ function quickChannelForm(at) {
         const step = (v, i) => (st.count > 1 && /\d+$/.test(v) ? v.replace(/\d+$/, m => String(+m + i)) : v);
         const legs = plan(project, st.count);
         for (const l of legs) if (!l.c) {
-            l.c = { id: uid(), name: `${locName(l.p)} ⇄ ${locName(l.q)}`, kind: 'tac', strands: 24, mode: 'SM', grade: 'OS2', unit: 'ft', length: '',
+            l.c = { id: uid(), name: '', kind: 'tac', strands: 24, mode: 'SM', grade: 'OS2', unit: 'ft', length: '',
                 connA: 'ST', connB: '', fromLoc: l.p, toLoc: l.q, labels: 'colors', subunits: false, bad: [] };
             project.cables.push(l.c);
         }
@@ -627,15 +626,13 @@ function fiberQuickForm(preset = {}) {
         + (st.adding === which
             ? `<span class="qk-add"><input type="text" id="fq-newloc" placeholder="New location name" autocomplete="off"><button type="button" class="qk-btn sm on" data-addok="${which}"><b>Add</b></button><button type="button" class="qk-btn sm" data-addno="1"><b>✕</b></button></span>`
             : `<button type="button" class="qk-btn loc plus" data-addloc="${which}" title="Add a new location"><b>+</b></button>`);
-    const nextName = () => { const n = project.cables.filter(c => c.kind === st.kind).length; return `${kindOf(st.kind).short} ${String.fromCharCode(65 + n % 26)}`; };
     const html = `<div class="full qk">
         <div class="qk-route" id="fq-route"></div>
         <div class="qk-h">Fiber</div><div class="qk-row" id="fq-kind"></div>
         <div class="qk-h">Strands</div><div class="qk-row" id="fq-n"></div>
         <div class="qk-h">Ends</div><div class="qk-row" id="fq-conn"></div>
         <div class="qk-h">Mode</div><div class="qk-row" id="fq-mode"></div>
-        <div class="qk-two"><div><div class="qk-h">Name</div><input type="text" name="name" id="fq-name"></div>
-          <div><div class="qk-h">Length (ft, optional)</div><input type="number" name="length" min="0" placeholder="500"></div></div>
+        <div class="qk-h">Length (ft, optional)</div><input type="number" name="length" min="0" placeholder="500">
         <button type="button" class="btn btn-sm" id="fq-more">More options…</button>
       </div>`;
     const draw = root => {
@@ -647,7 +644,6 @@ function fiberQuickForm(preset = {}) {
         root.querySelector('#fq-n').innerHTML = kindOf(st.kind).counts.map(n => `<button type="button" class="qk-btn sm${n === st.strands ? ' on' : ''}" data-n="${n}"><b>${n}</b></button>`).join('');
         root.querySelector('#fq-conn').innerHTML = FIBER_ENDS.map(x => `<button type="button" class="qk-btn sm${x === st.conn ? ' on' : ''}" data-conn="${esc(x)}"><b>${esc(x.replace(/ \(.*\)$/, ''))}</b></button>`).join('');
         root.querySelector('#fq-mode').innerHTML = Object.entries(MODES).map(([k, v]) => `<button type="button" class="qk-btn sm${k === st.mode ? ' on' : ''}" data-mode="${k}"><b>${esc(v)}</b></button>`).join('');
-        const nm = root.querySelector('#fq-name'); if (!nm.dataset.typed) nm.value = nextName();
         const nl = root.querySelector('#fq-newloc'); if (nl) nl.focus();
     };
     const addLoc = (root, which) => {
@@ -662,7 +658,6 @@ function fiberQuickForm(preset = {}) {
     };
     const wire = root => {
         draw(root);
-        root.querySelector('#fq-name').addEventListener('input', e => { e.target.dataset.typed = '1'; });
         root.addEventListener('keydown', e => {
             if (e.target.id !== 'fq-newloc') return;
             if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); addLoc(root, st.adding); }
@@ -692,7 +687,7 @@ function fiberQuickForm(preset = {}) {
     openModal('Add fiber', html, root => {
         if (st.from === st.to) { toast('Pick two different places.'); return false; }
         localSet('ofp.fiberKind', st.kind); localSet('ofp.fiberStrands', String(st.strands)); localSet('ofp.fiberConn', st.conn);
-        project.cables.push({ id: uid(), name: val(root, 'name') || nextName(), kind: st.kind, strands: st.strands, mode: st.mode,
+        project.cables.push({ id: uid(), name: '', kind: st.kind, strands: st.strands, mode: st.mode,
             grade: (GRADES[st.mode] || [])[0] || '', unit: 'ft', length: val(root, 'length'), connA: st.conn, connB: '',
             fromLoc: st.from, toLoc: st.to, labels: 'colors', subunits: false, bad: [], notes: '' });
         changed();
@@ -706,7 +701,7 @@ function fiberQuickForm(preset = {}) {
 function fibersForm() {
     const html = `<div class="full fib-list">${project.cables.length ? project.cables.map(c => {
         const used = Object.keys(result.usage[c.id] || {}).length;
-        return `<div class="fib-row"><div class="grow"><b>${esc(c.name || cableTitle(c))}</b><br><span>${esc([cableTitle(c), connectorText(c), `${locName(c.fromLoc)} ⇄ ${locName(c.toLoc)}`, `${used}/${c.strands} used`].filter(Boolean).join(' · '))}</span></div>
+        return `<div class="fib-row"><div class="grow"><b>${esc(c.name || cableTitle(c))}</b><br><span>${esc([cableTitle(c), connectorText(c), `${used}/${c.strands} used`].filter(Boolean).join(' · '))}</span></div>
             <button type="button" class="qk-btn sm" data-edit="${esc(c.id)}"><b>Edit</b></button><button type="button" class="qk-btn sm" data-del="${esc(c.id)}"><b>✕</b></button></div>`;
     }).join('') : '<span class="hint">No fiber yet. Tap + ADD FIBER.</span>'}</div>`;
     openModal('Fibers', html, () => {}, root => {
@@ -732,7 +727,7 @@ function channelForm(ch, at, full) {
     const lastFiber = localGet('ofp.lastFiber', '');
     ch = ch || { type: 'sfp', strands: 2, flow: 'duplex',
         cableId: at ? at.cableId : project.cables.some(c => c.id === lastFiber) ? lastFiber : (project.cables[0] || {}).id || '' };
-    const cableOpts = project.cables.map(c => opt(c.id, `${c.name || cableTitle(c)} · ${cableTitle(c)} · ${locName(c.fromLoc)} ⇄ ${locName(c.toLoc)}`, ch.cableId)).join('');
+    const cableOpts = project.cables.map(c => opt(c.id, `${c.name || cableTitle(c)} · ${cableTitle(c)}`, ch.cableId)).join('');
     const html = `
       <label class="f"><span>Type</span><select name="type">${CHANNEL_TYPES.map(t => opt(t.id, t.label, ch.type)).join('')}</select></label>
       <label class="f"><span>Fiber</span><select name="cableId">${cableOpts}</select></label>

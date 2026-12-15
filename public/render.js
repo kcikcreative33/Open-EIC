@@ -262,9 +262,9 @@ export function renderDiagram(project, result, opts = {}) {
                 const s0 = asg.strands[0];
                 const cell = (col, inner = '', extra = '') => `<div class="dg-cell sp${row.bad ? ' bad' : ''}" data-spare="${esc(c.id)}:${s0}" ${extra} title="${row.bad ? 'Marked bad' : 'Free strand: click to add a channel here'}" style="grid-column:${col};grid-row:${r}">${inner}</div>`;
                 const sb = `<div class="strands"><div class="st">${swatchHTML(s0, c)}${esc(strandName(s0, c))}${row.bad ? ' <b class="badx">✕ bad</b>' : ''}</div></div>`;
-                cells += cell(2, row.bad ? '' : '<span class="add">+ add</span>') + cell(3)
+                cells += cell(2, row.bad ? '' : '<span class="add">+ add</span><span class="port blank">&nbsp;</span>') + cell(3)
                     + cell(4, sb, `data-sec="${n}" data-side="l" data-row="${i}"`) + cell(6, sb, `data-sec="${n}" data-side="r" data-row="${i}"`)
-                    + cell(7) + cell(8, row.bad ? '' : '<span class="add">+ add</span>');
+                    + cell(7) + cell(8, row.bad ? '' : '<span class="add">+ add</span><span class="port blank">&nbsp;</span>');
                 return;
             }
             const joined = end => row.bar && row.bar[end].some(x => x.kind === 'join');

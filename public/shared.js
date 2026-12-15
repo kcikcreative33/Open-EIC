@@ -128,6 +128,24 @@ export function lengthText(c) {
     return c.unit === 'm' ? `${v} m` : `${v}'`;
 }
 
+// A fiber is named by the places it runs between: "TRUCK → FOH" (as the sheet reads, left to right). Two fibers
+// between the same places get " 2", " 3" after it. The label is written to
+// c.name (every screen reads it from there) each time the show is worked out.
+export function labelCables(project) {
+    const list = (project && project.locations) || [];
+    const locs = new Map(list.map(l => [l.id, l.name]));
+    const at = id => list.findIndex(l => l.id === id);
+    const seen = {};
+    for (const c of (project && project.cables) || []) {
+        // read in the order the sheet does: the earlier location on the left
+        const [x, y] = at(c.fromLoc) <= at(c.toLoc) ? [c.fromLoc, c.toLoc] : [c.toLoc, c.fromLoc];
+        const base = `${locs.get(x) || '?'} → ${locs.get(y) || '?'}`;
+        const pair = [c.fromLoc, c.toLoc].sort().join('|');
+        seen[pair] = (seen[pair] || 0) + 1;
+        c.name = seen[pair] > 1 ? `${base} ${seen[pair]}` : base;
+    }
+}
+
 export function cableTitle(c) {
     const k = kindOf(c.kind);
     return `${k.short} ${c.strands}`;
@@ -241,6 +259,7 @@ export function pickStrands(total, n, unavailable) {
 // The A end of a channel is always its fiber's A end (the cable's fromLoc).
 export function autoAssign(project) {
     const p = project || {};
+    labelCables(p);
     const cables = p.cables || [];
     const channels = p.channels || [];
     const usage = {};

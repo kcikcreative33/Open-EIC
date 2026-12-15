@@ -422,3 +422,6 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .qk-btn.loc.plus { min-width:52px; font-size:26px; }
 .qk-add { display:flex; gap:6px; align-items:center; }
 .qk-add input { min-height:52px; font-size:16px; min-width:150px; }
+/* a blank port box on every free strand, only on paper, to write in by hand */
+.port.blank { display:none; }
+@media print{ .dg-cell.sp .port.blank { display:block; background:#fff; } .dg-cell.sp .add { display:none !important; } }
