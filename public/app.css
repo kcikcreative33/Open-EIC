@@ -288,9 +288,9 @@ table.map tr.drop td { background:#ffe3e5 !important; outline:1px solid #e22330;
 .dg-dev .box.barrel b { color:#5a3f00; }
 .dg-dev.bar-join { padding:.35cqw 0; }
 .dg-dev.bar-join .box { justify-content:center; text-align:center; }
-.dg-dev.bar-join { contain:inline-size; min-width:24cqw; }
+.dg-dev.bar-join { contain:inline-size; min-width:30cqw; }
 .dg-dev.bar-join .box { align-items:center; }
-.dg-dev.bar-join .box b, .dg-dev.bar-join .box span { font-size:1.8cqw; font-weight:800; color:#5a3f00; line-height:1.2; }
+.dg-dev.bar-join .box b, .dg-dev.bar-join .box span { white-space:nowrap; font-size:1.55cqw; font-weight:800; color:#5a3f00; line-height:1.2; }
 .dg-dev.bar-join.pt .box { border-color:#1a9a48; background:#e3f5e8; }
 .conv.bar { border-color:#b07d00; background:#fff6dc; color:#5a3f00; font-weight:700; }
 table.map.barrels td, table.map.barrels th { text-align:left; }

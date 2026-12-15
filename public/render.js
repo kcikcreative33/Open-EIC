@@ -90,7 +90,7 @@ function barrelText(project, result, row, end) {
     return `⊂⊃ ${barrelNames(rows)} ${r.type} barrel${conv ? ` → ${String(r.out).replace(/ duplex$/, '')}→${String(conv).replace(/ duplex$/, '')} jumper` : ''}`;
 }
 
-// "Barrel: TAC B 5 (slate) to TAC A 9 (yellow)": the strands either side of a
+// Three short lines: the one fiber, "⊂⊃ Barrel", the other fiber: the strands either side of a
 // barrel, read left to right as the sheet reads (the far fiber first on the left).
 function barrelJoinLabel(row, end, side) {
     const rows = row.bar[end].filter(x => x.kind === 'join');
@@ -100,7 +100,7 @@ function barrelJoinLabel(row, end, side) {
     return rows.map(x => {
         const here = one(mineFirst(x) ? x.cable : x.cable2, mineFirst(x) ? x.strand : x.strand2);
         const there = one(mineFirst(x) ? x.cable2 : x.cable, mineFirst(x) ? x.strand2 : x.strand);
-        return side === 'l' ? `${there} to ${here}` : `${here} to ${there}`;
+        return side === 'l' ? [there, here] : [here, there];
     });
 }
 
@@ -275,7 +275,7 @@ export function renderDiagram(project, result, opts = {}) {
             const chip = end => { const { t, b } = convT(end); return t ? `<span class="conv${b ? ' bar' : ''}">${esc(t)}</span>` : ''; };
             // a barrel through to another fiber is one box over the device,
             // port and barrel columns: "Barrel: TAC B 5 (slate) to TAC A 9 (yellow)"
-            const merged = (end, col, side) => `<div class="dg-dev bar-join${endPatched(link, end) ? ' pt' : ''}" ${d} style="grid-column:${col} / span 2;grid-row:${r}"><div class="box ${side} barrel"><b>⊂⊃ Barrel:</b>${barrelJoinLabel(row, end, side).map(t => `<span>${esc(t)}</span>`).join('')}</div></div>`;
+            const merged = (end, col, side) => `<div class="dg-dev bar-join${endPatched(link, end) ? ' pt' : ''}" ${d} style="grid-column:${col} / span 2;grid-row:${r}"><div class="box ${side} barrel">${barrelJoinLabel(row, end, side).map(([x, y]) => `<span>${esc(x)}</span><b>⊂⊃ Barrel</b><span>${esc(y)}</span>`).join('')}</div></div>`;
             const leftCells = joined(leftEnd) ? merged(leftEnd, 1, 'l') : `
                 <div class="dg-cell ch${convT(leftEnd).t ? ' ext' : ''}${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span>${chip(leftEnd)}</div>`;
             const rightCells = joined(rightEnd) ? merged(rightEnd, 6, 'r') : `
