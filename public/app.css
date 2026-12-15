@@ -425,3 +425,7 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 /* a blank port box on every free strand, only on paper, to write in by hand */
 .port.blank { display:none; }
 @media print{ .dg-cell.sp .port.blank { display:block; background:#fff; } .dg-cell.sp .add { display:none !important; } }
+/* sheets that carry several fibers: smaller bubbles, wider so they wrap less */
+.dg.multi .pill { font-size:1.4cqw; max-width:19cqw; }
+.tb-title.mid { font-size:2cqw; }
+.tb-title.long { font-size:1.55cqw; }

@@ -34,7 +34,7 @@ function titleBlock(project, title, number) {
         <div class="tb-show"><b>${esc(project.name || 'Untitled show')}</b>${project.venue ? `<span>${up(project.venue)}</span>` : ''}${project.date ? `<span>${esc(project.date)}</span>` : ''}</div>
         ${people.length ? `<div class="tb-people">${people.map(([k, v]) => `<span><b>${k}:</b> ${esc(v)}</span>`).join('')}</div>` : ''}
         ${project.notes ? `<div class="tb-notes"><b>Notes:</b> <span>${esc(project.notes)}</span></div>` : ''}
-        <div class="tb-title">${up(title)}</div>
+        <div class="tb-title${title.length > 44 ? ' long' : title.length > 30 ? ' mid' : ''}">${up(title)}</div>
         <div class="tb-num"><span>Sheet</span><b>${esc(number)}</b><em>${esc(today)}</em></div>
     </header>`;
 }
@@ -289,7 +289,8 @@ export function renderDiagram(project, result, opts = {}) {
                 <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="r" data-row="${i}" style="grid-column:5;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
                 ${rightCells}`;
         });
-        const body = `<div class="dg${sec.rows.length > 8 ? ' dense' : ''}">
+        const shared = new Set(sec.rows.map(r => r.asg.cableId)).size > 1;
+        const body = `<div class="dg${sec.rows.length > 8 ? ' dense' : ''}${shared ? ' multi' : ''}">
               <div class="dg-h">${up(ln)}</div><div class="dg-h">Port</div><div class="dg-h">At ${up(ln)}</div><div class="dg-h">Cable</div>
               <div class="dg-h">At ${up(rn)}</div><div class="dg-h">Port</div><div class="dg-h">${sec.breakout ? 'DEVICE' : up(rn)}</div>
               ${cells}
@@ -495,7 +496,7 @@ export function drawFans(root) {
         // drawing still runs down to the notes strip at the bottom
         const rows = getComputedStyle(dg).gridTemplateRows.split(' ').length;
         const slack = roomH - dg.offsetHeight * k;
-        if (roomH > 0 && slack > 4 && rows > 12) dg.style.rowGap = `${slack / k / (rows - 1) / unit}cqw`;
+        if (roomH > 0 && slack > 4 && (rows > 12 || (dg.classList.contains('multi') && rows > 3))) dg.style.rowGap = `${slack / k / (rows - 1) / unit}cqw`;
         dg.style.marginBottom = `${-dg.offsetHeight * (1 - k) / unit}cqw`;
     }
     for (const cell of root.querySelectorAll('.dg-cell.fan')) {
