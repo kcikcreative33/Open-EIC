@@ -44,7 +44,7 @@ table.map td.sn b.ok { margin:0 .35em 0 -1.2em; }
 table.map td.pt { background:#e3f5e7; }
 .pill b.tally { margin-left:.5em; color:#1a9a48; font-weight:800; }
 .pill b.tally.all { color:#fff; background:#1a9a48; border-radius:8px; padding:0 .5em; }
-@@media print{ .dg-cell.ch.pt .strands .st, .dg-cell.ch.pt .port, table.map td.pt { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+@media print{ .dg-cell.ch.pt .strands .st, .dg-cell.ch.pt .port, table.map td.pt { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
 #menu-bar .btn:disabled { opacity:.4; cursor:default; }
 .keys { border-collapse:collapse; width:100%; }
 .keys td { padding:4px 8px; border-bottom:1px solid rgba(255,255,255,.06); }
@@ -260,7 +260,7 @@ label.f.check { display:flex; flex-direction:row; align-items:center; gap:6px; }
 #toast { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:var(--ps-titlebar); border:1px solid var(--ps-dark);
   border-left:3px solid var(--ps-accent); padding:8px 14px; box-shadow:0 8px 22px rgba(0,0,0,.5); display:none; z-index:60; }
 
-@@media print{
+@media print{
   @page { size: letter landscape; margin: 0; }
   body { background:#fff; overflow:visible; }
   #menu-bar, #tabs, #toast, #modal-back, .noprint, .sheet.loose { display:none !important; }
@@ -322,7 +322,7 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .pop-grid button.bad { background:#4a1515; border-color:#a33; color:#ffb4b4; text-decoration:line-through; }
 .pop-grid.badmode button { cursor:crosshair; }
 .pop-menu { display:flex; flex-direction:column; gap:4px; } .pop-menu .btn { text-align:left; }
-@@media print{ .pop { display:none !important; } .sheet .dg .hl .port, .sheet .dg .hl .strands, .sheet .dg .picked .port, .sheet .dg .picked .strands { background:none; outline:none; } }
+@media print{ .pop { display:none !important; } .sheet .dg .hl .port, .sheet .dg .hl .strands, .sheet .dg .picked .port, .sheet .dg .picked .strands { background:none; outline:none; } }
 .draw-hint { color:var(--ps-dim); font-size:11.5px; margin:0 0 10px; text-align:center; }
 
 /* spare strands, when the diagram shows every strand */
@@ -336,7 +336,7 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .sheet .dg [data-spare]:not(.bad):hover .strands .st, .sheet .dg [data-spare]:not(.bad):hover .add { background:#e3f5e7; }
 .dg-opts { display:flex; gap:14px; align-items:center; font-size:12px; color:#cfcfcf; margin:0 0 8px; }
 .dg-opts input { vertical-align:-2px; }
-@@media print{ .dg-cell.sp .add { display:none; } }
+@media print{ .dg-cell.sp .add { display:none; } }
 
 .pop-bar { border-top:1px solid rgba(255,255,255,.12); margin-top:6px; padding-top:4px; }
 .pop-bar-h { font-size:11px; font-weight:700; color:#f2c14e; letter-spacing:.06em; margin:2px 0 2px; }
@@ -388,7 +388,7 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .sig-in::placeholder { color:#7fb08f; font-weight:600; }
 .sig-in:focus { outline:2px solid #1a9a48; background:#fff; }
 .sig-in.has { border-bottom-color:transparent; }
-@@media print{ .sig-in { border:none; } .sig-in::placeholder { color:transparent; } }
+@media print{ .sig-in { border:none; } .sig-in::placeholder { color:transparent; } }
 
 /* a full fiber: rows packed tight so the sheet can draw them big */
 .dg.dense .dg-cell, .dg.dense .dg-dev { padding:.06cqw 0; }
@@ -402,7 +402,7 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .act-btn b { font-size:22px; margin-right:4px; vertical-align:-2px; }
 .act-btn.add { background:linear-gradient(#1f6e3a,#185c30); border-color:#0f6e31; }
 .act-btn:active { transform:translateY(1px); }
-@@media print{ #actions { display:none !important; } }
+@media print{ #actions { display:none !important; } }
 .qk-locs { display:flex; flex-wrap:wrap; gap:10px; }
 .qk-loc { display:flex; align-items:center; gap:6px; background:#2c2c2c; border:1px solid #131313; border-radius:10px; padding:6px 6px 6px 12px; }
 .qk-loc input { font:inherit; font-size:18px; font-weight:800; background:transparent; border:none; color:#eee; width:9em; }

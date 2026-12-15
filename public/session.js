@@ -7,6 +7,7 @@
   const admin = s.role === 'admin';
   if (!s.enabled && !admin) return;
   const box = document.createElement('div');
+  box.className = 'noprint';
   box.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:50;font:11px/1.2 -apple-system,system-ui,sans-serif;background:#1f1f1fe6;color:#aaa;border:1px solid #444;border-radius:6px;padding:4px 8px;display:flex;gap:8px;align-items:center';
   const parts = [];
   if (s.enabled) parts.push(`<span>${esc(s.name)} · ${esc(s.role)}</span>`);
