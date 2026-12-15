@@ -1,4 +1,4 @@
-# Builds the Mac app as a universal .dmg (Apple silicon and Intel) and
+# Builds the Mac app as a universal .zip (Apple silicon and Intel) and
 # attaches it to the release. Runs by itself when a release is published;
 # "Run workflow" on the Actions tab adds it to an existing release.
 name: Mac app
@@ -9,14 +9,14 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag to attach the .dmg to (e.g. v0.6.1)
+        description: Release tag to attach the .zip to (e.g. v0.6.1)
         required: true
 
 permissions:
   contents: write
 
 jobs:
-  dmg:
+  mac:
     runs-on: macos-latest
     env:
       TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -42,8 +42,14 @@ jobs:
       - name: Test
         run: node --test tests/*.test.js
 
-      - name: Build app and .dmg
+      - name: Build app
         run: UNIVERSAL=1 mac/build.sh
 
+      - name: Zip the app
+        run: |
+          cd dist
+          ditto -c -k --sequesterRsrc --keepParent "Open EIC.app" "Open-EIC-${TAG#v}-mac-universal.zip"
+          ls -l *.zip
+
       - name: Attach to release
-        run: gh release upload "$TAG" dist/*.dmg --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "$TAG" dist/*.zip --clobber --repo "$GITHUB_REPOSITORY"
