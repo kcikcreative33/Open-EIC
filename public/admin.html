@@ -45,7 +45,7 @@ td.t { white-space:nowrap; color:#a0a0a0; }
   <table><thead><tr><th>When</th><th>Who</th><th>Event</th><th>Show</th><th>What</th><th>From</th></tr></thead><tbody id="rows"></tbody></table>
 </section>
 <section id="access" hidden>
-  <p class="note">Each show has its own patch password. Give out the link and the password; anyone with both can patch that show from a phone and nothing else. Making a new password signs out everyone who used the old one. Crew and admin logins are set on the server (OFP_CREW_PASSWORD, OFP_ADMIN_PASSWORD).</p>
+  <p class="note">Each show has its own patch password: type the one you want, or let it make one. Give out the link and the password; anyone with both can patch that show from a phone and nothing else. Making a new password signs out everyone who used the old one. Crew and admin logins are set on the server (OFP_CREW_PASSWORD, OFP_ADMIN_PASSWORD).</p>
   <div class="row"><button id="signout" class="danger">Sign out every crew and patch session</button><span id="login-note" class="note"></span></div>
   <table><thead><tr><th>Show</th><th>Patch access</th><th>Link</th><th></th></tr></thead><tbody id="shows"></tbody></table>
 </section>
@@ -88,7 +88,13 @@ async function loadAccess() {
   $('#shows').innerHTML = d.shows.map(s => `<tr><td>${esc(s.name)}</td>
     <td>${s.patch.enabled ? `<span class="on">on</span> <span class="off">since ${esc(new Date(s.patch.updated).toLocaleString())}</span>` : '<span class="off">off</span>'}</td>
     <td>${s.patch.enabled ? `<a href="/p/${esc(s.id)}" target="_blank">${esc(base)}/p/${esc(s.id)}</a>` : ''}</td>
-    <td><button data-new="${esc(s.id)}" class="pri">${s.patch.enabled ? 'New password' : 'Turn on'}</button> ${s.patch.enabled ? `<button data-off="${esc(s.id)}" class="danger">Turn off</button>` : ''}<div class="shown" id="sh-${esc(s.id)}"></div></td></tr>`).join('');
+    <td><input id="pi-${esc(s.id)}" type="text" placeholder="password, 8+ characters" size="20" autocomplete="off"> <button data-set="${esc(s.id)}" class="pri">${s.patch.enabled ? 'Set password' : 'Turn on with it'}</button> <button data-new="${esc(s.id)}">Make one for me</button> ${s.patch.enabled ? `<button data-off="${esc(s.id)}" class="danger">Turn off</button>` : ''}<div class="shown" id="sh-${esc(s.id)}"></div></td></tr>`).join('');
+  document.querySelectorAll('[data-set]').forEach(b => b.onclick = async () => {
+    const pw = document.getElementById('pi-' + b.dataset.set).value;
+    if (!pw) return alert('Type the password you want first.');
+    try { const r = await j('/api/admin/access/' + b.dataset.set, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }) });
+      document.getElementById('sh-' + b.dataset.set).innerHTML = `Password set: <span class="pw">${esc(r.password)}</span>`; await keep(b.dataset.set, r.password); }
+    catch (e) { alert(e.message); } });
   document.querySelectorAll('[data-new]').forEach(b => b.onclick = async () => {
     try { const r = await j('/api/admin/access/' + b.dataset.new, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       document.getElementById('sh-' + b.dataset.new).innerHTML = `Password (shown once): <span class="pw">${esc(r.password)}</span>`; await keep(b.dataset.new, r.password); }
