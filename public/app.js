@@ -1086,7 +1086,7 @@ $('#btn-print').onclick = () => window.print();
 // Printing draws every sheet, the strand maps in their printed form.
 window.addEventListener('beforeprint', () => {
     if (!project) return;
-    $('#view').innerHTML = renderDiagram(project, result) + renderStrandMap(project, result);
+    $('#view').innerHTML = renderDiagram(project, result, { all: localGet('ofp.onlyConnected', '0') !== '1' }) + renderStrandMap(project, result);
     drawFans($('#view'));
 });
 let fanTimer = null;
