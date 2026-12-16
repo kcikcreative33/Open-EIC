@@ -1,6 +1,6 @@
 // Open EIC - the editor.
 import {
-    applyPatch, inputEnd,
+    applyPatch, inputEnd, endPatched,
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
     autoAssign, migrateToChannels, connectorAt, endLocation, strandName, swatchHTML, cableTitle, connectorText, esc, emptyProject,
 } from './shared.js';
@@ -108,8 +108,18 @@ function undoButtons() {
 
 function toast(msg) {
     const t = $('#toast');
-    t.textContent = msg; t.style.display = 'block';
+    t.classList.remove('has-undo'); t.textContent = msg; t.style.display = 'block';
     clearTimeout(toast.t); toast.t = setTimeout(() => { t.style.display = 'none'; }, 3200);
+}
+// A message with a big UNDO beside it, kept on screen for ten seconds.
+function toastUndo(msg) {
+    const t = $('#toast');
+    t.innerHTML = `<span class="tu-msg"></span><button type="button" class="tu-btn">UNDO</button>`;
+    t.querySelector('.tu-msg').textContent = msg;
+    t.classList.add('has-undo');
+    t.querySelector('.tu-btn').onclick = () => { t.style.display = 'none'; t.classList.remove('has-undo'); undo(); };
+    t.style.display = 'flex';
+    clearTimeout(toast.t); toast.t = setTimeout(() => { t.style.display = 'none'; t.classList.remove('has-undo'); }, 10000);
 }
 
 // Works out the strands and writes them back onto each channel, so a
@@ -959,12 +969,18 @@ function fiberMenu(cid, x, y) {
     if (!c) return;
     const on = project.channels.filter(v => v.cableId === c.id);
     const used = on.reduce((k, v) => k + (v.assigned || []).length, 0);
+    const ends = on.reduce((k, v) => k + endPatched(v, 'a') + endPatched(v, 'b'), 0);
     const html = `<div class="pop-h"><b>${esc(c.name)}</b><span>${esc(cableTitle(c))} ${esc(connectorText(c))}${c.auto ? ' · auto' : ''}</span></div>
         <div class="pop-sub">${esc(locName(c.fromLoc))} ⇄ ${esc(locName(c.toLoc))} · ${used}/${c.strands} strands used · ${(c.bad || []).length} bad</div>
         <div class="pop-menu">
           <button type="button" class="btn btn-sm" data-pop="edit">Edit fiber: type, length, connectors, bad strands…</button>
           <button type="button" class="btn btn-sm" data-pop="renumber">Renumber from strand 1 (TX first, device by device)</button>
           <button type="button" class="btn btn-sm" data-pop="add">Add another fiber between ${esc(locName(c.fromLoc))} and ${esc(locName(c.toLoc))}</button>
+        </div>
+        <div class="danger">
+          <h5>DANGER ZONE · THIS FIBER ONLY</h5>
+          <button type="button" class="dbtn" data-pop="unpatch"${ends ? '' : ' disabled'}><span>Unpatch all<small>${ends ? 'Clears the green “patched” marks. Keeps every channel.' : 'Nothing is patched on this fiber.'}</small></span><span class="ct">${ends} end${ends === 1 ? '' : 's'}</span></button>
+          <button type="button" class="dbtn" data-pop="clear"${on.length ? '' : ' disabled'}><span>Clear all connections<small>${on.length ? 'Removes every channel from this fiber.' : 'This fiber has no channels.'}</small></span><span class="ct">${on.length} channel${on.length === 1 ? '' : 's'}</span></button>
         </div>`;
     popAt(x, y, html, root => {
         root.querySelector('[data-pop=edit]').onclick = () => { closePop(); cableForm(c); };
@@ -979,6 +995,70 @@ function fiberMenu(cid, x, y) {
             closePop();
             cableForm(null, { fromLoc: c.fromLoc, toLoc: c.toLoc, connA: c.connA, connB: c.connB, kind: c.kind, mode: c.mode, grade: c.grade, strands: 24 });
         };
+        root.querySelector('[data-pop=unpatch]').onclick = () => confirmFiberWipe(c, 'unpatch');
+        root.querySelector('[data-pop=clear]').onclick = () => confirmFiberWipe(c, 'clear');
+    });
+}
+
+// Unpatch all / Clear all connections for one fiber. Neither runs on a tap:
+// the popup says exactly what will happen and the red button must be held.
+const HOLD_MS = 1200;
+function confirmFiberWipe(c, kind) {
+    const on = project.channels.filter(v => v.cableId === c.id);
+    const { x, y } = popPos || { x: 200, y: 200 };
+    let body, label, run;
+    if (kind === 'unpatch') {
+        const ends = on.reduce((k, v) => k + endPatched(v, 'a') + endPatched(v, 'b'), 0);
+        if (!ends) return;
+        label = 'HOLD TO UNPATCH ALL';
+        body = `<b>${ends} patched end${ends === 1 ? '' : 's'}</b> will go back to “not patched”.<br>
+            <span class="keep">✓ Channels, ports and signal names stay.</span><br><span class="keep">✓ Other fibers are not touched.</span>`;
+        run = () => {
+            for (const v of on) { delete v.patched; delete v.patchedA; delete v.patchedB; }
+            return `Unpatched ${ends} end${ends === 1 ? '' : 's'} on ${c.name}`;
+        };
+    } else {
+        if (!on.length) return;
+        // a barreled line is one line, so its legs on other fibers go with it
+        const chain = new Set(on);
+        for (const v of chain) for (const k of ['aJoin', 'bJoin']) {
+            const o = v[k] && project.channels.find(z => z.id === v[k]);
+            if (o) chain.add(o);
+        }
+        const extra = chain.size - on.length;
+        label = 'HOLD TO CLEAR ALL CONNECTIONS';
+        body = `<b>${on.length} channel${on.length === 1 ? '' : 's'}</b> will be removed and all ${c.strands} strands freed.${extra ? `<br><b>${extra} barreled leg${extra === 1 ? '' : 's'} on other fibers</b> run through them and go too.` : ''}<br>
+            <span class="keep">✓ The fiber itself stays.</span><br><span class="keep">✓ Fully undoable.</span>`;
+        run = () => {
+            for (const v of [...on]) if (project.channels.includes(v)) removeChain(v);
+            return `Cleared ${on.length} channel${on.length === 1 ? '' : 's'} from ${c.name}`;
+        };
+    }
+    popAt(x, y, `<div class="pop-h"><b>${kind === 'unpatch' ? 'Unpatch all?' : 'Clear all connections?'}</b></div>
+        <div class="what">${esc(c.name)}<br>${body}</div>
+        <button type="button" class="hold" data-hold><i></i><span>${label}</span></button>
+        <div class="hold-hint">Press and hold the red button for about a second.</div>
+        <button type="button" class="cancel" data-cancel>Cancel</button>`, root => {
+        const btn = root.querySelector('[data-hold]'), fill = btn.querySelector('i');
+        let timer = null;
+        const stop = () => { clearTimeout(timer); timer = null; fill.style.transition = 'width .18s'; fill.style.width = '0'; };
+        const start = () => {
+            if (timer) return;
+            fill.style.transition = `width ${HOLD_MS}ms linear`; fill.style.width = '100%';
+            timer = setTimeout(() => {
+                timer = null; closePop();
+                const msg = run();
+                lastPush = 0; // its own undo step, never merged into the last edit
+                changed();
+                toastUndo(msg);
+            }, HOLD_MS);
+        };
+        btn.addEventListener('pointerdown', e => { e.preventDefault(); start(); });
+        ['pointerup', 'pointerleave', 'pointercancel'].forEach(t => btn.addEventListener(t, stop));
+        btn.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); start(); } });
+        btn.addEventListener('keyup', stop);
+        btn.addEventListener('contextmenu', e => e.preventDefault());
+        root.querySelector('[data-cancel]').onclick = () => closePop();
     });
 }
 

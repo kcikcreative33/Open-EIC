@@ -348,6 +348,23 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .pop-grid button.bad { background:#4a1515; border-color:#a33; color:#ffb4b4; text-decoration:line-through; }
 .pop-grid.badmode button { cursor:crosshair; }
 .pop-menu { display:flex; flex-direction:column; gap:4px; } .pop-menu .btn { text-align:left; }
+/* danger zone and the hold-to-confirm button in the fiber menu */
+.pop .danger { border:1px solid #6a2020; border-radius:8px; padding:8px; background:#1d1214; display:flex; flex-direction:column; gap:6px; margin-top:2px; }
+.pop .danger h5 { margin:0; color:#ff8a8a; font-size:10.5px; letter-spacing:.12em; }
+.pop .dbtn { display:flex; justify-content:space-between; align-items:center; gap:10px; text-align:left; background:#2a1a1c; border:1px solid #7a2a2a; color:#ffb4b4; border-radius:6px; padding:8px 10px; font:inherit; font-weight:700; cursor:pointer; }
+.pop .dbtn small { display:block; font-weight:600; color:#c99; font-size:11px; margin-top:2px; }
+.pop .dbtn .ct { background:#7a2a2a; color:#fff; border-radius:10px; padding:2px 9px; font-size:12px; flex:none; }
+.pop .dbtn:hover:not(:disabled) { background:#3a2024; }
+.pop .dbtn:disabled { opacity:.4; border-style:dashed; cursor:default; }
+.pop .what { background:#101012; border:1px solid #3a3a3e; border-radius:8px; padding:10px 12px; line-height:1.5; }
+.pop .what b { color:#fff; } .pop .keep { color:#8fc9a0; }
+.pop .hold { position:relative; overflow:hidden; border-radius:8px; border:2px solid #c8102e; background:#2a1a1c; color:#fff; font:inherit; font-weight:800; font-size:15px; padding:16px; text-align:center; letter-spacing:.04em; cursor:pointer; touch-action:none; user-select:none; -webkit-user-select:none; }
+.pop .hold i { position:absolute; left:0; top:0; bottom:0; width:0; background:#c8102e; opacity:.9; }
+.pop .hold span { position:relative; }
+.pop .hold-hint { color:var(--ps-dim); font-size:11px; text-align:center; margin-top:-2px; }
+.pop .cancel { background:none; border:none; color:#9a9a9a; font:inherit; padding:8px; cursor:pointer; }
+#toast.has-undo { display:flex; align-items:center; gap:16px; font-size:15px; padding:12px 14px 12px 18px; }
+#toast .tu-btn { background:#fff; color:#111; border:none; border-radius:6px; padding:8px 18px; font:inherit; font-weight:800; cursor:pointer; }
 @media print{ .pop { display:none !important; } .sheet .dg .hl .port, .sheet .dg .hl .strands, .sheet .dg .picked .port, .sheet .dg .picked .strands { background:none; outline:none; } }
 .draw-hint { color:var(--ps-dim); font-size:11.5px; margin:0 0 10px; text-align:center; }
 
