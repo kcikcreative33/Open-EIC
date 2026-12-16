@@ -1124,20 +1124,26 @@ $('#view').addEventListener('dragend', () => {
     dragId = null;
     $$('#view .dragging, #view .drop').forEach(x => x.classList.remove('dragging', 'drop'));
 });
+// A channel can be dropped on another channel (they swap) or on a free strand:
+// a spare line on the drawing, or a free row on the strand map (it moves).
 const dropTarget = e => {
     if (!dragId) return null;
-    const el = e.target.closest && e.target.closest('[data-ch], tr[data-cable]');
+    const el = e.target.closest && e.target.closest('[data-ch], [data-spare], tr[data-cable]');
     if (!el || el.dataset.ch === dragId) return null;
     if (!el.dataset.ch && el.classList.contains('bad')) return null;
     return el;
 };
+// every cell that belongs to the same target lights up together
+const dropGroup = el => el.dataset.ch ? $$(`#view [data-ch="${CSS.escape(el.dataset.ch)}"]`)
+    : el.dataset.spare ? $$(`#view [data-spare="${CSS.escape(el.dataset.spare)}"]`) : [el];
 $('#view').addEventListener('dragover', e => {
     const el = dropTarget(e);
-    $$('#view .drop').forEach(x => { if (!el || (x.dataset.ch ? x.dataset.ch !== el.dataset.ch : x !== el)) x.classList.remove('drop'); });
+    const keep = el ? new Set(dropGroup(el)) : new Set();
+    $$('#view .drop').forEach(x => { if (!keep.has(x)) x.classList.remove('drop'); });
     if (!el) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'move';
-    (el.dataset.ch ? $$(`#view [data-ch="${CSS.escape(el.dataset.ch)}"]`) : [el]).forEach(x => x.classList.add('drop'));
+    keep.forEach(x => x.classList.add('drop'));
 });
 $('#view').addEventListener('drop', e => {
     const el = dropTarget(e);
@@ -1145,7 +1151,9 @@ $('#view').addEventListener('drop', e => {
     e.preventDefault();
     const id = dragId;
     dragId = null;
+    $$('#view .dragging, #view .drop').forEach(x => x.classList.remove('dragging', 'drop'));
     if (el.dataset.ch) swapChannels(id, el.dataset.ch);
+    else if (el.dataset.spare) { const [cid, st] = el.dataset.spare.split(':'); moveChannel(id, cid, +st); }
     else moveChannel(id, el.dataset.cable, +el.dataset.strand);
 });
 
