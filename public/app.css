@@ -116,7 +116,32 @@ label.f > span, .lbl { color:var(--ps-dim); text-transform:uppercase; font-size:
 .tab .badge { background:var(--bad); color:#fff; border-radius:8px; padding:0 6px; margin-left:5px; font-size:10px; }
 #tabs .spacer { flex:1; }
 #tabs .btn { margin-bottom:5px; }
-#view { flex:1; min-height:0; overflow:auto; padding:18px; }
+#view { flex:1; min-height:0; min-width:0; overflow:auto; padding:18px; }
+/* ---- left page bar: every sheet, then the strand map and issues ---- */
+#work { flex:1; min-height:0; display:flex; }
+.act-spacer { flex:1; }
+#side { flex:0 0 220px; display:flex; flex-direction:column; gap:6px; background:#1b1b1d; border-right:1px solid #3a3a3e; overflow-y:auto; padding:8px 0 48px 10px; }
+#side .sd-l { display:block; font-size:15px; color:inherit; font-weight:700; letter-spacing:.02em; }
+#side .sd-head { display:flex; align-items:center; justify-content:space-between; padding:0 6px 0 6px; min-height:34px; }
+#side h4 { margin:0; color:#888; font-size:11px; letter-spacing:.12em; font-weight:700; }
+#side h4.sd-other { margin:12px 0 0 6px; }
+#side .sd-fold { width:34px; height:34px; border-radius:6px; border:1px solid #444; background:#2a2a2d; color:#ddd; font-size:18px; line-height:1; cursor:pointer; flex:none; }
+#side .sd-fold:hover { background:#38383c; }
+#side .sd-t { display:flex; align-items:center; gap:12px; padding:11px 12px; background:#2a2a2d; color:#cfcfcf; font-weight:700; font-size:15px; border:1px solid #3a3a3e; border-right:none; border-radius:8px 0 0 8px; line-height:1.2; cursor:pointer; text-align:left; font-family:inherit; }
+#side .sd-t:hover { background:#333337; }
+#side .sd-t .n { flex:none; display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:15px; background:#444; color:#fff; font-size:14px; }
+#side .sd-t small { display:block; font-weight:600; color:#9a9a9a; font-size:12px; margin-top:2px; }
+#side .sd-t.on { background:#fff; color:#111; border-color:#fff; box-shadow:inset 4px 0 0 var(--ps-accent, #c8102e); margin-right:-1px; }
+#side .sd-t.on .n { background:var(--ps-accent, #c8102e); }
+#side .sd-t.on small { color:#555; }
+#side .sd-t.other { color:#8fc9a0; }
+#side .sd-t.other .n { background:#2f4a37; color:#bfe6c8; }
+#side .sd-t .badge { background:var(--bad); color:#fff; border-radius:9px; padding:1px 7px; margin-left:6px; font-size:11px; }
+/* folded: a thin rail of numbers that still jumps */
+#side.folded { flex-basis:58px; padding-left:6px; }
+#side.folded .sd-head { justify-content:center; padding:0 6px 0 0; }
+#side.folded h4, #side.folded .sd-t .sd-l { display:none; }
+#side.folded .sd-t { justify-content:center; padding:8px 4px; gap:0; }
 
 /* ---- paper sheets: landscape, the binder's look ---- */
 .sheet { --ink:#111; position:relative; display:flex; flex-direction:column; background:#fff; color:var(--ink);
@@ -263,9 +288,10 @@ label.f.check { display:flex; flex-direction:row; align-items:center; gap:6px; }
 @media print{
   @page { size: letter landscape; margin: 0; }
   body { background:#fff; overflow:visible; }
-  #menu-bar, #tabs, #toast, #modal-back, .noprint, .sheet.loose { display:none !important; }
+  #menu-bar, #side, #actions, #toast, #modal-back, .noprint, .sheet.loose { display:none !important; }
   #app { display:block; height:auto; overflow:visible; }
-  #main, #view { overflow:visible; padding:0; background:#fff; }
+  #main, #view, #work { overflow:visible; padding:0; background:#fff; }
+  #work { display:block; }
   .sheet { box-shadow:none; max-width:none; width:11in; height:8.5in; overflow:hidden; aspect-ratio:auto; margin:0; page-break-after:always; break-after:page; break-inside:avoid; }
 }
 

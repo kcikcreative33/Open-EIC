@@ -167,10 +167,6 @@ const locOptions = (sel, blank = '— location —') =>
 // ---- main view -------------------------------------------------------------
 function renderView() {
     setTimeout(() => { if (pop) { const id = pop.dataset.ch; if (id) $$(`#view [data-ch="${CSS.escape(id)}"]`).forEach(el => el.classList.add('picked')); } }, 0);
-    $$('#tabs .tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
-    const errs = result.problems.filter(p => p.level !== 'warn').length;
-    const issuesTab = $('#tabs .tab[data-tab="issues"]');
-    issuesTab.innerHTML = `Issues${result.problems.length ? `<span class="badge" style="${errs ? '' : 'background:#9a6a00'}">${result.problems.length}</span>` : ''}`;
     const v = $('#view');
     if (tab === 'diagram') {
         const onlyConn = localGet('ofp.onlyConnected', '0') === '1';
@@ -189,6 +185,7 @@ function renderView() {
                 <div class="msg ${pr.level === 'warn' ? 'warn' : 'err'}">${esc(pr.msg)}</div></div>`;
         }).join('') : '<div class="empty">No issues. Every channel has its strands.</div>'}</div>`;
     }
+    renderSide();
 }
 
 function renderAll() {
@@ -260,7 +257,7 @@ function cableForm(c, preset) {
       <label class="f"><span>End B location</span><select name="toLoc">${locOptions(c.toLoc)}</select></label>
       <label class="f"><span>Strand labels</span><select name="labels">${opt('colors', 'Colours (1 Blue, 2 Orange…)', c.labels || 'colors')}${opt('numbers', 'Numbers only', c.labels)}${opt('subunits', '12-strand sub-units (Orange unit · 2 Orange)', c.subunits ? 'subunits' : '')}</select></label>
       <label class="f"><span>Notes</span><input type="text" name="notes" value="${esc(c.notes || '')}" placeholder="Jacket colour, reel #…"></label>
-      <div class="full"><div class="lbl" style="margin-bottom:4px">Bad strands - click to mark</div><div class="strand-grid" id="bad-grid"></div></div>
+      <div class="full"><div class="sd-l" style="margin-bottom:4px">Bad strands - click to mark</div><div class="strand-grid" id="bad-grid"></div></div>
 `;
     const wire = root => {
         const kindSel = root.querySelector('[name=kind]'), strandsIn = root.querySelector('[name=strands]');
@@ -1072,12 +1069,81 @@ $('#view').addEventListener('drop', e => {
     else moveChannel(id, el.dataset.cable, +el.dataset.strand);
 });
 
-$('#tabs').addEventListener('click', e => {
-    const t = e.target.closest('.tab');
-    if (!t) return;
-    tab = t.dataset.tab; localSet('ofp.tab', tab);
-    renderView();
+// ---- left page bar ---------------------------------------------------------
+// One button per sheet, then the strand map and issues. Tapping a sheet jumps
+// to it; the one on screen stays lit as the drawing scrolls. Folds to a thin
+// rail of numbers.
+function sheetList() {
+    let root = $('#view');
+    if (tab !== 'diagram') {
+        root = document.createElement('div');
+        root.innerHTML = renderDiagram(project, result, { all: localGet('ofp.onlyConnected', '0') !== '1' });
+    }
+    return [...root.querySelectorAll('.sheet')].map((sh, i) => {
+        const kind = (sh.querySelector('.tb-sub')?.textContent || '').trim();
+        const title = (sh.querySelector('.tb-title')?.textContent || '').trim();
+        const num = (sh.querySelector('.tb-num b')?.textContent || String(i + 1)).trim();
+        const types = [...new Set([...sh.querySelectorAll('.pill')].map(p => p.querySelectorAll('.pl')[1]?.textContent.trim()).filter(Boolean))];
+        const label = /fiber/i.test(kind) || !kind ? title : `${kind} · ${title}`;
+        return { i, num, label, sub: types.join(' + ') };
+    });
+}
+function renderSide() {
+    const side = $('#side');
+    if (!side || !project) return;
+    const folded = localGet('ofp.sideFolded', '0') === '1';
+    side.classList.toggle('folded', folded);
+    const sheets = sheetList();
+    const errs = result.problems.filter(p => p.level !== 'warn').length;
+    const badge = result.problems.length ? `<span class="badge" style="${errs ? '' : 'background:#9a6a00'}">${result.problems.length}</span>` : '';
+    side.innerHTML = `<div class="sd-head"><h4>SHEETS</h4><button class="sd-fold" title="${folded ? 'Show the page names' : 'Fold this bar away'}">${folded ? '»' : '«'}</button></div>`
+        + sheets.map(x => `<button class="sd-t" data-sheet="${x.i}" title="${esc(x.label)}"><span class="n">${esc(x.num)}</span><span class="sd-l">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')
+        + `<h4 class="sd-other">OTHER</h4>`
+        + `<button class="sd-t other${tab === 'map' ? ' on' : ''}" data-go="map" title="Strand map"><span class="n">≡</span><span class="sd-l">STRAND MAP</span></button>`
+        + `<button class="sd-t other${tab === 'issues' ? ' on' : ''}" data-go="issues" title="Issues"><span class="n">!</span><span class="sd-l">ISSUES${badge}</span></button>`;
+    markSheet();
+}
+// light the sheet that fills most of the view
+function markSheet() {
+    const btns = $$('#side .sd-t[data-sheet]');
+    btns.forEach(b => b.classList.remove('on'));
+    if (tab !== 'diagram') return;
+    const v = $('#view'), vr = v.getBoundingClientRect();
+    let best = -1, most = 0;
+    $$('#view .sheet').forEach((sh, i) => {
+        const r = sh.getBoundingClientRect();
+        const seen = Math.min(r.bottom, vr.bottom) - Math.max(r.top, vr.top);
+        if (seen > most) { most = seen; best = i; }
+    });
+    const b = btns[best];
+    if (b) b.classList.add('on');
+}
+function jumpToSheet(i) {
+    const go = () => {
+        const sh = $$('#view .sheet')[i];
+        if (!sh) return;
+        const v = $('#view');
+        v.scrollTo({ top: v.scrollTop + sh.getBoundingClientRect().top - v.getBoundingClientRect().top - 12 });
+        markSheet();
+    };
+    if (tab !== 'diagram') { tab = 'diagram'; localSet('ofp.tab', tab); renderView(); requestAnimationFrame(() => requestAnimationFrame(go)); }
+    else go();
+}
+$('#side').addEventListener('click', e => {
+    if (e.target.closest('.sd-fold')) {
+        localSet('ofp.sideFolded', localGet('ofp.sideFolded', '0') === '1' ? '0' : '1');
+        renderSide();
+        // the sheets are now a different width: redraw their fan lines
+        requestAnimationFrame(() => drawFans($('#view')));
+        return;
+    }
+    const s = e.target.closest('[data-sheet]');
+    if (s) return jumpToSheet(+s.dataset.sheet);
+    const g = e.target.closest('[data-go]');
+    if (g) showTab(g.dataset.go);
 });
+let markTimer = null;
+$('#view').addEventListener('scroll', () => { if (markTimer) return; markTimer = requestAnimationFrame(() => { markTimer = null; markSheet(); }); }, { passive: true });
 $('#btn-print').onclick = () => window.print();
 // Printing draws every sheet, the strand maps in their printed form.
 window.addEventListener('beforeprint', () => {
