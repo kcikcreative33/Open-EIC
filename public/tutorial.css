@@ -4,20 +4,24 @@
 #btn-new, #btn-import, #btn-export, #btn-delete, #project-select, #lan { display: none !important; }
 .tut-badge { font-size: 12px; letter-spacing: .08em; font-weight: 700; color: #ffd27a; border: 1px solid #6a5420; background: #2a2210; border-radius: 6px; padding: 4px 10px; }
 
-#tut-spot { position: fixed; z-index: 80; pointer-events: none; border: 3px solid #ff3b4e; border-radius: 10px;
-  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .6); transition: left .35s ease, top .35s ease, width .35s ease, height .35s ease; display: none; }
-#tut-card { position: fixed; z-index: 90; width: 380px; max-width: calc(100vw - 24px); background: #1b1b1d; color: #eee;
-  border: 1px solid #3a3a3e; border-top: 3px solid #c8102e; border-radius: 10px; box-shadow: 0 14px 40px rgba(0, 0, 0, .7);
-  padding: 16px 18px 12px; display: none; transition: left .35s ease, top .35s ease; font-family: inherit; }
-#tut-card .tc-step { font-size: 11px; letter-spacing: .14em; color: #888; font-weight: 700; }
-#tut-card h3 { margin: 4px 0 6px; font-size: 21px; color: #fff; }
-#tut-card p { margin: 0 0 12px; font-size: 16px; line-height: 1.45; color: #d0d0d0; }
-#tut-card .tc-bar { height: 4px; background: #333; border-radius: 2px; overflow: hidden; margin-bottom: 10px; }
-#tut-card .tc-bar i { display: block; height: 100%; width: 0; background: #c8102e; }
-#tut-card .tc-row { display: flex; align-items: center; gap: 8px; }
-#tut-card button, #tut-card a.tc-btn { font: inherit; font-size: 14px; font-weight: 700; padding: 8px 14px; border-radius: 6px; border: 1px solid #444;
-  background: #2a2a2d; color: #eee; cursor: pointer; text-decoration: none; }
-#tut-card button:hover, #tut-card a.tc-btn:hover { background: #38383c; }
-#tut-card .tc-go { background: #c8102e; border-color: #c8102e; color: #fff; }
-#tut-card .tc-sp { flex: 1; }
-#tut-card .tc-skip { font-size: 12px; color: #8a8a8a; background: none; border: none; padding: 4px 2px; font-weight: 600; text-decoration: underline; }
+/* the film: the page ignores the viewer, a fake cursor does the clicking */
+#tut-block { position: fixed; inset: 0; z-index: 100; cursor: default; }
+#tut-cursor { position: fixed; left: 0; top: 0; z-index: 130; pointer-events: none; transition: transform .6s cubic-bezier(.4, 0, .2, 1), opacity .4s; filter: drop-shadow(0 3px 5px rgba(0, 0, 0, .5)); margin: -3px 0 0 -3px; }
+#tut-cursor.press svg { transform: scale(.85); }
+#tut-cursor svg { display: block; transition: transform .12s; }
+#tut-cap { position: fixed; left: 50%; bottom: 34px; transform: translate(-50%, 12px); z-index: 120; pointer-events: none; opacity: 0; transition: opacity .35s, transform .35s;
+  display: flex; align-items: center; gap: 14px; background: rgba(12, 12, 14, .92); border: 1px solid #3a3a3e; border-radius: 14px; padding: 14px 24px; color: #fff; font-size: 24px; font-weight: 700; box-shadow: 0 10px 30px rgba(0, 0, 0, .6); max-width: 90vw; }
+#tut-cap.on { opacity: 1; transform: translate(-50%, 0); }
+#tut-cap b { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 17px; background: #c8102e; font-size: 18px; }
+#tut-prog { position: fixed; left: 0; right: 0; bottom: 0; height: 5px; background: #222; z-index: 125; pointer-events: none; }
+#tut-prog i { display: block; height: 100%; width: 0; background: #c8102e; transition: width .8s ease; }
+#tut-skip { position: fixed; right: 14px; top: 8px; z-index: 140; font-size: 13px; font-weight: 700; color: #cfd8ff; background: rgba(20, 20, 24, .85); border: 1px solid #3a3a3e; border-radius: 6px; padding: 5px 10px; text-decoration: none; }
+#tut-skip:hover { background: #2a2a30; }
+#tut-end { position: fixed; inset: 0; z-index: 150; background: rgba(10, 10, 12, .93); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .7s; }
+#tut-end.on { opacity: 1; }
+#tut-end .te-box { text-align: center; max-width: 640px; padding: 24px; }
+#tut-end .te-logo { display: block; font-size: 54px; letter-spacing: .04em; color: #e22330; }
+#tut-end h2 { margin: 12px 0 28px; font-size: 28px; color: #fff; }
+#tut-end .te-go { display: inline-block; background: #c8102e; color: #fff; font-size: 24px; font-weight: 800; padding: 18px 36px; border-radius: 12px; text-decoration: none; box-shadow: 0 8px 24px rgba(200, 16, 46, .4); }
+#tut-end .te-go:hover { background: #e22330; }
+#tut-end .te-again { display: block; margin-top: 22px; color: #9aa3c8; font-size: 16px; text-decoration: none; }
