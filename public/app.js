@@ -1126,7 +1126,7 @@ function jumpToSheet(i) {
         v.scrollTo({ top: v.scrollTop + sh.getBoundingClientRect().top - v.getBoundingClientRect().top - 12 });
         markSheet();
     };
-    if (tab !== 'diagram') { tab = 'diagram'; localSet('ofp.tab', tab); renderView(); requestAnimationFrame(() => requestAnimationFrame(go)); }
+    if (tab !== 'diagram') { tab = 'diagram'; localSet('ofp.tab', tab); renderView(); $('#view').scrollTop = 0; requestAnimationFrame(() => requestAnimationFrame(go)); }
     else go();
 }
 $('#side').addEventListener('click', e => {
@@ -1234,8 +1234,11 @@ function keysForm() {
 }
 const typing = el => el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 function showTab(name) {
+    const moved = name !== tab;
     tab = name; localSet('ofp.tab', tab);
     renderView();
+    // a different page starts at its top, not where the last one was scrolled
+    if (moved) $('#view').scrollTop = 0;
 }
 // The Mac app's Edit menu calls this, so ⌘Z undoes typing in a box and
 // undoes the show everywhere else.
