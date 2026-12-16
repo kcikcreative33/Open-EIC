@@ -150,17 +150,22 @@ function redirect(res, to) {
 }
 const canEdit = s => !!s && (s.role === 'admin' || s.role === 'crew');
 // Pages and files that never need a login (the login page itself).
-const OPEN_FILES = new Set(['/login', '/login.html', '/app-icon.png', '/icon.svg']);
+// The tutorial is a sandbox (a made-up show kept in the page, nothing saved
+// or read from the server), so it and the app's own files it runs on are open.
+const OPEN_FILES = new Set(['/login', '/login.html', '/app-icon.png', '/icon.svg',
+    '/tutorial', '/tutorial.html', '/tutorial.js', '/tutorial.css',
+    '/app.js', '/app.css', '/render.js', '/shared.js', '/patchui.js', '/vendor/qrcode.js']);
 // Pages a patch-only session may not open.
 const NO_PATCH_PAGES = new Set(['/', '/index.html', '/view', '/view/', '/view.html', '/admin', '/admin.html']);
 
 function serveStatic(req, res, pathname) {
-    const routes = { '/': 'index.html', '/view': 'view.html', '/view/': 'view.html', '/patch': 'patch.html', '/patch/': 'patch.html', '/view/patch': 'patch.html', '/login': 'login.html', '/admin': 'admin.html' };
+    const routes = { '/tutorial': 'tutorial.html', '/': 'index.html', '/view': 'view.html', '/view/': 'view.html', '/patch': 'patch.html', '/patch/': 'patch.html', '/view/patch': 'patch.html', '/login': 'login.html', '/admin': 'admin.html' };
     const rel = routes[pathname] || pathname.replace(/^\/+/, '');
     const file = path.normalize(path.join(PUB, rel));
     if (!file.startsWith(PUB + path.sep)) return send(res, 403, { error: 'forbidden' });
     fs.readFile(file, (err, buf) => {
         if (err) return send(res, 404, { error: 'not found' });
+        if (rel === 'tutorial.html') buf = Buffer.from(buf.toString().replace('__VERSION__', VERSION));
         res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
         res.end(buf);
     });
@@ -204,6 +209,7 @@ async function handle(req, res) {
         return send(res, 200, { ok: true });
     }
 
+    if (p === '/tutorial/' && req.method === 'GET') return redirect(res, '/tutorial');
     // ---- the gate -----------------------------------------------------------
     if (AUTH.enabled) {
         if (!sess) {

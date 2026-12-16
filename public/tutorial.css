@@ -1,0 +1,23 @@
+/* The tutorial page runs the real app on a made-up show that lives only in
+   the page. These rules hide what would be confusing there and style the
+   guide that talks you through it. */
+#btn-new, #btn-import, #btn-export, #btn-delete, #project-select, #lan { display: none !important; }
+.tut-badge { font-size: 12px; letter-spacing: .08em; font-weight: 700; color: #ffd27a; border: 1px solid #6a5420; background: #2a2210; border-radius: 6px; padding: 4px 10px; }
+
+#tut-spot { position: fixed; z-index: 80; pointer-events: none; border: 3px solid #ff3b4e; border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, .6); transition: left .35s ease, top .35s ease, width .35s ease, height .35s ease; display: none; }
+#tut-card { position: fixed; z-index: 90; width: 380px; max-width: calc(100vw - 24px); background: #1b1b1d; color: #eee;
+  border: 1px solid #3a3a3e; border-top: 3px solid #c8102e; border-radius: 10px; box-shadow: 0 14px 40px rgba(0, 0, 0, .7);
+  padding: 16px 18px 12px; display: none; transition: left .35s ease, top .35s ease; font-family: inherit; }
+#tut-card .tc-step { font-size: 11px; letter-spacing: .14em; color: #888; font-weight: 700; }
+#tut-card h3 { margin: 4px 0 6px; font-size: 21px; color: #fff; }
+#tut-card p { margin: 0 0 12px; font-size: 16px; line-height: 1.45; color: #d0d0d0; }
+#tut-card .tc-bar { height: 4px; background: #333; border-radius: 2px; overflow: hidden; margin-bottom: 10px; }
+#tut-card .tc-bar i { display: block; height: 100%; width: 0; background: #c8102e; }
+#tut-card .tc-row { display: flex; align-items: center; gap: 8px; }
+#tut-card button, #tut-card a.tc-btn { font: inherit; font-size: 14px; font-weight: 700; padding: 8px 14px; border-radius: 6px; border: 1px solid #444;
+  background: #2a2a2d; color: #eee; cursor: pointer; text-decoration: none; }
+#tut-card button:hover, #tut-card a.tc-btn:hover { background: #38383c; }
+#tut-card .tc-go { background: #c8102e; border-color: #c8102e; color: #fff; }
+#tut-card .tc-sp { flex: 1; }
+#tut-card .tc-skip { font-size: 12px; color: #8a8a8a; background: none; border: none; padding: 4px 2px; font-weight: 600; text-decoration: underline; }
