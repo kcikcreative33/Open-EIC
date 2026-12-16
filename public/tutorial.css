@@ -17,11 +17,11 @@
 #tut-prog i { display: block; height: 100%; width: 0; background: #c8102e; transition: width .8s ease; }
 #tut-skip { position: fixed; right: 14px; top: 8px; z-index: 140; font-size: 13px; font-weight: 700; color: #cfd8ff; background: rgba(20, 20, 24, .85); border: 1px solid #3a3a3e; border-radius: 6px; padding: 5px 10px; text-decoration: none; }
 #tut-skip:hover { background: #2a2a30; }
-#tut-end { position: fixed; inset: 0; z-index: 150; background: rgba(10, 10, 12, .93); display: flex; align-items: center; justify-content: center; opacity: 0; transition: opacity .7s; }
-#tut-end.on { opacity: 1; }
-#tut-end .te-box { text-align: center; max-width: 640px; padding: 24px; }
-#tut-end .te-logo { display: block; font-size: 54px; letter-spacing: .04em; color: #e22330; }
-#tut-end h2 { margin: 12px 0 28px; font-size: 28px; color: #fff; }
-#tut-end .te-go { display: inline-block; background: #c8102e; color: #fff; font-size: 24px; font-weight: 800; padding: 18px 36px; border-radius: 12px; text-decoration: none; box-shadow: 0 8px 24px rgba(200, 16, 46, .4); }
-#tut-end .te-go:hover { background: #e22330; }
-#tut-end .te-again { display: block; margin-top: 22px; color: #9aa3c8; font-size: 16px; text-decoration: none; }
+/* the last frame: only the sheet scrolls; everything else is a picture */
+body.tut-ended #menu-bar, body.tut-ended #actions, body.tut-ended #side, body.tut-ended #view * { pointer-events: none; }
+body.tut-ended #view { pointer-events: auto; }
+#tut-continue { position: fixed; left: 50%; top: 8px; transform: translateX(-50%); z-index: 160; background: #c8102e; color: #fff; font-size: 20px; font-weight: 800; padding: 12px 34px; border-radius: 10px; text-decoration: none;
+  box-shadow: 0 8px 24px rgba(200, 16, 46, .5); animation: tut-pulse 1.8s ease-in-out infinite; }
+#tut-continue:hover { background: #e22330; }
+@keyframes tut-pulse { 0%, 100% { box-shadow: 0 8px 24px rgba(200, 16, 46, .45); } 50% { box-shadow: 0 8px 34px rgba(255, 60, 80, .85); } }
+#tut-again { position: fixed; right: 14px; top: 12px; z-index: 160; font-size: 13px; font-weight: 700; color: #cfd8ff; background: rgba(20, 20, 24, .85); border: 1px solid #3a3a3e; border-radius: 6px; padding: 5px 10px; text-decoration: none; }

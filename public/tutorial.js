@@ -43,13 +43,14 @@ await import('/app.js');
 // by itself and the page ignores the viewer's mouse and keyboard, so it works
 // like a video. The last frame links to the login page.
 const $ = s => document.querySelector(s);
-const BASE = 1.2;
+const BASE = 0.8;
 let speed = BASE;
 const sleep = ms => new Promise(r => setTimeout(r, ms / speed));
 const nextFrame = () => new Promise(r => requestAnimationFrame(r));
 
 // the viewer's own input does nothing (the film's is synthetic, so not trusted)
-const allowed = e => !!(e.target.closest && e.target.closest('#tut-end, #tut-skip'));
+let ended = false;
+const allowed = e => (ended && /^(wheel|touchstart|touchend)$/.test(e.type)) || !!(e.target.closest && e.target.closest('#tut-continue, #tut-again, #tut-skip'));
 for (const ev of ['keydown', 'keyup', 'keypress', 'mousedown', 'mouseup', 'click', 'dblclick', 'touchstart', 'touchend', 'wheel', 'contextmenu', 'dragstart', 'pointerdown', 'input', 'change', 'focusin']) {
     window.addEventListener(ev, e => { if (e.isTrusted && !allowed(e)) { e.stopPropagation(); e.preventDefault(); } }, true);
 }
@@ -148,22 +149,22 @@ async function film() {
     next();
 
     caption('3', 'Add signals: two SDI going out…');
-    await signal('sdi-tx', 2, 'CAM 1', 'MONITOR 1');
+    await signal('sdi-tx', 2, 'SW DA 21', 'H9 in');
     next();
     caption('3', '…two SDI coming back…');
-    await signal('sdi-rx', 2, 'RETURN 1', 'PGM 1');
+    await signal('sdi-rx', 2, 'SW IN 23', 'Guest in 23');
     caption('3', '…a duplex network…');
-    await signal('net-duplex', 1, 'CORE SWITCH', 'FOH SWITCH');
+    await signal('net-duplex', 1);
     caption('3', '…and a BiDi network line.');
-    await signal('net', 1, 'BIDI SWITCH', 'FOH BIDI');
+    await signal('net', 1);
     next();
 
     caption('4', 'Same again for the TAC 8, faster');
-    speed = 2.8;
-    await signal('sdi-tx', 2, 'CAM 3', 'MONITOR 3', true);
-    await signal('sdi-rx', 2, 'RETURN 3', 'PGM 2', true);
-    await signal('net-duplex', 1, 'CORE SWITCH', 'STAGE SWITCH', true);
-    await signal('net', 1, 'BIDI SWITCH', 'STAGE BIDI', true);
+    speed = 1.9;
+    await signal('sdi-tx', 2, 'SW DA 23', 'Guest in 23', true);
+    await signal('sdi-rx', 2, 'Guest in 25', 'SW in 25', true);
+    await signal('net-duplex', 1, '', '', true);
+    await signal('net', 1, '', '', true);
     speed = BASE;
     next();
 
@@ -187,16 +188,22 @@ async function film() {
     await hover('#btn-print', '', 2000);
     next();
 
-    // last frame
+    // last frame: the finished sheet stays up to scroll through, and a
+    // button at the top centre goes on to the login page
+    closePopups();
     noCaption();
     cursor.style.opacity = '0';
     skip.style.display = 'none';
-    const end = Object.assign(document.createElement('div'), { id: 'tut-end', innerHTML:
-        `<div class="te-box"><b class="te-logo">OPEN EIC</b><h2>Fiber plans that draw their own paperwork.</h2>
-         <a class="te-go" href="/login">Log in to Open EIC →</a><a class="te-again" href="/tutorial">↺ Watch again</a></div>` });
-    document.body.append(end);
-    requestAnimationFrame(() => end.classList.add('on'));
+    $('#view').scrollTo({ top: 0, behavior: 'smooth' });
+    await sleep(900);
+    ended = true;
+    block.remove();
+    document.body.classList.add('tut-ended');
+    const go = Object.assign(document.createElement('a'), { id: 'tut-continue', href: '/login', textContent: 'Click to continue' });
+    const again = Object.assign(document.createElement('a'), { id: 'tut-again', href: '/tutorial', textContent: '↺ Watch again' });
+    document.body.append(go, again);
     bar.firstChild.style.width = '100%';
+    setTimeout(() => bar.remove(), 1200);
 }
 
 for (let n = 0; n < 60 && !$('#btn-locations'); n++) await sleep(100);
