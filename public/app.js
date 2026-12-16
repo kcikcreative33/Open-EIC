@@ -1096,9 +1096,9 @@ function renderSide() {
     const sheets = sheetList();
     const errs = result.problems.filter(p => p.level !== 'warn').length;
     const badge = result.problems.length ? `<span class="badge" style="${errs ? '' : 'background:#9a6a00'}">${result.problems.length}</span>` : '';
-    side.innerHTML = `<div class="sd-head"><h4>SHEETS</h4><button class="sd-fold" title="${folded ? 'Show the page names' : 'Fold this bar away'}">${folded ? '»' : '«'}</button></div>`
+    side.innerHTML = `<div class="sd-head"><h4>RUNS</h4><button class="sd-fold" title="${folded ? 'Show the page names' : 'Fold this bar away'}">${folded ? '»' : '«'}</button></div>`
         + sheets.map(x => `<button class="sd-t" data-sheet="${x.i}" title="${esc(x.label)}"><span class="n">${esc(x.num)}</span><span class="sd-l">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')
-        + `<h4 class="sd-other">OTHER</h4>`
+        + `<h4 class="sd-other">INFO</h4>`
         + `<button class="sd-t other${tab === 'map' ? ' on' : ''}" data-go="map" title="Strand map"><span class="n">≡</span><span class="sd-l">STRAND MAP</span></button>`
         + `<button class="sd-t other${tab === 'issues' ? ' on' : ''}" data-go="issues" title="Issues"><span class="n">!</span><span class="sd-l">ISSUES${badge}</span></button>`;
     markSheet();
