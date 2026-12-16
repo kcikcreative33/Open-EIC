@@ -459,11 +459,31 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
     }).join('');
 }
 
+// A typed signal is as wide as its own text. The size attribute guesses from
+// an average letter, which is too narrow for bold capitals (COUNTDOWN was cut
+// off), so the text is measured in its real font and the width set in em,
+// which keeps it right when the sheet scales or prints.
+let measureCtx;
+export function sizeSignals(root) {
+    measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
+    for (const inp of root.querySelectorAll('input.sig-in')) {
+        if (!inp.value) { inp.style.width = ''; continue; }
+        const cs = getComputedStyle(inp), px = parseFloat(cs.fontSize);
+        if (!px) continue;
+        measureCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${px}px ${cs.fontFamily}`;
+        const ls = parseFloat(cs.letterSpacing) || 0;
+        const w = measureCtx.measureText(inp.value).width + ls * inp.value.length;
+        // the text, its side padding (.2em each) and a little room to spare
+        inp.style.width = `${(w / px + 0.55).toFixed(3)}em`;
+    }
+}
+
 // The fan: from each channel's strand box, a line runs into the fiber's one
 // cable bubble, and out of it to the strand box at the far end. Drawn after
 // the sheet is laid out, and again whenever it changes size.
 export function drawFans(root) {
     const NS = 'http://www.w3.org/2000/svg';
+    sizeSignals(root);
     // a diagram wider or taller than its sheet shrinks to fit, so no text is cut off
     // Sizes are kept in cqw (hundredths of the sheet's width) so the same
     // fit holds when the sheet is printed at a different size.

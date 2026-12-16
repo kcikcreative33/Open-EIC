@@ -4,7 +4,7 @@ import {
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
     autoAssign, migrateToChannels, connectorAt, endLocation, strandName, swatchHTML, cableTitle, connectorText, esc, emptyProject,
 } from './shared.js';
-import { renderDiagram, renderStrandMap, drawFans } from './render.js';
+import { renderDiagram, renderStrandMap, drawFans, sizeSignals } from './render.js';
 import { mountPatch } from './patchui.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -1009,6 +1009,7 @@ $('#view').addEventListener('change', e => {
     changed();
 });
 $('#view').addEventListener('keydown', e => { if (e.target.matches && e.target.matches('input[data-sig]') && e.key === 'Enter') e.target.blur(); });
+$('#view').addEventListener('input', e => { if (e.target.matches && e.target.matches('input[data-sig]')) sizeSignals(e.target.parentElement); });
 $('#view').addEventListener('click', e => {
     if (e.target.closest && e.target.closest('input[data-sig]')) return;
     const pill = e.target.closest('[data-pill]');
