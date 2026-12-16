@@ -135,10 +135,12 @@ function clientIp(req) {
 // scripts and styles, hence 'unsafe-inline'; nothing loads from another site.
 const CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 function securityHeaders(req, res) {
-    res.setHeader('X-Frame-Options', 'DENY');
+    // only the tutorial may be framed (by itself, to show a phone a 16:10 screen)
+    const own = (req.url || '').split('?')[0] === '/tutorial';
+    res.setHeader('X-Frame-Options', own ? 'SAMEORIGIN' : 'DENY');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Content-Security-Policy', CSP);
+    res.setHeader('Content-Security-Policy', own ? CSP.replace("frame-ancestors 'none'", "frame-ancestors 'self'") : CSP);
     if (isSecure(req)) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
 }
 function isSecure(req) {

@@ -4,6 +4,31 @@
 // and shows what it does.
 const VERSION = document.querySelector('meta[name="eic-version"]')?.content || '';
 
+// ---- phones: a 16:10 computer screen, scaled to fit --------------------------
+// The film is laid out for a desktop. On a small screen it runs inside a
+// 1600 x 1000 window of its own, shrunk to fit and re-fitted when the phone
+// is turned.
+const SCREEN_W = 1600, SCREEN_H = 1000;
+if (window.top === window.self && (innerWidth < 1100 || innerHeight < 640)) {
+    document.body.innerHTML = '';
+    document.body.className = 'tut-stage';
+    const frame = Object.assign(document.createElement('iframe'), { src: '/tutorial?frame=1', title: 'Open EIC tutorial' });
+    frame.width = SCREEN_W; frame.height = SCREEN_H;
+    document.body.append(frame);
+    const fit = () => {
+        const w = window.visualViewport?.width || innerWidth, h = window.visualViewport?.height || innerHeight;
+        const k = Math.min(w / SCREEN_W, h / SCREEN_H);
+        frame.style.transform = `scale(${k})`;
+        frame.style.left = `${(w - SCREEN_W * k) / 2}px`;
+        frame.style.top = `${(h - SCREEN_H * k) / 2}px`;
+    };
+    fit();
+    addEventListener('resize', fit);
+    addEventListener('orientationchange', () => setTimeout(fit, 150));
+    window.visualViewport?.addEventListener('resize', fit);
+    await new Promise(() => {}); // nothing else runs in the outer page
+}
+
 // ---- the starting point: an empty show --------------------------------------
 import { emptyProject } from '/shared.js';
 const startShow = () => ({ ...emptyProject('Sample show'), id: 'demo', rev: 1 });
@@ -61,7 +86,7 @@ const cursor = Object.assign(document.createElement('div'), { id: 'tut-cursor', 
     '<svg width="30" height="36" viewBox="0 0 30 36"><path d="M3 2 L3 28 L10 22 L15 33 L20 31 L15 20 L25 20 Z" fill="#fff" stroke="#111" stroke-width="2" stroke-linejoin="round"/></svg>' });
 const cap = Object.assign(document.createElement('div'), { id: 'tut-cap' });
 const bar = Object.assign(document.createElement('div'), { id: 'tut-prog', innerHTML: '<i></i>' });
-const skip = Object.assign(document.createElement('a'), { id: 'tut-skip', href: '/login', textContent: 'Skip to log in →' });
+const skip = Object.assign(document.createElement('a'), { id: 'tut-skip', href: '/login', target: '_top', textContent: 'Skip to log in →' });
 document.body.append(block, cap, cursor, bar, skip);
 $('#menu-bar h1')?.after(Object.assign(document.createElement('div'), { className: 'tut-badge', textContent: 'TUTORIAL · SAMPLE SHOW · NOTHING HERE IS SAVED' }));
 
@@ -199,8 +224,8 @@ async function film() {
     ended = true;
     block.remove();
     document.body.classList.add('tut-ended');
-    const go = Object.assign(document.createElement('a'), { id: 'tut-continue', href: '/login', textContent: 'Click to continue' });
-    const again = Object.assign(document.createElement('a'), { id: 'tut-again', href: '/tutorial', textContent: '↺ Watch again' });
+    const go = Object.assign(document.createElement('a'), { id: 'tut-continue', href: '/login', target: '_top', textContent: 'Click to continue' });
+    const again = Object.assign(document.createElement('a'), { id: 'tut-again', href: '/tutorial', target: '_top', textContent: '↺ Watch again' });
     document.body.append(go, again);
     bar.firstChild.style.width = '100%';
     setTimeout(() => bar.remove(), 1200);
