@@ -280,15 +280,15 @@ export function renderDiagram(project, result, opts = {}) {
             const chip = end => { const { t, b } = convT(end); return t ? `<span class="conv${b ? ' bar' : ''}">${esc(t)}</span>` : ''; };
             // a barrel through to another fiber is one box over the device,
             // port and barrel columns: "Barrel: TAC B 5 (slate) to TAC A 9 (yellow)"
-            const merged = (end, col, side) => `<div class="dg-dev bar-join${endPatched(link, end) ? ' pt' : ''}" ${d} style="grid-column:${col} / span 2;grid-row:${r}"><div class="box ${side} barrel">${barrelJoinLabel(row, end, side).map(([x, y]) => `<span>${esc(x)}</span><b>⊂⊃ Barrel</b><span>${esc(y)}</span>`).join('')}</div></div>`;
+            const merged = (end, col, side) => `<div class="dg-dev bar-join${endPatched(link, end) ? ' pt' : ''}" ${d} data-le="${end}" style="grid-column:${col} / span 2;grid-row:${r}"><div class="box ${side} barrel">${barrelJoinLabel(row, end, side).map(([x, y]) => `<span>${esc(x)}</span><b>⊂⊃ Barrel</b><span>${esc(y)}</span>`).join('')}</div></div>`;
             const leftCells = joined(leftEnd) ? merged(leftEnd, 1, 'l') : `
-                <div class="dg-cell ch${convT(leftEnd).t ? ' ext' : ''}${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span>${chip(leftEnd)}</div>`;
+                <div class="dg-cell ch${convT(leftEnd).t ? ' ext' : ''}${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} data-le="${leftEnd}" style="grid-column:2;grid-row:${r}"><span class="port">${port(leftEnd)}</span>${chip(leftEnd)}</div>`;
             const rightCells = joined(rightEnd) ? merged(rightEnd, 6, 'r') : `
-                <div class="dg-cell ch${convT(rightEnd).t ? ' ext' : ''}${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} style="grid-column:6;grid-row:${r}">${chip(rightEnd)}<span class="port">${port(rightEnd)}</span></div>`;
+                <div class="dg-cell ch${convT(rightEnd).t ? ' ext' : ''}${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} data-le="${rightEnd}" style="grid-column:6;grid-row:${r}">${chip(rightEnd)}<span class="port">${port(rightEnd)}</span></div>`;
             cells += `
                 ${leftCells}
-                <div class="dg-cell ch${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="l" data-row="${i}" style="grid-column:3;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
-                <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} data-sec="${n}" data-side="r" data-row="${i}" style="grid-column:5;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
+                <div class="dg-cell ch${endPatched(link, leftEnd) ? ' pt' : ''}" ${d} data-le="${leftEnd}" data-sec="${n}" data-side="l" data-row="${i}" style="grid-column:3;grid-row:${r}">${strandBox(link, asg, c, leftEnd, false)}</div>
+                <div class="dg-cell ch${endPatched(link, rightEnd) ? ' pt' : ''}" ${d} data-le="${rightEnd}" data-sec="${n}" data-side="r" data-row="${i}" style="grid-column:5;grid-row:${r}">${strandBox(link, asg, c, rightEnd, true)}</div>
                 ${rightCells}`;
         });
         const shared = new Set(sec.rows.map(r => r.asg.cableId)).size > 1;

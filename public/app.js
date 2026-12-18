@@ -1,6 +1,6 @@
 // Open EIC - the editor.
 import {
-    applyPatch, inputEnd, endPatched,
+    applyPatch, inputEnd, endPatched, patchKey, joinedEnd,
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
     autoAssign, migrateToChannels, connectorAt, endLocation, strandName, swatchHTML, cableTitle, connectorText, esc, emptyProject,
 } from './shared.js';
@@ -181,7 +181,7 @@ function renderView() {
     if (tab === 'diagram') {
         const onlyConn = localGet('ofp.onlyConnected', '0') === '1';
         v.innerHTML = `<label class="dg-opts noprint"><span><input type="checkbox" id="only-conn"${onlyConn ? ' checked' : ''}> Show only connected</span><span style="color:#909090">Off: every strand of every fiber shows, and a free one can be clicked to add a channel there.</span></label>`
-            + (project.channels.length ? '<p class="draw-hint noprint">Click a strand or port to move it, mark it bad or add a barrel there; a fiber\'s label to edit or renumber it, a device to change it. Drag one channel onto another to swap.</p>' : '')
+            + (project.channels.length ? '<p class="draw-hint noprint">Click a strand or port to move it, mark it bad or add a barrel there; a fiber\'s label to edit or renumber it, a device to change it. Drag one channel onto another to swap. Right-click a channel for swap, bad, patch and barrel fibers.</p>' : '')
             + renderDiagram(project, result, { all: !onlyConn });
         $('#only-conn').onchange = e => { localSet('ofp.onlyConnected', e.target.checked ? '1' : '0'); renderView(); };
         requestAnimationFrame(() => drawFans(v));
@@ -1108,6 +1108,64 @@ $('#view').addEventListener('click', e => {
     }
     const card = e.target.closest('[data-edit-ch]');
     if (card) return channelForm(project.channels.find(x => x.id === card.dataset.editCh));
+});
+
+
+// ---- right-click a channel on the sheet ---------------------------------------
+// Swap it with another channel, mark its strand bad, patch / unpatch an end,
+// and at a barrel change which fiber runs into either side of it.
+function channelMenu(id, le, strand, x, y) {
+    const ch = project.channels.find(v => v.id === id);
+    if (!ch) return closePop();
+    const asg = result.assignments[ch.id];
+    const c = project.cables.find(v => v.id === (asg ? asg.cableId : ch.cableId));
+    const strands = asg ? asg.strands : (ch.assigned || []);
+    const ends = le ? [le] : ['a', 'b'];
+    const endName = e => (endLocation(project, result, ch, e) && locName(endLocation(project, result, ch, e))) || (e === 'a' ? 'end A' : 'end B');
+    const bad = new Set(((c && c.bad) || []).map(Number));
+    const badBtns = c ? (strand ? [strand] : strands).map(s => `<button type="button" class="btn btn-sm" data-pop="bad" data-s="${s}">${bad.has(s) ? 'Mark good' : 'Mark bad'}: ${esc(strandName(s, c))}</button>`).join('') : '';
+    const mates = project.channels.filter(v => v !== ch && (v.strands || 1) === (ch.strands || 1));
+    const swapSel = mates.length ? `<div class="pop-row"><label>Swap with</label><select data-pop="swapwith">${opt('', 'Choose a channel…', '')}${mates.map(v => { const k = project.cables.find(z => z.id === v.cableId); return opt(v.id, `${v.name || 'Channel'} · ${k ? k.name : '?'} ${(v.assigned || []).join(',')}`, ''); }).join('')}</select></div>` : '';
+    const patchBtns = ends.map(e => `<button type="button" class="btn btn-sm" data-pop="patch" data-e="${e}">${endPatched(ch, e) ? 'Unpatch' : 'Patch'}${le ? '' : ' at'} ${esc(endName(e))}</button>`).join('');
+    const bar = ends.map(e => {
+        const j = joinedEnd(project, result, ch, e);
+        const has = j || ch[e + 'Barrel'];
+        if (!has) return '';
+        const mine = `<button type="button" class="btn btn-sm" data-pop="fiber" data-c="${ch.id}">Change fiber on this side of the barrel at ${esc(endName(e))}…</button>`;
+        const far = j ? `<button type="button" class="btn btn-sm" data-pop="fiber" data-c="${j.ch.id}">Change fiber on the other side (${esc(j.ch.name || 'channel')})…</button>` : '';
+        return mine + far;
+    }).join('');
+    const html = `<div class="pop-h"><b>${esc(ch.name || 'Channel')}</b><span>${esc(c ? c.name : '')}${le ? ' · ' + esc(endName(le)) : ''}</span></div>
+        ${swapSel}
+        <div class="pop-menu">${badBtns}${patchBtns}${bar ? `<div class="pop-sub">⊂⊃ Barrel</div>${bar}` : ''}
+          <button type="button" class="btn btn-sm" data-pop="more">More options…</button></div>`;
+    popAt(x, y, html, root => {
+        const sw = root.querySelector('[data-pop=swapwith]');
+        if (sw) sw.onchange = () => { if (sw.value) { closePop(); swapChannels(ch.id, sw.value); } };
+        root.addEventListener('click', e => {
+            const b = e.target.closest('button[data-pop]'); if (!b) return;
+            const k = b.dataset.pop;
+            if (k === 'bad') { closePop(); toggleBad(c, +b.dataset.s, x, y); }
+            else if (k === 'patch') {
+                const end = b.dataset.e, v = !endPatched(ch, end);
+                const part = joinedEnd(project, result, ch, end);
+                closePop();
+                applyPatch(ch, { [patchKey(end)]: v });
+                if (part) applyPatch(part.ch, { [patchKey(part.le)]: v });
+                toast(`${ch.name} ${v ? 'patched' : 'unpatched'} at ${endName(end)}.`);
+                changed();
+            }
+            else if (k === 'fiber') strandPicker(b.dataset.c, x, y);
+            else if (k === 'more') strandPicker(ch.id, x, y);
+        });
+    });
+}
+$('#view').addEventListener('contextmenu', e => {
+    if (!e.target.closest || e.target.closest('input')) return;
+    const t = e.target.closest('.dg [data-ch], tr[data-pick], tr[data-strand][data-ch]');
+    if (!t || !t.dataset.ch && !t.dataset.pick) return;
+    e.preventDefault();
+    channelMenu(t.dataset.ch || t.dataset.pick, t.dataset.le || '', t.dataset.strand ? +t.dataset.strand : 0, e.clientX, e.clientY);
 });
 
 // ---- drag a channel ---------------------------------------------------------
