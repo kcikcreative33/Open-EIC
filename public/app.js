@@ -1123,40 +1123,49 @@ function channelMenu(id, le, strand, x, y) {
     const ends = le ? [le] : ['a', 'b'];
     const endName = e => (endLocation(project, result, ch, e) && locName(endLocation(project, result, ch, e))) || (e === 'a' ? 'end A' : 'end B');
     const bad = new Set(((c && c.bad) || []).map(Number));
-    const badBtns = c ? (strand ? [strand] : strands).map(s => `<button type="button" class="btn btn-sm" data-pop="bad" data-s="${s}">${bad.has(s) ? 'Mark good' : 'Mark bad'}: ${esc(strandName(s, c))}</button>`).join('') : '';
+    const items = [];
     const mates = project.channels.filter(v => v !== ch && (v.strands || 1) === (ch.strands || 1));
-    const swapSel = mates.length ? `<div class="pop-row"><label>Swap with</label><select data-pop="swapwith">${opt('', 'Choose a channel…', '')}${mates.map(v => { const k = project.cables.find(z => z.id === v.cableId); return opt(v.id, `${v.name || 'Channel'} · ${k ? k.name : '?'} ${(v.assigned || []).join(',')}`, ''); }).join('')}</select></div>` : '';
-    const patchBtns = ends.map(e => `<button type="button" class="btn btn-sm" data-pop="patch" data-e="${e}">${endPatched(ch, e) ? 'Unpatch' : 'Patch'}${le ? '' : ' at'} ${esc(endName(e))}</button>`).join('');
-    const bar = ends.map(e => {
+    items.push({ label: 'Swap with', sub: mates.map(v => { const k = project.cables.find(z => z.id === v.cableId); return { label: `${v.name || 'Channel'} · ${k ? k.name : '?'} ${(v.assigned || []).join(', ')}`, run: () => swapChannels(ch.id, v.id) }; }) });
+    items.push({ label: 'Mark bad', sub: c ? (strand ? [strand] : strands).map(s => ({ label: `${bad.has(s) ? 'Mark good' : 'Mark bad'}: ${strandName(s, c)}`, run: () => toggleBad(c, s, x, y) })) : [] });
+    const patchSub = (want) => ends.filter(e => endPatched(ch, e) === want).map(e => ({ label: endName(e), run: () => {
+        const part = joinedEnd(project, result, ch, e);
+        applyPatch(ch, { [patchKey(e)]: !want });
+        if (part) applyPatch(part.ch, { [patchKey(part.le)]: !want });
+        toast(`${ch.name} ${want ? 'unpatched' : 'patched'} at ${endName(e)}.`);
+        changed();
+    } }));
+    items.push({ label: 'Patch', sub: patchSub(false) });
+    items.push({ label: 'Unpatch', sub: patchSub(true) });
+    const barSub = [];
+    for (const e of ends) {
         const j = joinedEnd(project, result, ch, e);
-        const has = j || ch[e + 'Barrel'];
-        if (!has) return '';
-        const mine = `<button type="button" class="btn btn-sm" data-pop="fiber" data-c="${ch.id}">Change fiber on this side of the barrel at ${esc(endName(e))}…</button>`;
-        const far = j ? `<button type="button" class="btn btn-sm" data-pop="fiber" data-c="${j.ch.id}">Change fiber on the other side (${esc(j.ch.name || 'channel')})…</button>` : '';
-        return mine + far;
-    }).join('');
-    const html = `<div class="pop-h"><b>${esc(ch.name || 'Channel')}</b><span>${esc(c ? c.name : '')}${le ? ' · ' + esc(endName(le)) : ''}</span></div>
-        ${swapSel}
-        <div class="pop-menu">${badBtns}${patchBtns}${bar ? `<div class="pop-sub">⊂⊃ Barrel</div>${bar}` : ''}
-          <button type="button" class="btn btn-sm" data-pop="more">More options…</button></div>`;
+        if (!j && !ch[e + 'Barrel']) continue;
+        barSub.push({ label: `Fiber at ${endName(e)}${j ? ' (this side)' : ''}…`, run: () => strandPicker(ch.id, x, y) });
+        if (j) barSub.push({ label: `Fiber at ${endName(e)} (${j.ch.name || 'other side'})…`, run: () => strandPicker(j.ch.id, x, y) });
+    }
+    if (barSub.length) items.push({ label: 'Barrel: swap fiber', sub: barSub });
+    items.push({ sep: true }, { label: 'Edit channel…', run: () => channelForm(ch) }, { label: 'Strand picker…', run: () => strandPicker(ch.id, x, y) });
+    const acts = [];
+    const li = it => {
+        if (it.sep) return '<li class="sep"></li>';
+        if (it.sub) return `<li class="${it.sub.length ? 'has' : 'off'}">${esc(it.label)}<ul class="sub">${it.sub.map(z => { acts.push(z.run); return `<li data-a="${acts.length - 1}">${esc(z.label)}</li>`; }).join('')}</ul></li>`;
+        acts.push(it.run); return `<li data-a="${acts.length - 1}">${esc(it.label)}</li>`;
+    };
+    const html = `<div class="ctx-h">${esc(ch.name || 'Channel')}${le ? ' · ' + esc(endName(le)) : ''}</div><ul>${items.map(li).join('')}</ul>`;
     popAt(x, y, html, root => {
-        const sw = root.querySelector('[data-pop=swapwith]');
-        if (sw) sw.onchange = () => { if (sw.value) { closePop(); swapChannels(ch.id, sw.value); } };
+        root.classList.add('ctx');
+        root.addEventListener('mouseover', e => {
+            const sub = e.target.closest('li.has > .sub, li.has');
+            const u = sub && (sub.matches('.sub') ? sub : sub.querySelector('.sub'));
+            if (!u) return;
+            u.classList.remove('left'); u.style.top = '';
+            const r = u.getBoundingClientRect();
+            if (r.right > innerWidth - 4) u.classList.add('left');
+            if (r.bottom > innerHeight - 4) u.style.top = `${innerHeight - 4 - r.bottom}px`;
+        });
         root.addEventListener('click', e => {
-            const b = e.target.closest('button[data-pop]'); if (!b) return;
-            const k = b.dataset.pop;
-            if (k === 'bad') { closePop(); toggleBad(c, +b.dataset.s, x, y); }
-            else if (k === 'patch') {
-                const end = b.dataset.e, v = !endPatched(ch, end);
-                const part = joinedEnd(project, result, ch, end);
-                closePop();
-                applyPatch(ch, { [patchKey(end)]: v });
-                if (part) applyPatch(part.ch, { [patchKey(part.le)]: v });
-                toast(`${ch.name} ${v ? 'patched' : 'unpatched'} at ${endName(end)}.`);
-                changed();
-            }
-            else if (k === 'fiber') strandPicker(b.dataset.c, x, y);
-            else if (k === 'more') strandPicker(ch.id, x, y);
+            const li = e.target.closest('li[data-a]'); if (!li) return;
+            closePop(); acts[+li.dataset.a]();
         });
     });
 }
