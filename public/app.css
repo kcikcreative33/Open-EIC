@@ -478,3 +478,17 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .pill { max-width:none; }
 .dg.multi .pill { max-width:none; }
 .tb-co .tb-sub { font-style:normal; font-size:1.5cqw; font-weight:800; letter-spacing:.12em; color:#111; margin-top:.2cqw; }
+
+.pop.ctx { width:auto; min-width:190px; padding:4px; overflow:visible; max-height:none; }
+.ctx-h { padding:4px 10px 6px; font-weight:700; font-size:12px; color:var(--ps-dim); border-bottom:1px solid #3a3a3e; margin-bottom:3px; }
+.ctx ul { list-style:none; margin:0; padding:0; }
+.ctx li { position:relative; padding:5px 22px 5px 10px; border-radius:4px; cursor:pointer; white-space:nowrap; font-size:13px; }
+.ctx li:hover { background:#2f6fd0; color:#fff; }
+.ctx li.has::after { content:'▸'; position:absolute; right:8px; }
+.ctx li.off { opacity:.4; cursor:default; } .ctx li.off:hover { background:none; color:inherit; }
+.ctx li.sep { padding:0; margin:4px 2px; border-top:1px solid #3a3a3e; cursor:default; } .ctx li.sep:hover { background:none; }
+.ctx .sub { display:none; position:absolute; left:100%; top:-5px; min-width:180px; max-height:60vh; overflow:auto; background:var(--ps-panel); border:1px solid var(--ps-dark); border-radius:8px; padding:4px; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+.ctx .sub.left { left:auto; right:100%; }
+.ctx li.has:hover > .sub { display:block; }
+.ctx .sub li { color:var(--ps-text, inherit); }
+.ctx .sub li:hover { color:#fff; }
