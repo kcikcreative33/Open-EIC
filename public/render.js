@@ -272,7 +272,12 @@ export function renderDiagram(project, result, opts = {}) {
                 const v = patchSignal(link, end), src = end === inputEnd(link);
                 return `<input class="sig-in${v ? ' has' : ''}" data-sig="${esc(link.id)}|${end}" value="${esc(v)}" placeholder="+" title="${src ? 'Add the source: what feeds it here' : 'Add the destination: where it goes here'}" size="${v ? v.length + 1 : 1}">`;
             };
-            const port = end => (joined(end) ? `⊂⊃ ${esc(barrelNames(row.bar[end]))}` : esc((end === 'a' ? link.aPort : link.bPort) || link.name || '') + ' ' + sigIn(end));
+            // the port is typed right here too, the same way as the source
+            const portIn = end => {
+                const v = (end === 'a' ? link.aPort : link.bPort) || link.name || '';
+                return `<input class="port-in" data-port="${esc(link.id)}|${end}" value="${esc(v)}" placeholder="port" title="Click to type the port" size="${Math.max(v.length, 2)}">`;
+            };
+            const port = end => (joined(end) ? `⊂⊃ ${esc(barrelNames(row.bar[end]))}` : portIn(end) + ' ' + sigIn(end));
             const d = `data-ch="${esc(link.id)}" draggable="true" title="${esc([link.name, channelTypeOf(link.type).short, 'drag onto another channel to swap'].filter(Boolean).join(' · '))}"`;
             // a converter or a barrel that isn't joined to another fiber: a small
             // chip beside the port, on the side nearest the cable
@@ -466,7 +471,7 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
 let measureCtx;
 export function sizeSignals(root) {
     measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
-    for (const inp of root.querySelectorAll('input.sig-in')) {
+    for (const inp of root.querySelectorAll('input.sig-in, input.port-in')) {
         if (!inp.value) { inp.style.width = ''; continue; }
         const cs = getComputedStyle(inp), px = parseFloat(cs.fontSize);
         if (!px) continue;

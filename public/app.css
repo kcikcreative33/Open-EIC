@@ -426,6 +426,10 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .qk-mid .qk-h { text-align:center; }
 
 /* source / destination typed on the sheet */
+.port-in { font:inherit; font-size:1em; font-weight:700; color:inherit; border:none; border-bottom:1px dashed #999; background:transparent; padding:0 .2em; min-width:1.5em; width:auto; text-align:inherit; }
+.port-in:focus { min-width:6em; outline:2px solid #1a9a48; background:#fff; }
+.port-in::placeholder { color:#999; font-weight:600; }
+@media print{ .port-in { border:none; } .port-in::placeholder { color:transparent; } }
 .sig-in { font:inherit; font-size:1em; font-weight:700; color:#0b5d2a; border:none; border-bottom:1px dashed #9ac7a8; background:transparent; padding:0 .2em; margin-left:.3em; min-width:1.2em; width:auto; }
 .sig-in:placeholder-shown { width:1.3em; }
 .sig-in:focus { min-width:8em; }
