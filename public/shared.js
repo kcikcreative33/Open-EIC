@@ -518,6 +518,8 @@ export function applyPatch(ch, body) {
         const v = String(body[k] ?? '').slice(0, 200);
         if (v.trim()) ch[k] = v; else delete ch[k];
     }
+    // the port on this end's device, typed on the sheet or in patch mode
+    for (const k of ['aPort', 'bPort']) if (k in body) ch[k] = String(body[k] ?? '').trim().slice(0, 60);
     return ch;
 }
 

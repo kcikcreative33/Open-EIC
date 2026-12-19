@@ -191,6 +191,7 @@ export function mountPatch(root, opts) {
               <div class="pu-here${mine ? ' ok' : ''}">
                 <div class="pu-do">${steps}</div>
                 <div class="pu-sub">Fiber end ${esc(connectorAt(c, ce) || '—')}${conv ? ` · converter ${esc(conv)}` : ''} · ${esc(channelTypeOf(ch.type).short)}</div>
+                <label>Port<input data-pu-field="${le}Port" value="${esc((le === 'a' ? ch.aPort : ch.bPort) || '')}" placeholder="e.g. TX 10" autocomplete="off" enterkeyhint="done"></label>
                 <label>${flabel}<input data-pu-field="${fk}" value="${esc(ch[fk] || '')}" placeholder="${fph}" autocomplete="off" enterkeyhint="done"></label>
               </div>
               <div class="pu-far">Other end, ${esc(there)}${farDone ? ' · <span class="tick">✓ patched there</span>' : ' · not patched there yet'}<br>${farSteps}</div>

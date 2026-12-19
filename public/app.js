@@ -1085,10 +1085,20 @@ $('#view').addEventListener('change', e => {
     applyPatch(ch, { [end === inputEnd(ch) ? 'patchIn' : 'patchOut']: inp.value });
     changed();
 });
-$('#view').addEventListener('keydown', e => { if (e.target.matches && e.target.matches('input[data-sig]') && e.key === 'Enter') e.target.blur(); });
-$('#view').addEventListener('input', e => { if (e.target.matches && e.target.matches('input[data-sig]')) sizeSignals(e.target.parentElement); });
+$('#view').addEventListener('change', e => {
+    const inp = e.target.closest && e.target.closest('input[data-port]');
+    if (!inp) return;
+    const [id, end] = inp.dataset.port.split('|');
+    const ch = project.channels.find(x => x.id === id);
+    if (!ch) return;
+    applyPatch(ch, { [end === 'a' ? 'aPort' : 'bPort']: inp.value });
+    changed();
+});
+const typed = el => el.matches && el.matches('input[data-sig], input[data-port]');
+$('#view').addEventListener('keydown', e => { if (typed(e.target) && e.key === 'Enter') e.target.blur(); });
+$('#view').addEventListener('input', e => { if (typed(e.target)) sizeSignals(e.target.parentElement); });
 $('#view').addEventListener('click', e => {
-    if (e.target.closest && e.target.closest('input[data-sig]')) return;
+    if (e.target.closest && e.target.closest('input[data-sig], input[data-port]')) return;
     const pill = e.target.closest('[data-pill]');
     if (pill) return fiberMenu(pill.dataset.pill, e.clientX, e.clientY);
     const box = e.target.closest('[data-box]');
