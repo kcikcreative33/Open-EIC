@@ -6,6 +6,7 @@ import {
 } from './shared.js';
 import { renderDiagram, renderStrandMap, drawFans, sizeSignals } from './render.js';
 import { mountPatch } from './patchui.js';
+import { renderPlan } from './plan.js';
 
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -187,6 +188,17 @@ function renderView() {
         requestAnimationFrame(() => drawFans(v));
     }
     else if (tab === 'map') v.innerHTML = renderStrandMap(project, result, { editable: true });
+    else if (tab === 'plan') {
+        renderPlan(v, { project, result, hooks: {
+            redraw: () => renderView(),
+            toast,
+            strands: (id, x, y, cableId) => strandPicker(id, x, y, cableId),
+            fiber: (id, x, y) => fiberMenu(id, x, y),
+            device: id => deviceBoxClick(id),
+            move: (id, cableId, start) => moveChannel(id, cableId, start),
+            addSignal: at => quickChannelForm(at),
+        } });
+    }
     else {
         v.innerHTML = `<div class="issues">${result.problems.length ? result.problems.map(pr => {
             const l = project.channels.find(x => x.id === pr.linkId);
@@ -1264,6 +1276,7 @@ function renderSide() {
     side.innerHTML = `<div class="sd-head"><h4>RUNS</h4><button class="sd-fold" title="${folded ? 'Show the page names' : 'Fold this bar away'}">${folded ? '»' : '«'}</button></div>`
         + sheets.map(x => `<button class="sd-t" data-sheet="${x.i}" title="${esc(x.label)}"><span class="n">${esc(x.num)}</span><span class="sd-l">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')
         + `<h4 class="sd-other">INFO</h4>`
+        + `<button class="sd-t other${tab === 'plan' ? ' on' : ''}" data-go="plan" title="Plan mode: the show as nodes (4)"><span class="n">◈</span><span class="sd-l">PLAN MODE</span></button>`
         + `<button class="sd-t other${tab === 'map' ? ' on' : ''}" data-go="map" title="Strand map"><span class="n">≡</span><span class="sd-l">STRAND MAP</span></button>`
         + `<button class="sd-t other${tab === 'issues' ? ' on' : ''}" data-go="issues" title="Issues"><span class="n">!</span><span class="sd-l">ISSUES${badge}</span></button>`;
     markSheet();
@@ -1385,7 +1398,7 @@ const KEYS = [
     [mac ? ['⇧', '⌘', 'Z'] : ['Ctrl', 'Y'], 'Redo'],
     [[MOD, 'S'], 'Save now (every change also saves itself)'],
     [[MOD, 'P'], 'Print / PDF'],
-    [['1'], 'Diagram'], [['2'], 'Strand map'], [['3'], 'Issues'],
+    [['1'], 'Diagram'], [['2'], 'Strand map'], [['3'], 'Issues'], [['4'], 'Plan mode (nodes)'],
     [['P'], 'Patch mode'],
     [['?'], 'This list'],
     [['Esc'], 'Close a window or popup'],
@@ -1429,7 +1442,7 @@ document.addEventListener('keydown', e => {
     }
     if (e.metaKey || e.ctrlKey || e.altKey || typing(e.target) || $('#modal-back').classList.contains('open')) return;
     const act = {
-        '1': () => showTab('diagram'), '2': () => showTab('map'), '3': () => showTab('issues'),
+        '1': () => showTab('diagram'), '2': () => showTab('map'), '3': () => showTab('issues'), '4': () => showTab('plan'),
         p: () => openPatch(),
         '?': () => keysForm(),
     }[e.key === '?' ? '?' : k];

@@ -91,6 +91,26 @@ fiber out again from strand 1 in channel order. A duplex pair transmits on
 its odd strand at the fiber's A end, so at the far end it is listed the
 other way round (TX/RX flip between ends).
 
+## Plan mode
+
+Press **4** (or **PLAN MODE** in the side bar) to see the whole show as nodes,
+the way the Fiber Plan tab in LED Raster Designer draws it. Each location is a
+zone, left to right. Every device a signal plugs into stands in the zone of its
+location with a dot for each port. Every fiber is a bar along the bottom with a
+square for each strand at both ends (filled in the strand's colour when a
+signal holds it, hatched red when it is marked bad), and a wire runs from each
+port to the strands it rides.
+
+- Drag a port dot onto a strand (or a strand onto a port dot) to patch it
+  there. The strand has to be on the end of the fiber at that device's location.
+- Drag a free strand onto empty canvas to start **Add signal** on that fiber.
+- Click a wire or port for its strand picker, a fiber's name for fiber actions,
+  double-click a node to edit the device. Drag a node's title bar to move it;
+  positions are kept per show in this browser.
+
+Plan mode only reads and edits the same locations, fibers and signals as the
+sheets, so the diagram, strand map, Patch mode and the phone view stay in step.
+
 ## Patch mode
 
 The green **PATCH MODE** button (or P) asks **which fiber**, then **which end you're at**, with big buttons, then steps through that end's patches one at a time: the strand colours, the device, port and connector at your end, and where it goes at the far end. **Patched ✓** (or Enter) checks off your end and moves on; Back / Skip move without marking, Undo ✓ takes a mark back. Each end of a channel is checked off on its own, so one person at each end can patch the same fiber at once and see the other side's checks as they land.
