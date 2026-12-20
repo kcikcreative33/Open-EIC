@@ -530,11 +530,14 @@ body:not(.planmode) #btn-paper { display:none; }
 .pl-zhead { position:absolute; left:0; right:0; top:0; height:40px; padding:9px 14px 0; font-weight:800; font-size:15px; letter-spacing:.03em; text-transform:uppercase; text-align:center; border-bottom:2px solid #555; cursor:grab; user-select:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .pl-zsize { position:absolute; right:2px; bottom:2px; width:16px; height:16px; cursor:nwse-resize; background:linear-gradient(135deg, transparent 0 50%, #777 50% 58%, transparent 58% 72%, #777 72% 80%, transparent 80%); }
 .pl-svg { position:absolute; left:0; top:0; pointer-events:none; z-index:2; overflow:visible; }
-.pl-wire { fill:none; stroke:var(--ink); stroke-width:1.5; pointer-events:none; }
-.pl-wire.hot { stroke:#c21a26; stroke-width:2.4; }
+.pl-wire { fill:none; stroke-width:1.8; pointer-events:none; }
+.pl-wire.hot { stroke-width:2.8; }
+.pl-canvas.paper .pl-wire { stroke:var(--ink); stroke-width:1.5; }
+.pl-canvas.paper .pl-wire.hot { stroke:#c21a26; stroke-width:2.4; }
 .pl-wire.dim { opacity:.1; }
 .pl-hit { fill:none; stroke:transparent; stroke-width:12; pointer-events:stroke; cursor:pointer; }
-.pl-hit:hover + .pl-wire { stroke:#c21a26; stroke-width:2.4; }
+.pl-hit:hover + .pl-wire { stroke-width:3.2; }
+.pl-canvas.paper .pl-hit:hover + .pl-wire { stroke:#c21a26; stroke-width:2.4; }
 .pl-moving .pl-svg { opacity:.12; }
 .pl-dragline { fill:none; stroke:#c21a26; stroke-width:2.5; stroke-dasharray:6 4; }
 .pl-dragging, .pl-dragging * { cursor:grabbing !important; }
@@ -574,3 +577,31 @@ body:not(.planmode) #btn-paper { display:none; }
 .pl-spare:hover { background:#fff; border-color:var(--ink); }
 .pl-empty { position:absolute; left:0; right:0; top:140px; text-align:center; color:#666; font-size:15px; font-weight:600; }
 @media print { body.planmode #view { overflow:visible; } }
+
+/* dark look (the default): the same Open EIC boxes, pills and cable pill on a dark grid */
+.pl-canvas.dark { background-color:#161618; background-image:radial-gradient(#2c2c31 1px, transparent 1px); background-size:22px 22px; color:#eee; box-shadow:none; }
+.pl-canvas.dark .pl-zone { border-color:rgba(230,160,60,.55); background:rgba(230,160,60,.045); }
+.pl-canvas.dark .pl-zhead { color:#e6a03c; border-bottom-color:rgba(230,160,60,.45); }
+.pl-canvas.dark .pl-zsize { background:linear-gradient(135deg, transparent 0 50%, #b8863a 50% 58%, transparent 58% 72%, #b8863a 72% 80%, transparent 80%); }
+.pl-canvas.dark .pl-node { background:#222226; border-color:#4a4a52; color:#eee; box-shadow:0 2px 8px rgba(0,0,0,.55); }
+.pl-canvas.dark .pl-node.sel { box-shadow:0 0 0 2px var(--ps-accent); }
+.pl-canvas.dark .pl-head { border-bottom-color:#3a3a40; background:#2f2f35; color:#fff; }
+.pl-canvas.dark .pl-row { background:#34343a; border-color:#4f4f58; color:#f0f0f0; }
+.pl-canvas.dark .pl-row.on-done { background:#1f3a28; border-color:#2f8f4f; }
+.pl-canvas.dark .pl-sig { color:#9a9aa3; }
+.pl-canvas.dark .pl-port { background:#161618; border-color:#d6d6dc; }
+.pl-canvas.dark .pl-port.on { background:#fff; border-color:#fff; }
+.pl-canvas.dark .pl-port.done { background:#3fae5a; border-color:#3fae5a; }
+.pl-canvas.dark .pl-port:hover { background:var(--ps-accent-hi); border-color:var(--ps-accent-hi); }
+.pl-canvas.dark .pl-fbody { box-shadow:0 3px 10px rgba(0,0,0,.6); }
+.pl-canvas.dark .pl-fiber.sel .pl-fbody { box-shadow:0 0 0 3px var(--ps-accent); }
+.pl-canvas.dark .pl-fd { border-radius:50%; width:10px; height:10px; }
+.pl-canvas.dark .pl-fd.a { left:-5px; } .pl-canvas.dark .pl-fd.b { right:-5px; }
+.pl-canvas.dark .pl-fd.used { background:var(--c); border:1.5px solid #fff; }
+.pl-canvas.dark .pl-fd.free { background:#161618; border:1.5px solid var(--c); }
+.pl-canvas.dark .pl-fd.bad { background:#7a2020; border:1.5px solid #ff6b6b; }
+.pl-canvas.dark .pl-spare { color:#bbb; background:#2b2b30; border-color:#484850; }
+.pl-canvas.dark .pl-spare:hover { color:#fff; border-color:#888; background:#2b2b30; }
+.pl-canvas.dark .pl-empty { color:#8f8f98; }
+.pl-canvas.dark .pl-dragline { stroke:#fff; }
+.pl-scroll:has(.pl-canvas.dark) { background:#161618; }

@@ -112,6 +112,8 @@ unchanged: **VIEW PAPERWORK** (top right, beside PRINT / PDF) switches to it, an
 - Left panel: **+ ADD FIBER** (TAC 4 / 8 / 12 / 24), Add signal, Locations,
   Fibers, Show info, Undo / Redo, Reset layout. The drawing uses the same paper
   style as the sheets: white device boxes, grey port pills, cable pills, black lines.
+- **LOOK** (left panel) flips between the dark canvas with strand-coloured wires
+  (the default) and the white paper look of the sheets with black wires.
 - Where you drag things is remembered per show in this browser.
 
 The graph reads and edits the same locations, fibers and signals as the

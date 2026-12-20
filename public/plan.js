@@ -139,6 +139,8 @@ const posKey = project => `ofp.plan.pos:${project.id || project.name}`;
 function loadPos(project) { try { return JSON.parse(localStorage.getItem(posKey(project)) || '{}') || {}; } catch { return {}; } }
 function savePos(project, pos) { try { localStorage.setItem(posKey(project), JSON.stringify(pos)); } catch { /* private window */ } }
 
+const look = () => { try { return localStorage.getItem('ofp.plan.look') === 'paper' ? 'paper' : 'dark'; } catch { return 'dark'; } };
+const setLook = v => { try { localStorage.setItem('ofp.plan.look', v); } catch { /* private window */ } };
 let sel = null;                 // { kind: 'fiber' | 'node', id } - lit, the rest dims
 const openFibers = new Set();   // fibers showing every strand
 let scrollAt = { x: 0, y: 0 };
@@ -154,6 +156,7 @@ function leftPanel() {
       <button type="button" class="act-btn" data-pl="fibers">FIBERS</button>
       <button type="button" class="act-btn" data-pl="info">SHOW INFO</button>
       <div class="pl-pair"><button type="button" class="act-btn" data-pl="undo">↶ Undo</button><button type="button" class="act-btn" data-pl="redo">↷ Redo</button></div>
+      <button type="button" class="act-btn" data-pl="look" title="Dark canvas with coloured wires, or the white paper look of the sheets">LOOK: ${look() === 'paper' ? 'PAPER' : 'DARK'}</button>
       <button type="button" class="act-btn" data-pl="tidy" title="Put the locations back in a row and forget where devices and fibers were dragged">RESET LAYOUT</button>
     </aside>`;
 }
@@ -231,13 +234,13 @@ export function renderPlan(root, ctx) {
         const k = Math.max(36, Math.min(170, Math.abs(w.x2 - w.x1) * 0.5));
         const d = `M${w.x1} ${w.y1} C${w.x1 + (w.port.side === 'r' ? k : -k)} ${w.y1}, ${w.x2 + (w.end === 'a' ? -k : k)} ${w.y2}, ${w.x2} ${w.y2}`;
         const id = w.port.ch.id;
-        return `<path class="pl-hit" d="${d}" data-wire="${esc(id)}"/><path class="pl-wire${litCh ? (lit(id) ? ' hot' : ' dim') : ''}" d="${d}"/>`;
+        return `<path class="pl-hit" d="${d}" data-wire="${esc(id)}"/><path class="pl-wire${litCh ? (lit(id) ? ' hot' : ' dim') : ''}" d="${d}" stroke="${w.color}"/>`;
     }).join('');
     const empty = !m.locs.length ? '<div class="pl-empty">Start with LOCATIONS: the places your fiber runs between. Then add a fiber and a signal, and they appear here.</div>'
         : !m.fibers.length ? '<div class="pl-empty">No fibers yet. Add one from the left (TAC 4 / 8 / 12 / 24).</div>' : '';
 
     root.innerHTML = `<div class="pl-screen">${leftPanel()}
-        <div class="pl-scroll"><div class="pl-canvas" style="width:${m.width}px;height:${m.height}px">${zones}
+        <div class="pl-scroll"><div class="pl-canvas ${look()}" style="width:${m.width}px;height:${m.height}px">${zones}
           <svg class="pl-svg" width="${m.width}" height="${m.height}"><g>${wires}</g><path id="pl-drag" class="pl-dragline" d=""/></svg>
           ${fibers}${nodes}${empty}</div></div>${rightPanel(m, ctx)}</div>`;
     const sc = root.querySelector('.pl-scroll');
@@ -261,6 +264,7 @@ function wire(root, ctx, m, pos) {
         const b = e.target.closest('[data-pl]'); if (!b) return;
         ({ tac: () => hooks.addFiber(+b.dataset.n), signal: () => hooks.addSignal(), locations: () => hooks.locations(), fibers: () => hooks.fibers(),
            info: () => hooks.showInfo(), undo: () => hooks.undo(), redo: () => hooks.redo(),
+           look: () => { setLook(look() === 'paper' ? 'dark' : 'paper'); hooks.redraw(); },
            tidy: () => { if (!confirm('Put the locations back in a row and forget where devices and fibers were dragged? The show itself does not change.')) return; savePos(project, {}); hooks.redraw(); } })[b.dataset.pl]();
     });
     root.querySelector('.pl-right').addEventListener('click', e => {
