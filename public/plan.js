@@ -144,6 +144,22 @@ const setLook = v => { try { localStorage.setItem('ofp.plan.look', v); } catch {
 let sel = null;                 // { kind: 'fiber' | 'node', id } - lit, the rest dims
 const openFibers = new Set();   // fibers showing every strand
 let scrollAt = { x: 0, y: 0 };
+let forceScroll = null;          // set when a zoom wants the view to land somewhere exact
+const ZMIN = 0.15, ZMAX = 2.5;
+let zoom = (() => { try { const z = parseFloat(localStorage.getItem('ofp.plan.zoom')); return z >= ZMIN && z <= ZMAX ? z : 1; } catch { return 1; } })();
+let spaceDown = false;
+if (typeof window !== 'undefined' && !window.__plSpace) {
+    window.__plSpace = true;
+    const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+    const flag = on => document.body.classList.toggle('pl-space', on && !!document.querySelector('.pl-scroll'));
+    window.addEventListener('keydown', e => {
+        if (e.code !== 'Space' || typing(e) || !document.querySelector('.pl-scroll')) return;
+        e.preventDefault(); spaceDown = true; flag(true);
+    });
+    window.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; flag(false); } });
+    window.addEventListener('blur', () => { spaceDown = false; flag(false); });
+}
+const setZoom = z => { zoom = Math.min(ZMAX, Math.max(ZMIN, z)); try { localStorage.setItem('ofp.plan.zoom', String(zoom)); } catch { /* private window */ } };
 
 function leftPanel() {
     return `<aside class="pl-left noprint">
@@ -187,7 +203,8 @@ function rightPanel(m, ctx) {
 export function renderPlan(root, ctx) {
     const { project, result } = ctx;
     const prev = root.querySelector('.pl-scroll');
-    if (prev) scrollAt = { x: prev.scrollLeft, y: prev.scrollTop };
+    if (forceScroll) { scrollAt = forceScroll; forceScroll = null; }
+    else if (prev) scrollAt = { x: prev.scrollLeft, y: prev.scrollTop };
     const pos = loadPos(project);
     const m = planModel(project, result, pos, openFibers);
 
@@ -240,9 +257,10 @@ export function renderPlan(root, ctx) {
         : !m.fibers.length ? '<div class="pl-empty">No fibers yet. Add one from the left (TAC 4 / 8 / 12 / 24).</div>' : '';
 
     root.innerHTML = `<div class="pl-screen">${leftPanel()}
-        <div class="pl-scroll"><div class="pl-canvas ${look()}" style="width:${m.width}px;height:${m.height}px">${zones}
+        <div class="pl-stage"><div class="pl-scroll"><div class="pl-sizer" style="width:${Math.ceil(m.width * zoom)}px;height:${Math.ceil(m.height * zoom)}px"><div class="pl-canvas ${look()}" style="width:${m.width}px;height:${m.height}px;transform:scale(${zoom});transform-origin:0 0">${zones}
           <svg class="pl-svg" width="${m.width}" height="${m.height}"><g>${wires}</g><path id="pl-drag" class="pl-dragline" d=""/></svg>
-          ${fibers}${nodes}${empty}</div></div>${rightPanel(m, ctx)}</div>`;
+          ${fibers}${nodes}${empty}</div></div></div>
+          <div class="pl-zoom noprint"><button type="button" data-z="out" title="Zoom out (Ctrl/⌘ + scroll)">−</button><span>${Math.round(zoom * 100)}%</span><button type="button" data-z="in" title="Zoom in">+</button><button type="button" data-z="fit" title="Fit the whole graph in the window">FIT</button><button type="button" data-z="one" title="Back to 100%">1:1</button></div></div>${rightPanel(m, ctx)}</div>`;
     const sc = root.querySelector('.pl-scroll');
     sc.scrollLeft = scrollAt.x; sc.scrollTop = scrollAt.y;
     wire(root, ctx, m, pos);
@@ -252,7 +270,39 @@ function wire(root, ctx, m, pos) {
     const { project, hooks } = ctx;
     const canvas = root.querySelector('.pl-canvas');
     const dragPath = root.querySelector('#pl-drag');
-    const rel = e => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const rel = e => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / zoom, y: (e.clientY - r.top) / zoom }; };
+    const sc = root.querySelector('.pl-scroll');
+    // zoom about a point of the window (the middle, or under the pointer)
+    const zoomTo = (nz, cx, cy) => {
+        const r = sc.getBoundingClientRect();
+        const ax = cx == null ? r.left + r.width / 2 : cx, ay = cy == null ? r.top + r.height / 2 : cy;
+        const px = (sc.scrollLeft + ax - r.left) / zoom, py = (sc.scrollTop + ay - r.top) / zoom;
+        setZoom(nz);
+        forceScroll = { x: Math.max(0, px * zoom - (ax - r.left)), y: Math.max(0, py * zoom - (ay - r.top)) };
+        hooks.redraw();
+    };
+    root.querySelector('.pl-zoom').addEventListener('click', e => {
+        const b = e.target.closest('[data-z]'); if (!b) return;
+        if (b.dataset.z === 'in') zoomTo(zoom * 1.25);
+        else if (b.dataset.z === 'out') zoomTo(zoom / 1.25);
+        else if (b.dataset.z === 'one') zoomTo(1);
+        else zoomTo(Math.min(sc.clientWidth / m.width, sc.clientHeight / m.height) * 0.97);
+    });
+    // hold Space and drag to pan the view
+    sc.addEventListener('pointerdown', e => {
+        if (!spaceDown || e.button !== 0) return;
+        e.preventDefault(); e.stopPropagation();
+        const sx = e.clientX, sy = e.clientY, ox = sc.scrollLeft, oy = sc.scrollTop;
+        sc.classList.add('panning');
+        const mv = ev => { sc.scrollLeft = ox - (ev.clientX - sx); sc.scrollTop = oy - (ev.clientY - sy); };
+        const up = () => { sc.classList.remove('panning'); window.removeEventListener('pointermove', mv); };
+        window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up, { once: true });
+    }, true);
+    sc.addEventListener('wheel', e => {
+        if (!(e.ctrlKey || e.metaKey)) return;                 // a trackpad pinch arrives as ctrl + wheel
+        e.preventDefault();
+        zoomTo(zoom * Math.exp(-e.deltaY * 0.012), e.clientX, e.clientY);
+    }, { passive: false });
     const portById = new Map(m.ports.map(p => [p.id, p]));
     const nodeByKey = new Map(m.nodes.map(n => [n.key, n]));
     const fiberById = new Map(m.fibers.map(f => [f.cable.id, f]));
@@ -297,7 +347,7 @@ function wire(root, ctx, m, pos) {
         if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
         drag.moved = true;
         if (drag.kind === 'zone' || drag.kind === 'zsize') {
-            const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy, z = drag.z;
+            const dx = (e.clientX - drag.sx) / zoom, dy = (e.clientY - drag.sy) / zoom, z = drag.z;
             const el = canvas.querySelector(`[data-zone="${CSS.escape(z.id)}"]`);
             canvas.classList.add('pl-moving');
             if (drag.kind === 'zsize') {
@@ -317,7 +367,7 @@ function wire(root, ctx, m, pos) {
         if (drag.kind === 'node' || drag.kind === 'fiber') {
             canvas.classList.add('pl-moving');
             const it = drag.n || drag.f;
-            it.x = Math.max(0, drag.ox + e.clientX - drag.sx); it.y = Math.max(0, drag.oy + e.clientY - drag.sy);
+            it.x = Math.max(0, drag.ox + (e.clientX - drag.sx) / zoom); it.y = Math.max(0, drag.oy + (e.clientY - drag.sy) / zoom);
             const el = drag.n ? canvas.querySelector(`[data-node="${CSS.escape(it.key)}"]`) : canvas.querySelector(`[data-fiber="${CSS.escape(it.cable.id)}"]`);
             el.style.left = `${it.x}px`; el.style.top = `${it.y}px`;
             return;

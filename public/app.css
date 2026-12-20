@@ -522,7 +522,13 @@ body:not(.planmode) #btn-paper { display:none; }
 .pl-focus { margin-top:10px; padding:10px; background:#2a2a2d; border:1px solid #3a3a3e; border-radius:8px; }
 .pl-focus h4 { margin:0 0 2px; font-size:14px; color:#fff; letter-spacing:.02em; } .pl-sub { color:#a8a8ad; font-size:12px; margin-bottom:6px; }
 .pl-focus ul { margin:8px 0; padding-left:18px; color:#d6d6dc; font-size:12px; }
-.pl-scroll { flex:1; min-width:0; overflow:auto; position:relative; background:#2b2b2e; }
+.pl-stage { flex:1; min-width:0; position:relative; }
+.pl-scroll { position:absolute; inset:0; overflow:auto; background:#2b2b2e; }
+.pl-sizer { position:relative; }
+.pl-zoom { position:absolute; right:22px; bottom:20px; z-index:20; display:flex; align-items:center; gap:2px; padding:4px; background:rgba(27,27,29,.92); border:1px solid #4a4a52; border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.5); }
+.pl-zoom button { font:inherit; font-size:14px; font-weight:800; min-width:34px; height:32px; color:#eee; background:linear-gradient(#444,#383838); border:1px solid #131313; border-radius:7px; cursor:pointer; }
+.pl-zoom button:hover { background:linear-gradient(#505050,#424242); }
+.pl-zoom span { min-width:52px; text-align:center; font-size:12px; font-weight:800; color:#ddd; }
 
 /* the drawing is a sheet */
 .pl-canvas { --ink:#111; position:relative; background:#fff; color:var(--ink); box-shadow:0 0 0 2px #111 inset; }
@@ -605,3 +611,6 @@ body:not(.planmode) #btn-paper { display:none; }
 .pl-canvas.dark .pl-empty { color:#8f8f98; }
 .pl-canvas.dark .pl-dragline { stroke:#fff; }
 .pl-scroll:has(.pl-canvas.dark) { background:#161618; }
+
+body.pl-space .pl-scroll, body.pl-space .pl-scroll * { cursor:grab !important; }
+.pl-scroll.panning, .pl-scroll.panning * { cursor:grabbing !important; }

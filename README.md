@@ -114,6 +114,9 @@ unchanged: **VIEW PAPERWORK** (top right, beside PRINT / PDF) switches to it, an
   style as the sheets: white device boxes, grey port pills, cable pills, black lines.
 - **LOOK** (left panel) flips between the dark canvas with strand-coloured wires
   (the default) and the white paper look of the sheets with black wires.
+- **Pan** by holding Space and dragging.
+- **Zoom** with the − / + / FIT / 1:1 buttons at the bottom right, or Ctrl/⌘ + scroll
+  (a trackpad pinch) anchored at the pointer. FIT shows the whole graph.
 - Where you drag things is remembered per show in this browser.
 
 The graph reads and edits the same locations, fibers and signals as the
