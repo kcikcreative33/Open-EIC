@@ -497,70 +497,80 @@ table.map small.cv { color:#666; font-size:.95cqw; margin-left:.4cqw; }
 .ctx .sub li { color:var(--ps-text, inherit); }
 .ctx .sub li:hover { color:#fff; }
 
-/* ---- node graph: the main screen (the look of LRD's Fiber Plan) ---- */
-body.planmode #side, body.planmode #actions { display:none; }
+/* ---- node graph: the main screen. Chrome in the Studio grey, the drawing in the
+   paper style of the sheets: white boxes with black borders, grey port pills,
+   cable pills, black ink lines, strand swatches. ---- */
+body.planmode #side { display:none; }
 body.planmode #view { padding:0; overflow:hidden; }
-.pl-screen { display:flex; height:100%; min-height:0; background:#141416; }
-.pl-left, .pl-right { flex:0 0 250px; display:flex; flex-direction:column; gap:9px; padding:12px; background:#1b1b1d; overflow-y:auto; }
-.pl-left { border-right:1px solid #2c2c30; }
-.pl-right { flex-basis:270px; border-left:1px solid #2c2c30; }
-.pl-ph { border-left:3px solid var(--ps-accent); background:#26262a; padding:9px 12px; font-weight:800; letter-spacing:.06em; font-size:13px; text-transform:uppercase; }
-.pl-sec { color:#7fcf8f; font-weight:800; letter-spacing:.08em; font-size:12px; margin:4px 2px -2px; }
-.pl-tacs { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; }
-.pl-b { font:inherit; font-weight:800; letter-spacing:.05em; font-size:13px; color:#eee; background:#303034; border:1px solid #444; border-radius:9px; padding:11px 8px; cursor:pointer; text-align:left; }
-.pl-b:hover { background:#3a3a40; }
-.pl-b.wide { width:100%; }
-.pl-b.add { background:linear-gradient(#237a41,#1b6535); border-color:#2f8f4f; text-align:center; }
-.pl-b.add:hover { background:linear-gradient(#2a8c4a,#1f7339); }
-.pl-b.add b { font-size:17px; margin-right:6px; vertical-align:-1px; }
-.pl-b.paper { background:#2a2a2d; border-color:#6a6a72; text-align:center; margin-top:6px; }
-.pl-b.danger { background:var(--ps-accent); border-color:var(--ps-accent-hi); color:#fff; text-align:center; }
+body.planmode #actions .act-btn:not(#btn-paper):not(#btn-print) { display:none; }
+body:not(.planmode) #btn-paper { display:none; }
+.pl-screen { display:flex; height:100%; min-height:0; background:var(--ps-canvas); }
+.pl-left, .pl-right { flex:0 0 232px; display:flex; flex-direction:column; gap:8px; padding:10px 10px 48px; background:#1b1b1d; overflow-y:auto; }
+.pl-left { border-right:1px solid #3a3a3e; }
+.pl-right { flex-basis:262px; border-left:1px solid #3a3a3e; }
+.pl-left h4, .pl-right h4 { margin:6px 0 2px 4px; color:#888; font-size:11px; letter-spacing:.12em; font-weight:700; }
+.pl-sec { color:#8fc9a0; font-weight:800; letter-spacing:.08em; font-size:11px; margin:6px 0 -2px 4px; }
+.pl-left .act-btn, .pl-right .act-btn { width:100%; min-height:44px; padding:0 10px; text-align:center; font-size:14px; }
+.pl-left .act-btn b { font-size:20px; }
+.pl-tacs { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+.pl-tacs .act-btn { min-height:40px; }
 .pl-pair { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
-.pl-pair .pl-b { text-align:center; }
-.pl-help { color:#a9a9b0; font-size:12.5px; line-height:1.45; margin:2px 0 4px; }
-.pl-stat { display:flex; justify-content:space-between; padding:8px 2px; border-bottom:1px solid #2a2a2e; font-size:12px; letter-spacing:.06em; color:#c4c4ca; }
+.act-btn.danger { background:linear-gradient(var(--ps-accent-hi),var(--ps-accent)); border-color:var(--ps-accent-deep); color:#fff; }
+.pl-help { color:#a8a8ad; font-size:12px; line-height:1.45; margin:2px 4px 6px; }
+.pl-stat { display:flex; justify-content:space-between; padding:8px 4px; border-bottom:1px solid #2e2e32; font-size:11px; font-weight:700; letter-spacing:.08em; color:#bdbdc2; }
 .pl-stat b { font-size:15px; color:#fff; } .pl-stat b.bad, .bad { color:#ff6b6b; }
-.pl-focus { margin-top:10px; padding:10px; background:#222226; border:1px solid #38383e; border-radius:8px; }
-.pl-focus h4 { margin:0 0 2px; font-size:14px; } .pl-sub { color:#a9a9b0; font-size:12px; margin-bottom:6px; }
+.pl-focus { margin-top:10px; padding:10px; background:#2a2a2d; border:1px solid #3a3a3e; border-radius:8px; }
+.pl-focus h4 { margin:0 0 2px; font-size:14px; color:#fff; letter-spacing:.02em; } .pl-sub { color:#a8a8ad; font-size:12px; margin-bottom:6px; }
 .pl-focus ul { margin:8px 0; padding-left:18px; color:#d6d6dc; font-size:12px; }
-.pl-scroll { flex:1; min-width:0; overflow:auto; position:relative; }
-.pl-canvas { position:relative; background-color:#161618; background-image:radial-gradient(#2c2c31 1px, transparent 1px); background-size:22px 22px; }
-.pl-zone { position:absolute; top:6px; border:1.5px dashed rgba(230,160,60,.55); border-radius:8px; background:rgba(230,160,60,.045); }
-.pl-zone > span { position:absolute; top:10px; left:14px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; color:#e6a03c; font-size:12px; }
+.pl-scroll { flex:1; min-width:0; overflow:auto; position:relative; background:#2b2b2e; }
+
+/* the drawing is a sheet */
+.pl-canvas { --ink:#111; position:relative; background:#fff; color:var(--ink); box-shadow:0 0 0 2px #111 inset; }
+.pl-zone { position:absolute; z-index:0; border:2px dashed #8a8a8a; border-radius:6px; background:#f6f6f6; }
+.pl-zhead { position:absolute; left:0; right:0; top:0; height:40px; padding:9px 14px 0; font-weight:800; font-size:15px; letter-spacing:.03em; text-transform:uppercase; text-align:center; border-bottom:2px solid #555; cursor:grab; user-select:none; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pl-zsize { position:absolute; right:2px; bottom:2px; width:16px; height:16px; cursor:nwse-resize; background:linear-gradient(135deg, transparent 0 50%, #777 50% 58%, transparent 58% 72%, #777 72% 80%, transparent 80%); }
 .pl-svg { position:absolute; left:0; top:0; pointer-events:none; z-index:2; overflow:visible; }
-.pl-wire { fill:none; stroke-width:1.8; opacity:.95; pointer-events:none; }
+.pl-wire { fill:none; stroke:var(--ink); stroke-width:1.5; pointer-events:none; }
+.pl-wire.hot { stroke:#c21a26; stroke-width:2.4; }
 .pl-wire.dim { opacity:.1; }
 .pl-hit { fill:none; stroke:transparent; stroke-width:12; pointer-events:stroke; cursor:pointer; }
-.pl-dragline { fill:none; stroke:#fff; stroke-width:2; stroke-dasharray:5 4; }
+.pl-hit:hover + .pl-wire { stroke:#c21a26; stroke-width:2.4; }
+.pl-moving .pl-svg { opacity:.12; }
+.pl-dragline { fill:none; stroke:#c21a26; stroke-width:2.5; stroke-dasharray:6 4; }
 .pl-dragging, .pl-dragging * { cursor:grabbing !important; }
-.pl-node { position:absolute; z-index:3; background:#222226; border:1px solid #4a4a52; border-radius:6px; box-shadow:0 2px 8px rgba(0,0,0,.55); }
-.pl-node.sel { border-color:var(--ps-accent); box-shadow:0 0 0 1px var(--ps-accent); }
-.pl-head { height:24px; line-height:24px; padding:0 10px; font-weight:800; font-size:12px; background:#2f2f35; border-radius:5px 5px 0 0; cursor:grab; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; user-select:none; }
-.pl-row { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:0 12px; font-size:11px; border-top:1px solid #333339; }
+
+/* a device: the sheet's device box, its ports the sheet's grey pills */
+.pl-node { position:absolute; z-index:3; background:#fff; border:2px solid var(--ink); }
+.pl-node.sel { box-shadow:0 0 0 3px rgba(194,26,38,.45); }
+.pl-head { height:34px; line-height:30px; padding:0 10px; font-weight:800; font-size:15px; text-align:center; cursor:grab; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; user-select:none; border-bottom:2px solid var(--ink); }
+.pl-row { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:3px 12px; padding:0 8px; height:21px; background:#e8e8e8; border:1.5px solid #888; font-size:12px; font-weight:700; white-space:nowrap; }
+.pl-row.on-done { background:#d9f2df; border-color:#1a9a48; }
 .pl-row.dim { opacity:.3; }
-.pl-lab { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
-.pl-sig { color:#8f8f98; font-style:normal; font-size:9.5px; letter-spacing:.04em; text-transform:uppercase; white-space:nowrap; }
-.pl-port { position:absolute; width:11px; height:11px; border-radius:50%; background:#161618; border:2px solid #cfcfd6; cursor:crosshair; z-index:4; }
-.pl-port.on { background:#fff; border-color:#fff; }
-.pl-port.done { background:var(--ok); border-color:var(--ok); }
+.pl-lab { overflow:hidden; text-overflow:ellipsis; }
+.pl-sig { color:#555; font-style:normal; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.03em; }
+.pl-port { position:absolute; width:11px; height:11px; border-radius:50%; background:#fff; border:2px solid var(--ink); cursor:crosshair; z-index:4; }
+.pl-port.on { background:var(--ink); }
+.pl-port.done { background:#1a9a48; border-color:#1a9a48; }
 .pl-port.r { right:-7px; } .pl-port.l { left:-7px; }
 .pl-port.dim { opacity:.25; }
-.pl-port:hover { transform:scale(1.4); }
+.pl-port:hover { transform:scale(1.4); background:#c21a26; border-color:#c21a26; }
+
+/* a fiber: the sheet's cable pill, a swatch on each edge for every strand in use */
 .pl-fiber { position:absolute; z-index:3; }
-.pl-fbody { position:absolute; inset:0; background:#fff; color:#111; border-radius:12px; box-shadow:0 3px 10px rgba(0,0,0,.6); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:8px 12px; text-align:center; cursor:grab; user-select:none; overflow:hidden; }
-.pl-fiber.sel .pl-fbody { outline:2px solid var(--ps-accent); }
-.pl-fiber.dim { opacity:.35; }
-.pl-fbody b { font-size:11.5px; line-height:1.15; } .pl-fbody small { font-size:9.5px; line-height:1.15; color:#333; }
-.pl-fbody .arr { font-size:11px; line-height:1; } .pl-fbody u { text-decoration:none; font-weight:800; font-size:10.5px; margin-top:2px; }
-.pl-fbody em { font-style:normal; font-size:9.5px; color:#444; } .pl-fbody em.bad { color:#d02020; }
-.pl-fd { position:absolute; width:9px; height:9px; border-radius:50%; box-sizing:border-box; cursor:crosshair; z-index:2; }
-.pl-fd.a { left:-5px; } .pl-fd.b { right:-5px; }
-.pl-fd.used { background:var(--c); border:1.5px solid #fff; }
-.pl-fd.free { background:#161618; border:1.5px solid var(--c); }
-.pl-fd.bad { background:#7a2020; border:1.5px solid #ff6b6b; }
+.pl-fbody { position:absolute; inset:0; background:#fff; color:var(--ink); border:2px solid var(--ink); border-radius:16px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:1px; padding:8px 14px; text-align:center; cursor:grab; user-select:none; overflow:hidden; }
+.pl-fiber.sel .pl-fbody { box-shadow:0 0 0 3px rgba(194,26,38,.45); }
+.pl-fiber.dim { opacity:.3; }
+.pl-fbody b { font-size:13px; line-height:1.15; font-weight:800; } .pl-fbody small { font-size:10.5px; line-height:1.2; font-weight:700; color:#333; }
+.pl-fbody .arr { font-size:11px; line-height:1; } .pl-fbody u { text-decoration:none; font-weight:800; font-size:12px; margin-top:3px; }
+.pl-fbody em { font-style:normal; font-size:10.5px; color:#333; font-weight:600; } .pl-fbody em.bad { color:#c21a26; font-weight:800; }
+.pl-fd { position:absolute; width:11px; height:11px; border-radius:2px; box-sizing:border-box; cursor:crosshair; z-index:2; }
+.pl-fd.a { left:-7px; } .pl-fd.b { right:-7px; }
+.pl-fd.used { background:var(--c); border:1.5px solid var(--ink); }
+.pl-fd.free { background:#fff; border:1.5px dashed #888; }
+.pl-fd.bad { background:repeating-linear-gradient(45deg,#e4a0a0 0 2px,#fff 2px 4px); border:1.5px dashed #c21a26; }
 .pl-fd.dim { opacity:.2; }
-.pl-fd:hover { transform:scale(1.6); }
-.pl-spare { position:absolute; left:50%; transform:translateX(-50%); font:inherit; font-size:10px; font-weight:700; letter-spacing:.04em; color:#bbb; background:#2b2b30; border:1px solid #484850; border-radius:9px; padding:1px 9px; cursor:pointer; white-space:nowrap; }
-.pl-spare:hover { color:#fff; border-color:#888; }
-.pl-empty { position:absolute; left:0; right:0; top:120px; text-align:center; color:#8f8f98; font-size:14px; }
+.pl-fd:hover { transform:scale(1.5); }
+.pl-spare { position:absolute; left:50%; transform:translateX(-50%); font:inherit; font-size:10.5px; font-weight:800; color:#333; background:#e8e8e8; border:1.5px solid #888; border-radius:10px; padding:1px 10px; cursor:pointer; white-space:nowrap; }
+.pl-spare:hover { background:#fff; border-color:var(--ink); }
+.pl-empty { position:absolute; left:0; right:0; top:140px; text-align:center; color:#666; font-size:15px; font-weight:600; }
 @media print { body.planmode #view { overflow:visible; } }

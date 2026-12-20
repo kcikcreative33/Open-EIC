@@ -37,9 +37,9 @@ test('plan: a port faces the side its far end is on', () => {
 
 test('plan: a dragged node keeps its position; a channel with no fiber is counted, not drawn', () => {
     const p = show(); p.channels.push({ id: 'k3', name: 'Loose', type: 'sdi', strands: 1, aName: 'X', bName: 'Y' });
-    const m = planModel(p, autoAssign(p), { 'shed|Shed HUT': { x: 7, y: 9 } });
-    const n = m.nodes.find(x => x.name === 'Shed HUT');
-    assert.deepEqual([n.x, n.y], [7, 9]);
+    const m = planModel(p, autoAssign(p), { 'shed|Shed HUT': { dx: 7, dy: 9 } });
+    const n = m.nodes.find(x => x.name === 'Shed HUT'), z = m.locs.find(l => l.id === 'shed');
+    assert.deepEqual([n.x, n.y], [z.x + 7, z.y + 9]);     // kept as an offset from its location
     assert.equal(m.unplaced, 1);
     assert.ok(m.width >= 3 * ZONE_W);
 });
@@ -63,4 +63,20 @@ test('plan: a dragged fiber keeps its position', () => {
     const m = planModel(p, autoAssign(p), { 'fiber:c2': { x: 55, y: 66 } });
     const f = m.fibers.find(x => x.cable.id === 'c2');
     assert.deepEqual([f.x, f.y], [55, 66]);
+});
+
+test('plan: a location can be moved and resized, and its devices go with it', () => {
+    const p = show(), r = autoAssign(p);
+    const before = planModel(p, r);
+    const ccu0 = before.nodes.find(x => x.name === 'Truck CCU');
+    const m = planModel(p, r, { 'loc:truck': { x: 700, y: 300, h: 500 } });
+    const z = m.locs.find(l => l.id === 'truck'), ccu = m.nodes.find(x => x.name === 'Truck CCU');
+    assert.deepEqual([z.x, z.y, z.h], [700, 300, 500]);
+    assert.equal(planModel(p, r, { 'loc:truck': { w: 500 } }).locs.find(l => l.id === 'truck').w, 500);
+    const z0 = before.locs.find(l => l.id === 'truck');
+    assert.equal(ccu.x - z.x, ccu0.x - z0.x);              // same place inside it
+    assert.equal(ccu.y - z.y, ccu0.y - z0.y);
+    assert.ok(m.width > 1100);
+    // an untouched location keeps its automatic height, which grows with its devices
+    assert.ok(before.locs.every(l => l.auto && l.h >= 150));
 });

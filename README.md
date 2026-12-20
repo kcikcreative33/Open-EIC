@@ -95,10 +95,10 @@ other way round (TX/RX flip between ends).
 
 The app opens on one big node graph, drawn the way the Fiber Plan tab in LED
 Raster Designer draws it. The paperwork (diagram sheets, strand map, issues) is
-unchanged: **VIEW PAPERWORK** on the left switches to it, and **NODE GRAPH**
+unchanged: **VIEW PAPERWORK** (top right, beside PRINT / PDF) switches to it, and **NODE GRAPH**
 (or key **4**) comes back.
 
-- Each location is a dashed zone, left to right. Every device a signal plugs
+- Each location is a dashed zone. Drag its title bar to put it where it sits on a map, pull its corner to resize it; its devices move with it. Every device a signal plugs
   into stands in its location's zone with a dot for each port.
 - Every fiber is a white box you can drag anywhere. A coloured dot sits on both
   edges for each strand in use (bad strands in red); the **N spare** pill under
@@ -110,7 +110,8 @@ unchanged: **VIEW PAPERWORK** on the left switches to it, and **NODE GRAPH**
   fiber actions, click a wire or port for its strand picker, double-click a
   device to edit it. Drag a free strand onto empty canvas to start Add signal.
 - Left panel: **+ ADD FIBER** (TAC 4 / 8 / 12 / 24), Add signal, Locations,
-  Fibers, Show info, Undo / Redo, Print / PDF.
+  Fibers, Show info, Undo / Redo, Reset layout. The drawing uses the same paper
+  style as the sheets: white device boxes, grey port pills, cable pills, black lines.
 - Where you drag things is remembered per show in this browser.
 
 The graph reads and edits the same locations, fibers and signals as the

@@ -204,9 +204,7 @@ function renderView() {
             fibers: () => fibersForm(),
             showInfo: () => showInfoForm(),
             undo: () => undo(), redo: () => redo(),
-            paperwork: () => showTab('diagram'),
             issues: () => showTab('issues'),
-            print: () => $('#btn-print').click(),
         } });
     }
     else {
@@ -1334,6 +1332,7 @@ let markTimer = null;
 $('#view').addEventListener('scroll', () => { if (markTimer) return; markTimer = requestAnimationFrame(() => { markTimer = null; markSheet(); }); }, { passive: true });
 $('#btn-print').onclick = () => window.print();
 $('#btn-plan').onclick = () => showTab('plan');
+$('#btn-paper').onclick = () => showTab('diagram');
 // Printing draws every sheet, the strand maps in their printed form.
 window.addEventListener('beforeprint', () => {
     if (!project) return;
