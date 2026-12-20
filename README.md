@@ -114,6 +114,7 @@ unchanged: **VIEW PAPERWORK** (top right, beside PRINT / PDF) switches to it, an
   style as the sheets: white device boxes, grey port pills, cable pills, black lines.
 - **LOOK** (left panel) flips between the dark canvas with strand-coloured wires
   (the default) and the white paper look of the sheets with black wires.
+- **Barrels** that join one fiber's strand to another's show inside their location as BARREL pills, the incoming strand on the left and the outgoing one on the right, with the strand-coloured wires passing through.
 - **Pan** by holding Space and dragging.
 - **Zoom** with the − / + / FIT / 1:1 buttons at the bottom right, or Ctrl/⌘ + scroll
   (a trackpad pinch) anchored at the pointer. FIT shows the whole graph.
