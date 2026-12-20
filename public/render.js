@@ -277,7 +277,7 @@ export function renderDiagram(project, result, opts = {}) {
                 const v = (end === 'a' ? link.aPort : link.bPort) || link.name || '';
                 return `<input class="port-in" data-port="${esc(link.id)}|${end}" value="${esc(v)}" placeholder="port" title="Click to type the port" size="${Math.max(v.length, 2)}">`;
             };
-            const port = end => (joined(end) ? `⊂⊃ ${esc(barrelNames(row.bar[end]))}` : portIn(end) + ' ' + sigIn(end));
+            const port = end => (joined(end) ? `⊂⊃ ${esc(barrelNames(row.bar[end]))}` : portIn(end) + ' ' + sigIn(end) + (link.tag ? ` <small class="nm">${esc(link.tag)}</small>` : ''));
             const d = `data-ch="${esc(link.id)}" draggable="true" title="${esc([link.name, channelTypeOf(link.type).short, 'drag onto another channel to swap'].filter(Boolean).join(' · '))}"`;
             // a converter or a barrel that isn't joined to another fiber: a small
             // chip beside the port, on the side nearest the cable
@@ -408,7 +408,7 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
                     const okA = endPatched(link, endA), okB = endPatched(link, endB);
                     const tick = '<b class="ok" title="Patched at this end">✓</b>';
                     return `<tr${attrs(s)}><td class="sn${okA ? ' pt' : ''}">${okA ? tick : ''}${sn(s)}${two ? `<em>${esc(roleA)}</em>` : ''}</td>
-                        <td>${esc(portA || link.name || '')}${patchSignal(link, endA) ? ` <b class="sig">${esc(patchSignal(link, endA))}</b>` : ''}${converterText(link, c, endA) ? ` <small class="cv">via ${esc(converterText(link, c, endA))}</small>` : ''}</td>
+                        <td>${esc(portA || link.name || '')}${link.tag ? ` <small class="nm">${esc(link.tag)}</small>` : ''}${patchSignal(link, endA) ? ` <b class="sig">${esc(patchSignal(link, endA))}</b>` : ''}${converterText(link, c, endA) ? ` <small class="cv">via ${esc(converterText(link, c, endA))}</small>` : ''}</td>
                         <td>${esc([portB, devB.name ? `on ${devB.name}` : ''].filter(Boolean).join(' ') || link.name || '')}${patchSignal(link, endB) ? ` <b class="sig">${esc(patchSignal(link, endB))}</b>` : ''}${converterText(link, c, endB) ? ` <small class="cv">via ${esc(converterText(link, c, endB))}</small>` : ''}</td>
                         <td class="sn${okB ? ' pt' : ''}">${okB ? tick : ''}${sn(s)}${two ? `<em>${esc(roleB)}</em>` : ''}</td></tr>`;
                 }).join('');

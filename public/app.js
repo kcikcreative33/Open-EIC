@@ -561,6 +561,7 @@ function quickChannelForm(at) {
                     flow: k.flow === 'a2b' ? (eP === 'a' ? 'a2b' : 'b2a') : k.flow === 'b2a' ? (eP === 'a' ? 'b2a' : 'a2b') : k.flow,
                     assigned: at && at.cableId === c.id ? Array.from({ length: k.strands }, (_, j) => at.strand + i * k.strands + j).filter(x => x <= c.strands) : [],
                     name: st.count > 1 ? `${name || k.label} ${i + 1}` : (name || `${k.label} ${project.channels.length + 1}`) };
+                if (name) ch.tag = st.count > 1 ? `${name} ${i + 1}` : name;   // the name typed here is shown beside the port, on the sheets and the node graph
                 if (li === 0) { ch[eP + 'Name'] = dev.from[0]; ch[eP + 'Port'] = step(dev.from[1], i); }
                 if (li === legs.length - 1) { ch[eQ + 'Name'] = dev.to[0]; ch[eQ + 'Port'] = step(dev.to[1], i); }
                 // the signal typed for each end: what feeds it, or where it goes

@@ -538,12 +538,11 @@ body:not(.planmode) #btn-paper { display:none; }
 .pl-svg { position:absolute; left:0; top:0; pointer-events:none; z-index:2; overflow:visible; }
 .pl-wire { fill:none; stroke-width:1.8; pointer-events:none; }
 .pl-wire.hot { stroke-width:2.8; }
-.pl-canvas.paper .pl-wire { stroke:var(--ink); stroke-width:1.5; }
-.pl-canvas.paper .pl-wire.hot { stroke:#c21a26; stroke-width:2.4; }
+.pl-canvas.paper .pl-wire.hot { stroke-width:3; }
 .pl-wire.dim { opacity:.1; }
 .pl-hit { fill:none; stroke:transparent; stroke-width:12; pointer-events:stroke; cursor:pointer; }
 .pl-hit:hover + .pl-wire { stroke-width:3.2; }
-.pl-canvas.paper .pl-hit:hover + .pl-wire { stroke:#c21a26; stroke-width:2.4; }
+.pl-canvas.paper .pl-hit:hover + .pl-wire { stroke-width:3; }
 .pl-moving .pl-svg { opacity:.12; }
 .pl-dragline { fill:none; stroke:#c21a26; stroke-width:2.5; stroke-dasharray:6 4; }
 .pl-dragging, .pl-dragging * { cursor:grabbing !important; }
@@ -621,3 +620,12 @@ body.pl-space .pl-scroll, body.pl-space .pl-scroll * { cursor:grab !important; }
 .pl-barrel.dim { opacity:.15; }
 .pl-canvas.dark .pl-barrel { color:#e8e8e8; }
 .pl-canvas.dark .pl-barrel em { background:#1c1c1e; border:1px dashed #9a9a9a; color:#eee; }
+
+/* black strands get a white outline on the dark canvas, white ones a dark outline on paper */
+.pl-halo { fill:none; stroke:none; pointer-events:none; stroke-linecap:round; }
+.pl-canvas.dark .pl-halo.k { stroke:#fff; stroke-width:4.4; stroke-opacity:.95; }
+.pl-canvas.paper .pl-halo.w { stroke:#2a2a2a; stroke-width:4.2; }
+.pl-halo.hot { stroke-width:5.6 !important; } .pl-halo.dim { opacity:.1; }
+.pl-gs { color:#1a9a48; font-weight:800; font-size:11px; max-width:96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-left:auto; padding-left:6px; }
+.pl-canvas.dark .pl-gs { color:#4cd47c; }
+small.nm { color:#0b5d2a; font-weight:700; margin-left:.35em; font-size:.85em; }

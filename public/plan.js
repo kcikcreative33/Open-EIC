@@ -19,13 +19,14 @@
 // there; drag a strand dot onto a port to move that signal; drag a fiber, a
 // device or a zone-less spot around freely; click the spare pill to show every
 // strand; double-click a fiber for its actions, a device to edit it.
-import { esc, strandSwatch, strandName, cableTitle, endLocation, cableEndOf, channelTypeOf, endPatched, pickStrands, lengthText, MODES } from './shared.js';
+import { esc, patchSignal, strandSwatch, strandName, cableTitle, endLocation, cableEndOf, channelTypeOf, endPatched, pickStrands, lengthText, MODES } from './shared.js';
 
-export const ZONE_W = 360, NODE_W = 196, HEAD_H = 34, ROW_H = 27, NODE_GAP = 22;
+export const ZONE_W = 360, NODE_W = 236, HEAD_H = 34, ROW_H = 27, NODE_GAP = 22;
 export const ZONE_HEAD = 40, TOP = 56, PAD = 24, ZONE_MIN_W = 220, ZONE_MIN_H = 150;
 export const BAR_H = 26, BAR_GAP = 8;
 export const FW = 150, F_PAD = 14, F_ROW = 15, F_MINH = 104, F_GAP = 30;
 
+const tone = s => { const k = (s - 1) % 12; return k === 7 ? 'k' : k === 5 ? 'w' : ''; };   // black and white strands need an outline
 const nodeKey = (loc, name) => `${loc}|${name}`;
 const fiberKey = id => `fiber:${id}`;
 const zoneKey = id => `loc:${id}`;
@@ -63,7 +64,7 @@ export function planModel(project, result, pos, open) {
             const loc = asg ? endLocation(project, result, ch, le) : (le === 'a' ? c.fromLoc : c.toLoc);
             if (!locOf.has(loc)) continue;
             const ce = asg ? cableEndOf(asg, le) : le;
-            const name = String(ch[le + 'Name'] || '').trim() || '(unnamed)';
+            const name = String(ch[le + 'Name'] || '').trim() || String((locOf.get(loc) || {}).name || '').toUpperCase() || '?';
             const key = nodeKey(loc, name);
             if (!nodes.has(key)) nodes.set(key, { key, loc, name, ports: [], x: 0, y: 0, w: NODE_W, h: 0 });
             const p = { id: `${ch.id}|${le}`, ch, le, cable: c, ce, strands, loc, side: 'r', node: key, x: 0, y: 0,
@@ -95,7 +96,7 @@ export function planModel(project, result, pos, open) {
     for (const n of nodes.values()) {
         n.ports.sort((p, q) => Math.min(...(p.strands.length ? p.strands : [999])) - Math.min(...(q.strands.length ? q.strands : [999]))
             || p.label.localeCompare(q.label, undefined, { numeric: true }));
-        n.ports.forEach(p => { p.rows = p.strands.length === 2 ? 2 : 1; });   // a duplex (camera) shows one fiber port per strand
+        n.ports.forEach(p => { p.rows = p.strands.length >= 2 && p.strands.length <= 4 ? p.strands.length : 1; });   // a duplex (camera) shows one fiber port per strand
         n.h = HEAD_H + n.ports.reduce((t, p) => t + p.rows * ROW_H, 0) + 8;
         const z = locOf.get(n.loc), sy = stack.get(n.loc);
         n.x = z.x + (z.w - n.w) / 2; n.y = sy; stack.set(n.loc, sy + n.h + NODE_GAP);
@@ -141,7 +142,7 @@ export function planModel(project, result, pos, open) {
     for (const p of ports) {
         const n = nodes.get(p.node);
         const t = p.strands.length ? dotXY(p.cable.id, p.ce, p.strands[0]) : null;
-        p.side = t ? (t.x > n.x + n.w / 2 ? 'r' : 'l') : 'r';
+        p.side = p.ch.type === 'camera' ? 'r' : t ? (t.x > n.x + n.w / 2 ? 'r' : 'l') : 'r';
     }
     for (const n of nodes.values()) {
         let yy = n.y + HEAD_H;
@@ -151,7 +152,7 @@ export function planModel(project, result, pos, open) {
         const shown = p.strands.length > 12 ? p.strands.slice(0, 1) : p.strands;
         for (const [si, s] of shown.entries()) {
             const t = dotXY(p.cable.id, p.ce, s);
-            if (t) wires.push({ port: p, chId: p.ch.id, side: p.side, strand: s, end: p.ce, x1: p.x, y1: p.y + (p.rows === 2 ? si * ROW_H : 0), x2: t.x, y2: t.y, color: strandSwatch(s, p.cable).base });
+            if (t) wires.push({ port: p, chId: p.ch.id, side: p.side, strand: s, end: p.ce, x1: p.x, y1: p.y + (p.rows > 1 ? si * ROW_H : 0), tone: tone(s), x2: t.x, y2: t.y, color: strandSwatch(s, p.cable).base });
         }
     }
     const dotEnd = r => ({ a: cableEndOf(result.assignments[r.ch.id], r.le), b: cableEndOf(result.assignments[r.other.id], r.ole) });
@@ -159,8 +160,8 @@ export function planModel(project, result, pos, open) {
         const r = b.row, e = dotEnd(r);
         const t1 = dotXY(r.cable.id, e.a, r.strand), t2 = dotXY(r.cable2.id, e.b, r.strand2);
         b.cy = b.y + b.h / 2;
-        if (t1) wires.push({ barrel: b, chId: r.ch.id, side: 'l', strand: r.strand, end: e.a, x1: b.x, y1: b.cy, x2: t1.x, y2: t1.y, color: strandSwatch(r.strand, r.cable).base });
-        if (t2) wires.push({ barrel: b, chId: r.other.id, side: 'r', strand: r.strand2, end: e.b, x1: b.x + b.w, y1: b.cy, x2: t2.x, y2: t2.y, color: strandSwatch(r.strand2, r.cable2).base });
+        if (t1) wires.push({ barrel: b, chId: r.ch.id, side: 'l', strand: r.strand, end: e.a, tone: tone(r.strand), x1: b.x, y1: b.cy, x2: t1.x, y2: t1.y, color: strandSwatch(r.strand, r.cable).base });
+        if (t2) wires.push({ barrel: b, chId: r.other.id, side: 'r', strand: r.strand2, end: e.b, tone: tone(r.strand2), x1: b.x + b.w, y1: b.cy, x2: t2.x, y2: t2.y, color: strandSwatch(r.strand2, r.cable2).base });
     }
     const width = Math.max(PAD * 2 + 3 * ZONE_W, fright + 60, ...locs.map(z => z.x + z.w + 40), ...[...nodes.values()].map(n => n.x + n.w + 40));
     const height = Math.max(fbottom + 40, bottom + 120, 520);
@@ -266,7 +267,7 @@ export function renderPlan(root, ctx) {
         <div class="pl-zhead" title="Drag to move this location">${esc(l.name)}</div><i class="pl-zsize" title="Drag to resize"></i></div>`).join('');
     const nodes = m.nodes.map(n => `<div class="pl-node${sel && sel.kind === 'node' && sel.id === n.key ? ' sel' : ''}" data-node="${esc(n.key)}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px">
         <div class="pl-head" title="Drag to move · double-click to edit the device">${esc(n.name)}</div>
-        ${n.ports.map(p => `<div class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H}px"><span class="pl-lab">${esc(p.label)}</span><i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
+        ${n.ports.map(p => `<div class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H}px"><span class="pl-lab">${esc(p.label)}</span>${[p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).length ? `<b class="pl-gs">${esc([p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).join(' · '))}</b>` : ''}<i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
         ${n.ports.flatMap(p => Array.from({ length: p.rows }, (_, i) => [p, i])).map(([p, i]) => `<b class="pl-port ${p.side}${p.strands.length ? ' on' : ''}${endPatched(p.ch, p.le) ? ' done' : ''}${lit(p.ch.id) ? '' : ' dim'}" data-port="${esc(p.id)}" style="top:${p.y + i * ROW_H - n.y - 5}px" title="${esc(p.ch.name || '')} — drag onto a fiber"></b>`).join('')}
     </div>`).join('');
 
@@ -294,7 +295,8 @@ export function renderPlan(root, ctx) {
         const k = Math.max(36, Math.min(170, Math.abs(w.x2 - w.x1) * 0.5));
         const d = `M${w.x1} ${w.y1} C${w.x1 + (w.side === 'r' ? k : -k)} ${w.y1}, ${w.x2 + (w.end === 'a' ? -k : k)} ${w.y2}, ${w.x2} ${w.y2}`;
         const id = w.chId;
-        return `<path class="pl-hit" d="${d}" data-wire="${esc(id)}"/><path class="pl-wire${litCh ? (lit(id) ? ' hot' : ' dim') : ''}" d="${d}" stroke="${w.color}"/>`;
+        const st = litCh ? (lit(id) ? ' hot' : ' dim') : '';
+        return `<path class="pl-halo ${w.tone}${st}" d="${d}"/><path class="pl-hit" d="${d}" data-wire="${esc(id)}"/><path class="pl-wire${litCh ? (lit(id) ? ' hot' : ' dim') : ''}" d="${d}" stroke="${w.color}"/>`;
     }).join('');
     const empty = !m.locs.length ? '<div class="pl-empty">Start with LOCATIONS: the places your fiber runs between. Then add a fiber and a signal, and they appear here.</div>'
         : !m.fibers.length ? '<div class="pl-empty">No fibers yet. Add one from the left (TAC 4 / 8 / 12 / 24).</div>' : '';
