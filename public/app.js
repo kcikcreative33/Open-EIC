@@ -15,7 +15,7 @@ const clientId = uid();
 
 let project = null;
 let result = { assignments: {}, problems: [], usage: {} };
-let tab = localGet('ofp.tab', 'diagram');
+let tab = 'plan';   // the node graph is the main screen; the paperwork is one button away
 
 function localGet(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }
 function localSet(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } }
@@ -177,6 +177,7 @@ const locOptions = (sel, blank = '— location —') =>
 
 // ---- main view -------------------------------------------------------------
 function renderView() {
+    document.body.classList.toggle('planmode', tab === 'plan');
     setTimeout(() => { if (pop) { const id = pop.dataset.ch; if (id) $$(`#view [data-ch="${CSS.escape(id)}"]`).forEach(el => el.classList.add('picked')); } }, 0);
     const v = $('#view');
     if (tab === 'diagram') {
@@ -192,11 +193,20 @@ function renderView() {
         renderPlan(v, { project, result, hooks: {
             redraw: () => renderView(),
             toast,
+            usage: id => (result.usage || {})[id] || {},
             strands: (id, x, y, cableId) => strandPicker(id, x, y, cableId),
             fiber: (id, x, y) => fiberMenu(id, x, y),
             device: id => deviceBoxClick(id),
             move: (id, cableId, start) => moveChannel(id, cableId, start),
             addSignal: at => quickChannelForm(at),
+            addFiber: n => { localSet('ofp.fiberKind', 'tac'); localSet('ofp.fiberStrands', String(n)); fiberQuickForm(); },
+            locations: () => locationsForm(!project.locations.length),
+            fibers: () => fibersForm(),
+            showInfo: () => showInfoForm(),
+            undo: () => undo(), redo: () => redo(),
+            paperwork: () => showTab('diagram'),
+            issues: () => showTab('issues'),
+            print: () => $('#btn-print').click(),
         } });
     }
     else {
@@ -1276,7 +1286,7 @@ function renderSide() {
     side.innerHTML = `<div class="sd-head"><h4>RUNS</h4><button class="sd-fold" title="${folded ? 'Show the page names' : 'Fold this bar away'}">${folded ? '»' : '«'}</button></div>`
         + sheets.map(x => `<button class="sd-t" data-sheet="${x.i}" title="${esc(x.label)}"><span class="n">${esc(x.num)}</span><span class="sd-l">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ''}</span></button>`).join('')
         + `<h4 class="sd-other">INFO</h4>`
-        + `<button class="sd-t other${tab === 'plan' ? ' on' : ''}" data-go="plan" title="Plan mode: the show as nodes (4)"><span class="n">◈</span><span class="sd-l">PLAN MODE</span></button>`
+        + `<button class="sd-t other${tab === 'plan' ? ' on' : ''}" data-go="plan" title="Plan mode: the show as nodes (4)"><span class="n">◈</span><span class="sd-l">BACK TO NODE GRAPH</span></button>`
         + `<button class="sd-t other${tab === 'map' ? ' on' : ''}" data-go="map" title="Strand map"><span class="n">≡</span><span class="sd-l">STRAND MAP</span></button>`
         + `<button class="sd-t other${tab === 'issues' ? ' on' : ''}" data-go="issues" title="Issues"><span class="n">!</span><span class="sd-l">ISSUES${badge}</span></button>`;
     markSheet();
@@ -1323,6 +1333,7 @@ $('#side').addEventListener('click', e => {
 let markTimer = null;
 $('#view').addEventListener('scroll', () => { if (markTimer) return; markTimer = requestAnimationFrame(() => { markTimer = null; markSheet(); }); }, { passive: true });
 $('#btn-print').onclick = () => window.print();
+$('#btn-plan').onclick = () => showTab('plan');
 // Printing draws every sheet, the strand maps in their printed form.
 window.addEventListener('beforeprint', () => {
     if (!project) return;
@@ -1398,7 +1409,7 @@ const KEYS = [
     [mac ? ['⇧', '⌘', 'Z'] : ['Ctrl', 'Y'], 'Redo'],
     [[MOD, 'S'], 'Save now (every change also saves itself)'],
     [[MOD, 'P'], 'Print / PDF'],
-    [['1'], 'Diagram'], [['2'], 'Strand map'], [['3'], 'Issues'], [['4'], 'Plan mode (nodes)'],
+    [['1'], 'Diagram'], [['2'], 'Strand map'], [['3'], 'Issues'], [['4'], 'Node graph (main screen)'],
     [['P'], 'Patch mode'],
     [['?'], 'This list'],
     [['Esc'], 'Close a window or popup'],

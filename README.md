@@ -91,25 +91,30 @@ fiber out again from strand 1 in channel order. A duplex pair transmits on
 its odd strand at the fiber's A end, so at the far end it is listed the
 other way round (TX/RX flip between ends).
 
-## Plan mode
+## Node graph (the main screen)
 
-Press **4** (or **PLAN MODE** in the side bar) to see the whole show as nodes,
-the way the Fiber Plan tab in LED Raster Designer draws it. Each location is a
-zone, left to right. Every device a signal plugs into stands in the zone of its
-location with a dot for each port. Every fiber is a bar along the bottom with a
-square for each strand at both ends (filled in the strand's colour when a
-signal holds it, hatched red when it is marked bad), and a wire runs from each
-port to the strands it rides.
+The app opens on one big node graph, drawn the way the Fiber Plan tab in LED
+Raster Designer draws it. The paperwork (diagram sheets, strand map, issues) is
+unchanged: **VIEW PAPERWORK** on the left switches to it, and **NODE GRAPH**
+(or key **4**) comes back.
 
-- Drag a port dot onto a strand (or a strand onto a port dot) to patch it
-  there. The strand has to be on the end of the fiber at that device's location.
-- Drag a free strand onto empty canvas to start **Add signal** on that fiber.
-- Click a wire or port for its strand picker, a fiber's name for fiber actions,
-  double-click a node to edit the device. Drag a node's title bar to move it;
-  positions are kept per show in this browser.
+- Each location is a dashed zone, left to right. Every device a signal plugs
+  into stands in its location's zone with a dot for each port.
+- Every fiber is a white box you can drag anywhere. A coloured dot sits on both
+  edges for each strand in use (bad strands in red); the **N spare** pill under
+  it shows every strand. Wires run from port to strand in the strand's colour.
+- Drag a port dot onto a fiber to put its signal there (the first free strands
+  are picked), or onto one exact strand dot. Drag a strand dot onto a port to
+  move that signal. The fiber has to reach the device's location.
+- Click a fiber to see it in the panel on the right, double-click it for the
+  fiber actions, click a wire or port for its strand picker, double-click a
+  device to edit it. Drag a free strand onto empty canvas to start Add signal.
+- Left panel: **+ ADD FIBER** (TAC 4 / 8 / 12 / 24), Add signal, Locations,
+  Fibers, Show info, Undo / Redo, Print / PDF.
+- Where you drag things is remembered per show in this browser.
 
-Plan mode only reads and edits the same locations, fibers and signals as the
-sheets, so the diagram, strand map, Patch mode and the phone view stay in step.
+The graph reads and edits the same locations, fibers and signals as the
+paperwork, so the sheets, Patch mode and the phone view always agree with it.
 
 ## Patch mode
 

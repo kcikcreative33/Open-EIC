@@ -23,7 +23,7 @@ test('plan: devices stand in the zone of their end, wires land on the strands', 
     assert.deepEqual(names, ['foh:FOH Mon', 'shed:Shed HUT', 'truck:Truck CCU']);
     const ccu = m.nodes.find(n => n.name === 'Truck CCU');
     assert.equal(ccu.ports.length, 2);           // IN 1 and OUT 1 share one node
-    assert.equal(m.bars.length, 2);
+    assert.equal(m.fibers.length, 2);
     assert.equal(m.wires.length, 6);             // a duplex pair is 2 wires at each of its 2 ends, the single strand 1 at each
 });
 
@@ -42,4 +42,25 @@ test('plan: a dragged node keeps its position; a channel with no fiber is counte
     assert.deepEqual([n.x, n.y], [7, 9]);
     assert.equal(m.unplaced, 1);
     assert.ok(m.width >= 3 * ZONE_W);
+});
+
+test('plan: a fiber box shows the strands in use (and bad ones), the rest as spare; open shows all', () => {
+    const p = show(); p.cables[0].strands = 24; p.cables[0].bad = [9];
+    const r = autoAssign(p);
+    const m = planModel(p, r);
+    const f = m.fibers.find(x => x.cable.id === 'c1');
+    assert.deepEqual(f.shown, [1, 2, 9]);          // the duplex pair on 1-2, strand 9 is bad
+    assert.equal(f.spare, 21);
+    const all = planModel(p, r, {}, new Set(['c1'])).fibers.find(x => x.cable.id === 'c1');
+    assert.equal(all.shown.length, 24);
+    // a wire lands on the edge of the fiber box at the strand's dot
+    const w = m.wires.find(x => x.port.ch.id === 'k1' && x.end === 'a');
+    assert.equal(w.x2, f.x);
+});
+
+test('plan: a dragged fiber keeps its position', () => {
+    const p = show();
+    const m = planModel(p, autoAssign(p), { 'fiber:c2': { x: 55, y: 66 } });
+    const f = m.fibers.find(x => x.cable.id === 'c2');
+    assert.deepEqual([f.x, f.y], [55, 66]);
 });
