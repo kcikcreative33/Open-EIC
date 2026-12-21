@@ -128,7 +128,10 @@ export function planModel(project, result, pos, open) {
             if (['network', 'sfp', 'sfp-bidi', 'qsfp'].includes(t)) return 5;
             return 6;
         };
-        n.ports.sort((p, q) => cat(p) - cat(q) || gFirst.get(gk(p)) - gFirst.get(gk(q)) || (gk(p) < gk(q) ? -1 : gk(p) > gk(q) ? 1 : 0)
+        n.ports.sort((p, q) => cat(p) - cat(q)
+            || (pre(p) === null) - (pre(q) === null)                       // named groups (AUDIO A, AUDIO B) in name order
+            || (pre(p) !== null && pre(q) !== null ? pre(p).localeCompare(pre(q), undefined, { numeric: true }) : 0)
+            || gFirst.get(gk(p)) - gFirst.get(gk(q)) || (gk(p) < gk(q) ? -1 : gk(p) > gk(q) ? 1 : 0)
             || (pre(p) !== null ? p.label.localeCompare(q.label, undefined, { numeric: true }) : 0) || first(p) - first(q));
         n.ports.forEach(p => { p.rows = p.strands.length >= 2 && p.strands.length <= 4 ? p.strands.length : 1; });   // a duplex (camera) shows one fiber port per strand
         n.h = HEAD_H + n.ports.reduce((t, p) => t + p.rows * ROW_H, 0) + 8;
