@@ -117,6 +117,7 @@ unchanged: **VIEW PAPERWORK** (top right, beside PRINT / PDF) switches to it, an
 - **Barrels** that join one fiber's strand to another's show inside their location as BARREL pills, the incoming strand on the left and the outgoing one on the right, with the strand-coloured wires passing through.
 - **Pick several things** by dragging a box on empty canvas (Shift adds to the picks, Esc clears). A bar appears with align left / center / right, top / middle / bottom, and distribute across / down. Dragging any picked thing moves them all.
 - **Rename a port** by double-clicking its name on a device (Enter saves, Esc cancels).
+- **Signal label**: the green + on each port is the same field as on the paperwork: type what feeds it or where it goes and it shows on both.
 - **Pan** by holding Space and dragging.
 - **Zoom** with the − / + / FIT / 1:1 buttons at the bottom right, or Ctrl/⌘ + scroll
   (a trackpad pinch) anchored at the pointer. FIT shows the whole graph.

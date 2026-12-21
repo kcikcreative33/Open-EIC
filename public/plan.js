@@ -289,7 +289,7 @@ export function renderPlan(root, ctx) {
         <div class="pl-zhead" title="Drag to move this location">${esc(l.name)}</div><i class="pl-zsize" title="Drag to resize"></i></div>`).join('');
     const nodes = m.nodes.map(n => `<div class="pl-node${sel && sel.kind === 'node' && sel.id === n.key ? ' sel' : ''}${ms(n.key)}" data-node="${esc(n.key)}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px">
         <div class="pl-head" title="Drag to move · double-click to edit the device">${esc(n.name)}</div>
-        ${n.ports.map(p => `<div data-prow="${esc(p.id)}" class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H - 3}px"><span class="pl-lab">${esc(p.label)}</span>${[p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).length ? `<b class="pl-gs">${esc([p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).join(' · '))}</b>` : ''}<i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
+        ${n.ports.map(p => `<div data-prow="${esc(p.id)}" class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H - 3}px"><span class="pl-lab">${esc(p.label)}</span>${p.ch.tag ? `<b class="pl-gs">${esc(p.ch.tag)}</b>` : ''}<button type="button" class="pl-sg${patchSignal(p.ch, p.le) ? ' has' : ''}" title="${p.le === 'a' ? '' : ''}Type the signal here, the same one the paperwork shows">${patchSignal(p.ch, p.le) ? esc(patchSignal(p.ch, p.le)) : '+'}</button><i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
         ${n.ports.flatMap(p => Array.from({ length: p.rows }, (_, i) => [p, i])).map(([p, i]) => `<b class="pl-port ${p.side}${p.strands.length ? ' on' : ''}${endPatched(p.ch, p.le) ? ' done' : ''}${lit(p.ch.id) ? '' : ' dim'}" data-port="${esc(p.id)}" style="top:${p.y + i * ROW_H - n.y - 5}px" title="${esc(p.ch.name || '')} — drag onto a fiber"></b>`).join('')}
     </div>`).join('');
 
@@ -623,6 +623,20 @@ function wire(root, ctx, m, pos) {
         if (f) hooks.fiber(f.parentElement.dataset.fiber, e.clientX, e.clientY);
     });
     canvas.addEventListener('click', e => {
+        const sg = e.target.closest('.pl-sg');
+        if (sg) {                                    // the green + : type what feeds this port or where it goes
+            const row = sg.closest('[data-prow]'), [chId, le] = row.dataset.prow.split('|');
+            const was = sg.classList.contains('has') ? sg.textContent : '';
+            const inp = document.createElement('input');
+            inp.className = 'pl-sg-in'; inp.value = was; inp.placeholder = 'Signal, e.g. SW DA 23'; inp.size = Math.max(10, was.length + 2);
+            sg.replaceWith(inp); inp.focus(); inp.select();
+            let done = false;
+            const finish = ok => { if (done) return; done = true; if (ok && inp.value.trim() !== was) hooks.setSignal(chId, le, inp.value.trim()); else hooks.redraw(); };
+            inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
+            inp.addEventListener('blur', () => finish(true));
+            inp.addEventListener('pointerdown', ev => ev.stopPropagation());
+            return;
+        }
         const sp = e.target.closest('[data-spare]');
         if (sp) { const id = sp.dataset.spare; openFibers.has(id) ? openFibers.delete(id) : openFibers.add(id); return hooks.redraw(); }
         const w = e.target.closest('[data-wire]');

@@ -197,6 +197,7 @@ function renderView() {
             strands: (id, x, y, cableId) => strandPicker(id, x, y, cableId),
             fiber: (id, x, y) => fiberMenu(id, x, y),
             device: id => deviceBoxClick(id),
+            setSignal: (id, end, value) => { const ch = project.channels.find(x => x.id === id); if (!ch) return; applyPatch(ch, { [end === inputEnd(ch) ? 'patchIn' : 'patchOut']: value }); changed(); },
             setPort: (id, end, value) => { const ch = project.channels.find(x => x.id === id); if (!ch) return; applyPatch(ch, { [end === 'a' ? 'aPort' : 'bPort']: value }); changed(); },
             move: (id, cableId, start) => moveChannel(id, cableId, start),
             addSignal: at => quickChannelForm(at),
