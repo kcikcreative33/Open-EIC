@@ -659,3 +659,6 @@ small.nm { color:#0b5d2a; font-weight:700; margin-left:.35em; font-size:.85em; }
 .pl-row .pl-sg, .pl-row .pl-sg-in, .pl-row .pl-gs { margin-left:8px; }
 .pl-row .pl-sig { margin-left:auto; }
 .pl-row { justify-content:flex-start; }
+
+.pop-x { position:sticky; top:0; float:right; margin:-4px -4px 0 6px; z-index:2; width:26px; height:26px; border-radius:6px; border:1px solid #4a4a52; background:#2a2a2e; color:#ddd; font:inherit; font-size:14px; font-weight:800; line-height:1; cursor:pointer; }
+.pop-x:hover { background:#c8102e; border-color:#c8102e; color:#fff; }

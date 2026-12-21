@@ -890,13 +890,18 @@ function popAt(x, y, html, wire) {
     pop = document.createElement('div');
     pop.className = 'pop';
     pop.innerHTML = html;
+    // every pop-up has its own close button, top right
+    const xb = document.createElement('button');
+    xb.type = 'button'; xb.className = 'pop-x'; xb.title = 'Close (Esc)'; xb.textContent = '✕';
+    xb.onclick = () => closePop();
+    pop.prepend(xb);
     document.body.appendChild(pop);
     const r = pop.getBoundingClientRect();
     pop.style.left = `${Math.max(8, Math.min(x + 12, innerWidth - r.width - 8))}px`;
     pop.style.top = `${Math.max(8, Math.min(y - 20, innerHeight - r.height - 8))}px`;
     if (wire) wire(pop);
 }
-document.addEventListener('mousedown', e => { if (pop && !pop.contains(e.target) && !e.target.closest('#modal-back')) closePop(); }, true);
+document.addEventListener('pointerdown', e => { if (pop && !pop.contains(e.target) && !e.target.closest('#modal-back')) closePop(); }, true);
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) closePop(); });
 
 // The two places a channel runs between, from its fiber.
