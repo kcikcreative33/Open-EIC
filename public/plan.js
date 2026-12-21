@@ -309,7 +309,7 @@ export function renderPlan(root, ctx) {
               <small>${esc(a || '?')}</small><span class="arr">⬍</span><small>${esc(b || '?')}</small>
               <u>${esc(cableTitle(c))}</u><em class="${len ? '' : 'bad'}">${len ? esc(len) : 'no length'}</em><em>${esc(MODES[c.mode] || '')}</em>
             </div>${dots}
-            ${f.spare > 0 || f.open ? `<button type="button" class="pl-spare" data-spare="${esc(c.id)}" style="top:${f.h + 4}px">${f.open ? '▴ fewer' : `• ${f.spare} spare`}</button>` : ''}
+            ${f.spare > 0 || f.open ? `<button type="button" class="pl-spare" data-plspare="${esc(c.id)}" style="top:${f.h + 4}px">${f.open ? '▴ fewer' : `• ${f.spare} spare`}</button>` : ''}
         </div>`;
     }).join('');
 
@@ -637,8 +637,8 @@ function wire(root, ctx, m, pos) {
             inp.addEventListener('pointerdown', ev => ev.stopPropagation());
             return;
         }
-        const sp = e.target.closest('[data-spare]');
-        if (sp) { const id = sp.dataset.spare; openFibers.has(id) ? openFibers.delete(id) : openFibers.add(id); return hooks.redraw(); }
+        const sp = e.target.closest('[data-plspare]');
+        if (sp) { e.stopPropagation(); const id = sp.dataset.plspare; openFibers.has(id) ? openFibers.delete(id) : openFibers.add(id); return hooks.redraw(); }
         const w = e.target.closest('[data-wire]');
         if (w) return hooks.strands(w.dataset.wire, e.clientX, e.clientY);
         if (!e.target.closest('.pl-node, .pl-fiber, .pl-fd, .pl-port') && sel) { sel = null; hooks.redraw(); }
