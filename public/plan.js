@@ -289,7 +289,7 @@ export function renderPlan(root, ctx) {
         <div class="pl-zhead" title="Drag to move this location">${esc(l.name)}</div><i class="pl-zsize" title="Drag to resize"></i></div>`).join('');
     const nodes = m.nodes.map(n => `<div class="pl-node${sel && sel.kind === 'node' && sel.id === n.key ? ' sel' : ''}${ms(n.key)}" data-node="${esc(n.key)}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px">
         <div class="pl-head" title="Drag to move · double-click to edit the device">${esc(n.name)}</div>
-        ${n.ports.map(p => `<div class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H - 3}px"><span class="pl-lab">${esc(p.label)}</span>${[p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).length ? `<b class="pl-gs">${esc([p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).join(' · '))}</b>` : ''}<i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
+        ${n.ports.map(p => `<div data-prow="${esc(p.id)}" class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H - 3}px"><span class="pl-lab">${esc(p.label)}</span>${[p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).length ? `<b class="pl-gs">${esc([p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).join(' · '))}</b>` : ''}<i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
         ${n.ports.flatMap(p => Array.from({ length: p.rows }, (_, i) => [p, i])).map(([p, i]) => `<b class="pl-port ${p.side}${p.strands.length ? ' on' : ''}${endPatched(p.ch, p.le) ? ' done' : ''}${lit(p.ch.id) ? '' : ' dim'}" data-port="${esc(p.id)}" style="top:${p.y + i * ROW_H - n.y - 5}px" title="${esc(p.ch.name || '')} — drag onto a fiber"></b>`).join('')}
     </div>`).join('');
 
@@ -604,6 +604,19 @@ function wire(root, ctx, m, pos) {
     };
     canvas.addEventListener('pointerdown', down);
     canvas.addEventListener('dblclick', e => {
+        const lab = e.target.closest('.pl-lab');
+        if (lab) {                                   // double-click a port's name to rename it
+            const row = lab.closest('[data-prow]'), [chId, le] = row.dataset.prow.split('|');
+            const inp = document.createElement('input');
+            inp.className = 'pl-lab-in'; inp.value = lab.textContent; inp.size = Math.max(4, lab.textContent.length + 1);
+            lab.replaceWith(inp); inp.focus(); inp.select();
+            let done = false;
+            const finish = ok => { if (done) return; done = true; if (ok && inp.value.trim() !== lab.textContent) hooks.setPort(chId, le, inp.value.trim()); else hooks.redraw(); };
+            inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
+            inp.addEventListener('blur', () => finish(true));
+            inp.addEventListener('pointerdown', ev => ev.stopPropagation());
+            return;
+        }
         const h = e.target.closest('.pl-head');
         if (h) { const n = nodeByKey.get(h.parentElement.dataset.node); if (n && n.ports[0]) hooks.device(n.ports[0].ch.id); return; }
         const f = e.target.closest('.pl-fbody');
