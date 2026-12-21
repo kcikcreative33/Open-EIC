@@ -641,3 +641,5 @@ small.nm { color:#0b5d2a; font-weight:700; margin-left:.35em; font-size:.85em; }
 .pl-align span { font-size:11px; font-weight:800; color:#9fd8ff; margin:0 6px 0 4px; white-space:nowrap; }
 .pl-align button { font:inherit; font-size:15px; font-weight:800; min-width:34px; height:30px; color:#eee; background:linear-gradient(#444,#383838); border:1px solid #131313; border-radius:7px; cursor:pointer; }
 .pl-align button:hover { background:linear-gradient(#505050,#424242); }
+
+.pl-head, .pl-row { box-sizing:border-box; }
