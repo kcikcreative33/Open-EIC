@@ -115,3 +115,17 @@ test('rules: a TX fits an RX of the same kind, an A a B; never TX to TX or acros
     assert.ok(!signalFits(sdi('a2b'), { type: 'audio', strands: 1, flow: 'b2a' }));
     assert.ok(signalFits({ type: 'camera', strands: 2, flow: 'straight' }, { type: 'camera', strands: 2, flow: 'straight' }));
 });
+
+test('plan: a device lists TX, then RX, cameras, audio, network, and LED last', () => {
+    const p = {
+        locations: [{ id: 'a', name: 'Truck' }, { id: 'b', name: 'FOH' }],
+        cables: [{ id: 'c', name: 'T', kind: 'tac', strands: 24, fromLoc: 'a', toLoc: 'b', bad: [] }],
+        channels: [
+            ['LED 1', 'led', 2, 'duplex'], ['NET A 1', 'sfp-bidi', 1, 'bidi'], ['AUDIO A 1', 'audio', 1, 'bidi'], ['CAM 1', 'camera', 2, 'straight'],
+            ['RX 1', 'sdi', 1, 'b2a'], ['TX 2', 'sdi', 1, 'a2b'], ['TX 1', 'sdi', 1, 'a2b'],
+        ].map(([port, type, strands, flow], i) => ({ id: 'k' + i, name: port, type, strands, flow, cableId: 'c',
+            aName: 'TRUCK', aPort: port, bName: 'FOH', bPort: 'P' + i })),
+    };
+    const truck = planModel(p, autoAssign(p)).nodes.find(n => n.name === 'TRUCK');
+    assert.deepEqual(truck.ports.map(x => x.label), ['TX 1', 'TX 2', 'RX 1', 'CAM 1', 'AUDIO A 1', 'NET A 1', 'LED 1']);
+});

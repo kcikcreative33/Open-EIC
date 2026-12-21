@@ -115,7 +115,20 @@ export function planModel(project, result, pos, open) {
         const gFirst = new Map();
         for (const p of n.ports) { const k = pre(p) ?? `#${p.id}`; gFirst.set(k, Math.min(gFirst.get(k) ?? 999, first(p))); }
         const gk = p => pre(p) ?? `#${p.id}`;
-        n.ports.sort((p, q) => gFirst.get(gk(p)) - gFirst.get(gk(q)) || (gk(p) < gk(q) ? -1 : gk(p) > gk(q) ? 1 : 0)
+        // groups in a fixed order on every device: TX, RX, cameras, audio, network, the rest, LED last
+        const cat = p => {
+            const t = String(p.ch.type || ''), lab = String(p.label || '').toUpperCase();
+            if (/^LED/i.test(t) || /^LED/.test(lab)) return 7;
+            if (/^TX\b/.test(lab)) return 0;
+            if (/^RX\b/.test(lab)) return 1;
+            if (p.ch.flow === 'a2b' || p.ch.flow === 'b2a') return (p.ch.flow === 'a2b') === (p.le === 'a') ? 0 : 1;
+            if (t.startsWith('sdi')) return 2;
+            if (t === 'camera') return 3;
+            if (['audio', 'dante', 'madi', 'intercom'].includes(t)) return 4;
+            if (['network', 'sfp', 'sfp-bidi', 'qsfp'].includes(t)) return 5;
+            return 6;
+        };
+        n.ports.sort((p, q) => cat(p) - cat(q) || gFirst.get(gk(p)) - gFirst.get(gk(q)) || (gk(p) < gk(q) ? -1 : gk(p) > gk(q) ? 1 : 0)
             || (pre(p) !== null ? p.label.localeCompare(q.label, undefined, { numeric: true }) : 0) || first(p) - first(q));
         n.ports.forEach(p => { p.rows = p.strands.length >= 2 && p.strands.length <= 4 ? p.strands.length : 1; });   // a duplex (camera) shows one fiber port per strand
         n.h = HEAD_H + n.ports.reduce((t, p) => t + p.rows * ROW_H, 0) + 8;
