@@ -24,7 +24,7 @@ import { esc, patchSignal, strandSwatch, strandName, cableTitle, endLocation, ca
 export const ZONE_W = 360, NODE_W = 236, HEAD_H = 34, ROW_H = 27, NODE_GAP = 22;
 export const ZONE_HEAD = 40, TOP = 56, PAD = 24, ZONE_MIN_W = 220, ZONE_MIN_H = 150;
 export const BAR_H = 26, BAR_GAP = 8;
-export const FW = 150, F_PAD = 14, F_ROW = 15, F_MINH = 104, F_GAP = 30;
+export const FW = 170, F_PAD = 14, F_ROW = 15, F_MINH = 104, F_GAP = 30;
 
 const tone = s => { const k = (s - 1) % 12; return k === 7 ? 'k' : k === 5 ? 'w' : ''; };   // black and white strands need an outline
 const nodeKey = (loc, name) => `${loc}|${name}`;
@@ -121,8 +121,11 @@ export function planModel(project, result, pos, open) {
         const shown = showAll ? Array.from({ length: c.strands }, (_, i) => i + 1)
             : [...new Set([...used, ...bad])].filter(s => s >= 1 && s <= c.strands).sort((a, b) => a - b);
         const idx = new Map(shown.map((s, k) => [s, k]));
-        const h = Math.max(F_MINH, F_PAD * 2 + shown.length * F_ROW + 6);
         const a = locOf.get(c.fromLoc), b = locOf.get(c.toLoc);
+        // the box is tall enough for all its text: a long name wraps onto more lines
+        const nl = (t, cpl) => Math.max(1, Math.ceil((String(t || '').length + 3) / cpl));
+        const textH = 36 + nl(c.name || 'Fiber', 17) * 15 + (nl(a.name, 22) + nl(b.name, 22)) * 13 + 12 + nl(cableTitle(c), 22) * 15 + 3 * 14;
+        const h = Math.max(F_MINH, F_PAD * 2 + shown.length * F_ROW + 6, textH);
         const mid = (a.x + a.w / 2 + b.x + b.w / 2) / 2 - FW / 2;
         const k = Math.round(mid / 20);
         const y0 = col.get(k) ?? (bottom + 50);
