@@ -80,3 +80,17 @@ test('plan: a location can be moved and resized, and its devices go with it', ()
     // an untouched location keeps its automatic height, which grows with its devices
     assert.ok(before.locs.every(l => l.auto && l.h >= 150));
 });
+
+test('plan: ports sharing a name run in number order (TX 1, TX 2 ... TX 10), whatever strands they ride', () => {
+    const p = {
+        locations: [{ id: 'a', name: 'Truck' }, { id: 'b', name: 'FOH' }],
+        cables: [{ id: 'c', name: 'T', kind: 'tac', strands: 24, fromLoc: 'a', toLoc: 'b', bad: [] }],
+        channels: [
+            ['TX 1', 1], ['TX 2', 2], ['TX 3', 3], ['TX 5', 4], ['TX 4', 5], ['TX 10', 6], ['TX 9', 7], ['RX 2', 8], ['RX 1', 9],
+        ].map(([port, s], i) => ({ id: 'k' + i, name: 'S' + i, type: 'sdi', strands: 1, flow: 'a2b', cableId: 'c', assigned: [s],
+            aName: 'TRUCK', aPort: port, bName: 'FOH', bPort: 'IN ' + (i + 1) })),
+    };
+    const m = planModel(p, autoAssign(p));
+    const truck = m.nodes.find(n => n.name === 'TRUCK');
+    assert.deepEqual(truck.ports.map(x => x.label), ['TX 1', 'TX 2', 'TX 3', 'TX 4', 'TX 5', 'TX 9', 'TX 10', 'RX 1', 'RX 2']);
+});

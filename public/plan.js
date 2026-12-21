@@ -99,8 +99,15 @@ export function planModel(project, result, pos, open) {
         z.fit = Math.max(z.fit || 0, y + 26 - z.y);
     }
     for (const n of nodes.values()) {
-        n.ports.sort((p, q) => Math.min(...(p.strands.length ? p.strands : [999])) - Math.min(...(q.strands.length ? q.strands : [999]))
-            || p.label.localeCompare(q.label, undefined, { numeric: true }));
+        // ports with the same name before a number (TX 1, TX 2 ... TX 10) run in number order, top to
+        // bottom; each such group stands where its lowest strand puts it
+        const first = p => Math.min(...(p.strands.length ? p.strands : [999]));
+        const pre = p => { const m = /^(.*?)\s*\d+\s*$/.exec(p.label); return m ? m[1].toUpperCase() : null; };
+        const gFirst = new Map();
+        for (const p of n.ports) { const k = pre(p) ?? `#${p.id}`; gFirst.set(k, Math.min(gFirst.get(k) ?? 999, first(p))); }
+        const gk = p => pre(p) ?? `#${p.id}`;
+        n.ports.sort((p, q) => gFirst.get(gk(p)) - gFirst.get(gk(q)) || (gk(p) < gk(q) ? -1 : gk(p) > gk(q) ? 1 : 0)
+            || (pre(p) !== null ? p.label.localeCompare(q.label, undefined, { numeric: true }) : 0) || first(p) - first(q));
         n.ports.forEach(p => { p.rows = p.strands.length >= 2 && p.strands.length <= 4 ? p.strands.length : 1; });   // a duplex (camera) shows one fiber port per strand
         n.h = HEAD_H + n.ports.reduce((t, p) => t + p.rows * ROW_H, 0) + 8;
         const z = locOf.get(n.loc), sy = stack.get(n.loc);
