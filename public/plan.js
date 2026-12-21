@@ -89,7 +89,9 @@ export function planModel(project, result, pos, open) {
             const g = `${r.ch.id}|${r.other.id}`;
             if (last && g !== last) y += BAR_GAP;
             last = g;
-            const bw = est(r), key = `bar:${r.ch.id}|${r.le}|${r.strand}`, o = pos[key];
+            // keyed by the strand's place in its signal, not its number, so a barrel stays where it was dragged when the strand changes
+            const idx = (result.assignments[r.ch.id] || { strands: [] }).strands.indexOf(r.strand);
+            const bw = est(r), key = `bar:${r.ch.id}|${r.le}|#${idx}`, o = pos[key] || pos[`bar:${r.ch.id}|${r.le}|${r.strand}`];
             barrels.push({ key, row: r, loc: z.id, x: o && Number.isFinite(o.dx) ? z.x + o.dx : z.x + (z.w - bw) / 2, y: o && Number.isFinite(o.dy) ? z.y + o.dy : y, w: bw, h: BAR_H });
             y += BAR_H + 2;
         }
