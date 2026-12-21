@@ -196,6 +196,10 @@ let forceScroll = null;          // set when a zoom wants the view to land somew
 const ZMIN = 0.15, ZMAX = 2.5;
 let zoom = (() => { try { const z = parseFloat(localStorage.getItem('ofp.plan.zoom')); return z >= ZMIN && z <= ZMAX ? z : 1; } catch { return 1; } })();
 let spaceDown = false;
+const multi = new Set();         // keys of the things picked together by the marquee
+let multiFor = '';
+let escHook = null;
+const ms = k => (multi.has(k) ? ' msel' : '');
 if (typeof window !== 'undefined' && !window.__plSpace) {
     window.__plSpace = true;
     const typing = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
@@ -206,6 +210,7 @@ if (typeof window !== 'undefined' && !window.__plSpace) {
     });
     window.addEventListener('keyup', e => { if (e.code === 'Space') { spaceDown = false; flag(false); } });
     window.addEventListener('blur', () => { spaceDown = false; flag(false); });
+    window.addEventListener('keydown', e => { if (e.code === 'Escape' && escHook) escHook(); });
 }
 const setZoom = z => { zoom = Math.min(ZMAX, Math.max(ZMIN, z)); try { localStorage.setItem('ofp.plan.zoom', String(zoom)); } catch { /* private window */ } };
 
@@ -254,6 +259,7 @@ export function renderPlan(root, ctx) {
     if (forceScroll) { scrollAt = forceScroll; forceScroll = null; }
     else if (prev) scrollAt = { x: prev.scrollLeft, y: prev.scrollTop };
     const pos = loadPos(project);
+    if (multiFor !== (project.id || project.name)) { multi.clear(); multiFor = project.id || project.name; }
     const m = planModel(project, result, pos, openFibers);
 
     // what is lit while something is picked: its signals' wires and ends
@@ -274,14 +280,14 @@ export function renderPlan(root, ctx) {
         used.set(`${r.cable.id}|${cableEndOf(asg[r.ch.id], r.le)}|${r.strand}`, { ch: r.ch });
         used.set(`${r.cable2.id}|${cableEndOf(asg[r.other.id], r.ole)}|${r.strand2}`, { ch: r.other });
     }
-    const barrels = m.barrels.map(b => `<div class="pl-barrel${lit(b.row.ch.id) || lit(b.row.other.id) ? '' : ' dim'}" data-barrel="${esc(b.key)}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px" title="Drag to move · ${esc(b.row.n)} · ${esc(b.row.type)}">
+    const barrels = m.barrels.map(b => `<div class="pl-barrel${lit(b.row.ch.id) || lit(b.row.other.id) ? '' : ' dim'}${ms(b.key)}" data-barrel="${esc(b.key)}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px" title="Drag to move · ${esc(b.row.n)} · ${esc(b.row.type)}">
         <i class="bd ${b.d1.side}" style="margin-top:${b.d1.dy - 4.5}px"></i><i class="bd ${b.d2.side}" style="margin-top:${b.d2.dy - 4.5}px"></i>${(() => { const L = b.flip ? [b.row.strand2, b.row.cable2] : [b.row.strand, b.row.cable], R = b.flip ? [b.row.strand, b.row.cable] : [b.row.strand2, b.row.cable2]; return `<span class="bl">${esc(strandName(L[0], L[1]))}</span><em>BARREL</em><span class="br">${esc(strandName(R[0], R[1]))}</span>`; })()}</div>`).join('');
 
-    const zones = m.locs.map(l => `<div class="pl-zone" data-zone="${esc(l.id)}" style="left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px">
+    const zones = m.locs.map(l => `<div class="pl-zone${ms(zoneKey(l.id))}" data-zone="${esc(l.id)}" style="left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px">
         <div class="pl-zhead" title="Drag to move this location">${esc(l.name)}</div><i class="pl-zsize" title="Drag to resize"></i></div>`).join('');
-    const nodes = m.nodes.map(n => `<div class="pl-node${sel && sel.kind === 'node' && sel.id === n.key ? ' sel' : ''}" data-node="${esc(n.key)}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px">
+    const nodes = m.nodes.map(n => `<div class="pl-node${sel && sel.kind === 'node' && sel.id === n.key ? ' sel' : ''}${ms(n.key)}" data-node="${esc(n.key)}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px">
         <div class="pl-head" title="Drag to move · double-click to edit the device">${esc(n.name)}</div>
-        ${n.ports.map(p => `<div class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H}px"><span class="pl-lab">${esc(p.label)}</span>${[p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).length ? `<b class="pl-gs">${esc([p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).join(' · '))}</b>` : ''}<i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
+        ${n.ports.map(p => `<div class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H - 3}px"><span class="pl-lab">${esc(p.label)}</span>${[p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).length ? `<b class="pl-gs">${esc([p.ch.tag, patchSignal(p.ch, p.le)].filter(Boolean).join(' · '))}</b>` : ''}<i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
         ${n.ports.flatMap(p => Array.from({ length: p.rows }, (_, i) => [p, i])).map(([p, i]) => `<b class="pl-port ${p.side}${p.strands.length ? ' on' : ''}${endPatched(p.ch, p.le) ? ' done' : ''}${lit(p.ch.id) ? '' : ' dim'}" data-port="${esc(p.id)}" style="top:${p.y + i * ROW_H - n.y - 5}px" title="${esc(p.ch.name || '')} — drag onto a fiber"></b>`).join('')}
     </div>`).join('');
 
@@ -295,7 +301,7 @@ export function renderPlan(root, ctx) {
             return `<i class="pl-fd ${e} ${cls}${dim}" data-cable="${esc(c.id)}" data-end="${e}" data-s="${s}" style="top:${F_PAD + k * F_ROW + F_ROW / 2 - 4}px;--c:${strandSwatch(s, c).base}" title="${esc(strandName(s, c))}${u ? ` · ${esc(u.ch.name || '')}` : bad ? ' · bad' : ' · free'}"></i>`;
         }).join('')).join('');
         const dimF = litCh && sel.kind === 'fiber' && sel.id !== c.id ? ' dim' : '';
-        return `<div class="pl-fiber${sel && sel.kind === 'fiber' && sel.id === c.id ? ' sel' : ''}${dimF}" data-fiber="${esc(c.id)}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px">
+        return `<div class="pl-fiber${sel && sel.kind === 'fiber' && sel.id === c.id ? ' sel' : ''}${dimF}${ms(fiberKey(c.id))}" data-fiber="${esc(c.id)}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px">
             <div class="pl-fbody" title="Drag to move · click to pick · double-click for fiber actions">
               <b>${esc(c.name || 'Fiber')}</b>
               <small>${esc(a || '?')}</small><span class="arr">⬍</span><small>${esc(b || '?')}</small>
@@ -319,7 +325,8 @@ export function renderPlan(root, ctx) {
         <div class="pl-stage"><div class="pl-scroll"><div class="pl-sizer" style="width:${Math.ceil(m.width * zoom)}px;height:${Math.ceil(m.height * zoom)}px"><div class="pl-canvas ${look()}" style="width:${m.width}px;height:${m.height}px;transform:scale(${zoom});transform-origin:0 0">${zones}
           <svg class="pl-svg" width="${m.width}" height="${m.height}"><g>${wires}</g><path id="pl-drag" class="pl-dragline" d=""/></svg>
           ${fibers}${barrels}${nodes}${empty}</div></div></div>
-          <div class="pl-zoom noprint"><button type="button" data-z="out" title="Zoom out (Ctrl/⌘ + scroll)">−</button><span>${Math.round(zoom * 100)}%</span><button type="button" data-z="in" title="Zoom in">+</button><button type="button" data-z="fit" title="Fit the whole graph in the window">FIT</button><button type="button" data-z="one" title="Back to 100%">1:1</button></div></div>${rightPanel(m, ctx)}</div>`;
+          <div class="pl-zoom noprint"><button type="button" data-z="out" title="Zoom out (Ctrl/⌘ + scroll)">−</button><span>${Math.round(zoom * 100)}%</span><button type="button" data-z="in" title="Zoom in">+</button><button type="button" data-z="fit" title="Fit the whole graph in the window">FIT</button><button type="button" data-z="one" title="Back to 100%">1:1</button></div>
+          ${multi.size > 1 ? `<div class="pl-align noprint"><span>${multi.size} picked</span>${[['left', '⇤', 'Align left edges'], ['center', '⇹', 'Align centers'], ['right', '⇥', 'Align right edges'], ['top', '⤒', 'Align tops'], ['middle', '⌖', 'Align middles'], ['bottom', '⤓', 'Align bottoms'], ['dh', '↔', 'Distribute evenly across (3 or more)'], ['dv', '↕', 'Distribute evenly down (3 or more)'], ['clear', '✕', 'Clear the picks (Esc)']].map(([k, g, t]) => `<button type="button" data-al="${k}" title="${t}">${g}</button>`).join('')}</div>` : ''}</div>${rightPanel(m, ctx)}</div>`;
     const sc = root.querySelector('.pl-scroll');
     sc.scrollLeft = scrollAt.x; sc.scrollTop = scrollAt.y;
     wire(root, ctx, m, pos);
@@ -368,6 +375,50 @@ function wire(root, ctx, m, pos) {
     const zoneById = new Map(m.locs.map(z => [z.id, z]));
     const locName = id => (m.locs.find(l => l.id === id) || {}).name || '?';
     let drag = null;
+    const elOf = i => canvas.querySelector(i.kind === 'zone' ? `[data-zone="${CSS.escape(i.ref.id)}"]` : i.kind === 'node' ? `[data-node="${CSS.escape(i.ref.key)}"]` : i.kind === 'fiber' ? `[data-fiber="${CSS.escape(i.ref.cable.id)}"]` : `[data-barrel="${CSS.escape(i.ref.key)}"]`);
+    const allItems = () => [
+        ...m.locs.map(z => ({ key: zoneKey(z.id), kind: 'zone', ref: z })),
+        ...m.nodes.map(n => ({ key: n.key, kind: 'node', ref: n })),
+        ...m.fibers.map(f => ({ key: fiberKey(f.cable.id), kind: 'fiber', ref: f })),
+        ...m.barrels.map(b => ({ key: b.key, kind: 'barrel', ref: b }))];
+    // what moves on its own: a picked device rides along with its picked location
+    const movers = () => { const all = allItems().filter(i => multi.has(i.key)); const zs = new Set(all.filter(i => i.kind === 'zone').map(i => i.ref.id)); return all.filter(i => i.kind === 'zone' || i.kind === 'fiber' || !zs.has(i.ref.loc)); };
+    const kidsOf = z => [...m.nodes, ...m.barrels].filter(k => k.loc === z.id).map(k => ({ k, ox: k.x, oy: k.y }));
+    const commit = list => {
+        const zs = new Set(list.filter(i => i.kind === 'zone').map(i => i.ref.id));
+        for (const i of list) if (i.kind === 'zone') { const z = i.ref; pos[i.key] = { ...(pos[i.key] || {}), x: Math.round(z.x), y: Math.round(z.y), w: Math.round(z.w) }; if (!z.auto) pos[i.key].h = Math.round(z.h); }
+        for (const i of list) {
+            if (i.kind === 'fiber') pos[i.key] = { x: Math.round(i.ref.x), y: Math.round(i.ref.y) };
+            else if (i.kind !== 'zone' && !zs.has(i.ref.loc)) { const z = zoneById.get(i.ref.loc); pos[i.key] = { dx: Math.round(i.ref.x - z.x), dy: Math.round(i.ref.y - z.y) }; }
+        }
+        savePos(project, pos); hooks.redraw();
+    };
+    const align = how => {
+        const L = movers(); if (L.length < 2) return;
+        const R = i => i.ref;
+        const minX = Math.min(...L.map(i => R(i).x)), maxX = Math.max(...L.map(i => R(i).x + R(i).w));
+        const minY = Math.min(...L.map(i => R(i).y)), maxY = Math.max(...L.map(i => R(i).y + R(i).h));
+        const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+        if (how === 'left') L.forEach(i => { R(i).x = minX; });
+        else if (how === 'center') L.forEach(i => { R(i).x = cx - R(i).w / 2; });
+        else if (how === 'right') L.forEach(i => { R(i).x = maxX - R(i).w; });
+        else if (how === 'top') L.forEach(i => { R(i).y = minY; });
+        else if (how === 'middle') L.forEach(i => { R(i).y = cy - R(i).h / 2; });
+        else if (how === 'bottom') L.forEach(i => { R(i).y = maxY - R(i).h; });
+        else if (how === 'dh' || how === 'dv') {
+            if (L.length < 3) return hooks.toast('Pick three or more to distribute them.');
+            const h = how === 'dh', ax = h ? 'x' : 'y', sz = h ? 'w' : 'h';
+            const o = [...L].sort((p, q) => R(p)[ax] - R(q)[ax]);
+            const lo = h ? minX : minY, hi = h ? maxX : maxY;
+            const gap = (hi - lo - o.reduce((t, i) => t + R(i)[sz], 0)) / (o.length - 1);
+            let at = lo; for (const i of o) { R(i)[ax] = at; at += R(i)[sz] + gap; }
+        }
+        for (const i of L) R(i).x = Math.max(0, R(i).x), R(i).y = Math.max(0, R(i).y);
+        commit(L);
+    };
+    escHook = () => { if (multi.size) { multi.clear(); hooks.redraw(); } };
+    const bar = root.querySelector('.pl-align');
+    if (bar) bar.addEventListener('click', e => { const b = e.target.closest('[data-al]'); if (!b) return; if (b.dataset.al === 'clear') return escHook(); align(b.dataset.al); });
 
     root.querySelector('.pl-left').addEventListener('click', e => {
         const b = e.target.closest('[data-pl]'); if (!b) return;
@@ -389,7 +440,12 @@ function wire(root, ctx, m, pos) {
         const zheadEl = e.target.closest('.pl-zhead'), zsizeEl = e.target.closest('.pl-zsize'), barEl = e.target.closest('.pl-barrel');
         const at = el => { const r = el.getBoundingClientRect(); return rel({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }); };
         const base = { moved: false, sx: e.clientX, sy: e.clientY };
-        if (portEl) drag = { ...base, kind: 'port', p: portById.get(portEl.dataset.port), from: at(portEl) };
+        const pk = headEl ? headEl.parentElement.dataset.node : fibEl ? fiberKey(fibEl.parentElement.dataset.fiber) : barEl ? barEl.dataset.barrel : zheadEl ? zoneKey(zheadEl.parentElement.dataset.zone) : null;
+        if (pk && multi.size > 1 && multi.has(pk) && !portEl && !dotEl) {
+            const list = movers();
+            drag = { ...base, kind: 'group', list, orig: list.map(i => ({ i, ox: i.ref.x, oy: i.ref.y, kids: i.kind === 'zone' ? kidsOf(i.ref) : [] })) };
+        }
+        else if (portEl) drag = { ...base, kind: 'port', p: portById.get(portEl.dataset.port), from: at(portEl) };
         else if (dotEl) drag = { ...base, kind: 'dot', el: dotEl, cable: dotEl.dataset.cable, end: dotEl.dataset.end, s: +dotEl.dataset.s, from: at(dotEl), p: ownerOf(dotEl) };
         else if (headEl) { const n = nodeByKey.get(headEl.parentElement.dataset.node); drag = { ...base, kind: 'node', n, ox: n.x, oy: n.y }; }
         else if (barEl) { const b = m.barrels.find(x => x.key === barEl.dataset.barrel); drag = { ...base, kind: 'barrel', b, ox: b.x, oy: b.y }; }
@@ -398,6 +454,7 @@ function wire(root, ctx, m, pos) {
             const z = zoneById.get((zheadEl || zsizeEl).parentElement.dataset.zone);
             drag = { ...base, kind: zheadEl ? 'zone' : 'zsize', z, ox: z.x, oy: z.y, ow: z.w, oh: z.h, kids: m.nodes.filter(n => n.loc === z.id).map(n => ({ n, ox: n.x, oy: n.y })), bkids: m.barrels.filter(b => b.loc === z.id).map(b => ({ b, ox: b.x, oy: b.y })) };
         }
+        else if (!e.target.closest('.pl-node, .pl-fiber, .pl-barrel, .pl-zhead, .pl-zsize, .pl-hit, .pl-spare')) drag = { ...base, kind: 'marq', from: rel(e), add: e.shiftKey };
         else return;
         e.preventDefault();
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up, { once: true });
@@ -426,6 +483,27 @@ function wire(root, ctx, m, pos) {
                 k.b.x = k.ox + (z.x - drag.ox); k.b.y = k.oy + (z.y - drag.oy);
                 const be = canvas.querySelector(`[data-barrel="${CSS.escape(k.b.key)}"]`);
                 be.style.left = `${k.b.x}px`; be.style.top = `${k.b.y}px`;
+            }
+            return;
+        }
+        if (drag.kind === 'marq') {
+            const a = drag.from, b = rel(e);
+            if (!drag.box) { drag.box = document.createElement('div'); drag.box.className = 'pl-marq'; canvas.appendChild(drag.box); }
+            drag.r = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) };
+            Object.assign(drag.box.style, { left: `${drag.r.x}px`, top: `${drag.r.y}px`, width: `${drag.r.w}px`, height: `${drag.r.h}px` });
+            return;
+        }
+        if (drag.kind === 'group') {
+            canvas.classList.add('pl-moving');
+            const dx = (e.clientX - drag.sx) / zoom, dy = (e.clientY - drag.sy) / zoom;
+            for (const o of drag.orig) {
+                const r = o.i.ref; r.x = Math.max(0, o.ox + dx); r.y = Math.max(0, o.oy + dy);
+                const el = elOf(o.i); el.style.left = `${r.x}px`; el.style.top = `${r.y}px`;
+                for (const k of o.kids) {
+                    k.k.x = k.ox + (r.x - o.ox); k.k.y = k.oy + (r.y - o.oy);
+                    const ke = canvas.querySelector(k.k.key && k.k.key.startsWith('bar:') ? `[data-barrel="${CSS.escape(k.k.key)}"]` : `[data-node="${CSS.escape(k.k.key)}"]`);
+                    if (ke) { ke.style.left = `${k.k.x}px`; ke.style.top = `${k.k.y}px`; }
+                }
             }
             return;
         }
@@ -473,6 +551,19 @@ function wire(root, ctx, m, pos) {
         const d = drag; drag = null;
         canvas.classList.remove('pl-dragging', 'pl-moving'); dragPath.setAttribute('d', '');
         if (!d) return;
+        if (d.kind === 'marq') {
+            if (d.box) d.box.remove();
+            if (!d.moved) { if (multi.size) { multi.clear(); hooks.redraw(); } return; }
+            const r = d.r, hit = i => { const q = i.ref; return i.kind === 'zone' ? q.x >= r.x && q.y >= r.y && q.x + q.w <= r.x + r.w && q.y + q.h <= r.y + r.h : !(q.x > r.x + r.w || q.x + q.w < r.x || q.y > r.y + r.h || q.y + q.h < r.y); };
+            if (!d.add) multi.clear();
+            allItems().filter(hit).forEach(i => multi.add(i.key));
+            hooks.redraw();
+            return;
+        }
+        if (d.kind === 'group') {
+            if (d.moved) commit(d.list); else { multi.clear(); hooks.redraw(); }
+            return;
+        }
         if (d.kind === 'zone' || d.kind === 'zsize') {
             if (d.moved) {
                 const z = d.z, o = { x: Math.round(z.x), y: Math.round(z.y), w: Math.round(z.w) };

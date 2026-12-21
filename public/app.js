@@ -619,6 +619,14 @@ function locationsForm(first) {
         const typed = root.querySelector('#lc-new').value.trim();
         if (typed && !list.some(l => l.name.toLowerCase() === typed.toLowerCase())) list.push({ id: uid(), name: typed, where: '' });
         const gone = new Set(project.locations.map(l => l.id).filter(id => !list.some(l => l.id === id)));
+        // a renamed place carries its devices with it: the ones named after it follow the new name
+        const r0 = autoAssign(project);
+        for (const l of project.locations) {
+            const nl = list.find(x => x.id === l.id), to = nl && nl.name.trim();
+            if (!to || to === l.name) continue;
+            for (const ch of project.channels) for (const e of ['a', 'b'])
+                if (endLocation(project, r0, ch, e) === l.id && String(ch[e + 'Name'] || '').trim().toLowerCase() === l.name.trim().toLowerCase()) ch[e + 'Name'] = to.toUpperCase();
+        }
         project.locations = list.filter(l => l.name.trim()).map(l => ({ ...l, name: l.name.trim() }));
         project.cables.forEach(c => { if (gone.has(c.fromLoc)) c.fromLoc = ''; if (gone.has(c.toLoc)) c.toLoc = ''; });
         changed();

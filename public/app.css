@@ -551,7 +551,7 @@ body:not(.planmode) #btn-paper { display:none; }
 .pl-node { position:absolute; z-index:3; background:#fff; border:2px solid var(--ink); }
 .pl-node.sel { box-shadow:0 0 0 3px rgba(194,26,38,.45); }
 .pl-head { height:34px; line-height:30px; padding:0 10px; font-weight:800; font-size:15px; text-align:center; cursor:grab; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; user-select:none; border-bottom:2px solid var(--ink); }
-.pl-row { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:3px 12px; padding:0 8px; height:21px; background:#e8e8e8; border:1.5px solid #888; font-size:12px; font-weight:700; white-space:nowrap; }
+.pl-row { display:flex; align-items:center; justify-content:space-between; gap:6px; margin:3px 12px 0; padding:0 8px; height:21px; background:#e8e8e8; border:1.5px solid #888; font-size:12px; font-weight:700; white-space:nowrap; }
 .pl-row.on-done { background:#d9f2df; border-color:#1a9a48; }
 .pl-row.dim { opacity:.3; }
 .pl-lab { overflow:hidden; text-overflow:ellipsis; }
@@ -633,3 +633,11 @@ small.nm { color:#0b5d2a; font-weight:700; margin-left:.35em; font-size:.85em; }
 .pl-barrel .bd { position:absolute; top:50%; width:9px; height:9px; margin-top:-4.5px; border-radius:50%; background:#fff; border:1.5px solid #444; }
 .pl-barrel .bd.l { left:-5px; } .pl-barrel .bd.r { right:-5px; }
 .pl-canvas.dark .pl-barrel .bd { border-color:#9a9a9a; background:#e8e8e8; }
+
+.pl-marq { position:absolute; z-index:30; pointer-events:none; border:1px dashed #5bc0ff; background:rgba(91,192,255,.12); }
+.msel { outline:2px solid #5bc0ff; outline-offset:3px; }
+.pl-barrel.msel { outline-offset:2px; }
+.pl-align { position:absolute; top:14px; left:50%; transform:translateX(-50%); z-index:25; display:flex; align-items:center; gap:3px; padding:4px 6px; background:rgba(27,27,29,.94); border:1px solid #4a4a52; border-radius:10px; box-shadow:0 2px 10px rgba(0,0,0,.5); }
+.pl-align span { font-size:11px; font-weight:800; color:#9fd8ff; margin:0 6px 0 4px; white-space:nowrap; }
+.pl-align button { font:inherit; font-size:15px; font-weight:800; min-width:34px; height:30px; color:#eee; background:linear-gradient(#444,#383838); border:1px solid #131313; border-radius:7px; cursor:pointer; }
+.pl-align button:hover { background:linear-gradient(#505050,#424242); }
