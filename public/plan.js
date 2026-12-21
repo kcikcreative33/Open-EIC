@@ -166,7 +166,7 @@ export function planModel(project, result, pos, open) {
     for (const p of ports) {
         const n = nodes.get(p.node);
         const t = p.strands.length ? dotXY(p.cable.id, p.ce, p.strands[0]) : null;
-        p.side = p.ch.type === 'camera' ? 'r' : t ? (t.x > n.x + n.w / 2 ? 'r' : 'l') : 'r';
+        p.side = t ? (t.x > n.x + n.w / 2 ? 'r' : 'l') : 'r';      // every port, cameras too, faces the fiber it is patched to
     }
     for (const n of nodes.values()) {
         let yy = n.y + HEAD_H;
