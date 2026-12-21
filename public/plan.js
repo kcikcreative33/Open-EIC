@@ -23,7 +23,7 @@ import { esc, patchSignal, strandSwatch, strandName, cableTitle, endLocation, ca
 
 export const ZONE_W = 360, NODE_W = 236, HEAD_H = 34, ROW_H = 27, NODE_GAP = 22;
 export const ZONE_HEAD = 40, TOP = 56, PAD = 24, ZONE_MIN_W = 220, ZONE_MIN_H = 150;
-export const BAR_H = 26, BAR_GAP = 8;
+export const BAR_H = 32, BAR_GAP = 8;
 export const FW = 170, F_PAD = 14, F_ROW = 15, F_MINH = 104, F_GAP = 30;
 
 const tone = s => { const k = (s - 1) % 12; return k === 7 ? 'k' : k === 5 ? 'w' : ''; };   // black and white strands need an outline
@@ -166,8 +166,16 @@ export function planModel(project, result, pos, open) {
         const r = b.row, e = dotEnd(r);
         const t1 = dotXY(r.cable.id, e.a, r.strand), t2 = dotXY(r.cable2.id, e.b, r.strand2);
         b.cy = b.y + b.h / 2;
-        if (t1) wires.push({ barrel: b, chId: r.ch.id, side: 'l', strand: r.strand, end: e.a, tone: tone(r.strand), x1: b.x, y1: b.cy, x2: t1.x, y2: t1.y, color: strandSwatch(r.strand, r.cable).base });
-        if (t2) wires.push({ barrel: b, chId: r.other.id, side: 'r', strand: r.strand2, end: e.b, tone: tone(r.strand2), x1: b.x + b.w, y1: b.cy, x2: t2.x, y2: t2.y, color: strandSwatch(r.strand2, r.cable2).base });
+        // the strand whose fiber sits nearer the left goes in on the left, the other on the right
+        // each fiber gets its own dot, on the side that faces it (both on the right when both fibers are)
+        const mid = b.x + b.w / 2;
+        const sd1 = t1 && t1.x < mid ? 'l' : 'r', sd2 = t2 && t2.x < mid ? 'l' : 'r';
+        b.flip = sd1 === 'r' && sd2 === 'l';
+        const same = sd1 === sd2;
+        b.d1 = { side: sd1, dy: same ? -7 : 0 }; b.d2 = { side: sd2, dy: same ? 7 : 0 };
+        const bx1 = sd1 === 'r' ? b.x + b.w : b.x, bx2 = sd2 === 'r' ? b.x + b.w : b.x;
+        if (t1) wires.push({ barrel: b, chId: r.ch.id, side: sd1, strand: r.strand, end: e.a, tone: tone(r.strand), x1: bx1, y1: b.cy + b.d1.dy, x2: t1.x, y2: t1.y, color: strandSwatch(r.strand, r.cable).base });
+        if (t2) wires.push({ barrel: b, chId: r.other.id, side: sd2, strand: r.strand2, end: e.b, tone: tone(r.strand2), x1: bx2, y1: b.cy + b.d2.dy, x2: t2.x, y2: t2.y, color: strandSwatch(r.strand2, r.cable2).base });
     }
     const width = Math.max(PAD * 2 + 3 * ZONE_W, fright + 60, ...locs.map(z => z.x + z.w + 40), ...[...nodes.values()].map(n => n.x + n.w + 40));
     const height = Math.max(fbottom + 40, bottom + 120, 520);
@@ -267,7 +275,7 @@ export function renderPlan(root, ctx) {
         used.set(`${r.cable2.id}|${cableEndOf(asg[r.other.id], r.ole)}|${r.strand2}`, { ch: r.other });
     }
     const barrels = m.barrels.map(b => `<div class="pl-barrel${lit(b.row.ch.id) || lit(b.row.other.id) ? '' : ' dim'}" data-barrel="${esc(b.key)}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px" title="Drag to move · ${esc(b.row.n)} · ${esc(b.row.type)}">
-        <span class="bl">${esc(strandName(b.row.strand, b.row.cable))}</span><em>BARREL</em><span class="br">${esc(strandName(b.row.strand2, b.row.cable2))}</span></div>`).join('');
+        <i class="bd ${b.d1.side}" style="margin-top:${b.d1.dy - 4.5}px"></i><i class="bd ${b.d2.side}" style="margin-top:${b.d2.dy - 4.5}px"></i>${(() => { const L = b.flip ? [b.row.strand2, b.row.cable2] : [b.row.strand, b.row.cable], R = b.flip ? [b.row.strand, b.row.cable] : [b.row.strand2, b.row.cable2]; return `<span class="bl">${esc(strandName(L[0], L[1]))}</span><em>BARREL</em><span class="br">${esc(strandName(R[0], R[1]))}</span>`; })()}</div>`).join('');
 
     const zones = m.locs.map(l => `<div class="pl-zone" data-zone="${esc(l.id)}" style="left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px">
         <div class="pl-zhead" title="Drag to move this location">${esc(l.name)}</div><i class="pl-zsize" title="Drag to resize"></i></div>`).join('');

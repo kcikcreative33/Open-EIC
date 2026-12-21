@@ -629,3 +629,7 @@ body.pl-space .pl-scroll, body.pl-space .pl-scroll * { cursor:grab !important; }
 .pl-gs { color:#1a9a48; font-weight:800; font-size:11px; max-width:96px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; margin-left:auto; padding-left:6px; }
 .pl-canvas.dark .pl-gs { color:#4cd47c; }
 small.nm { color:#0b5d2a; font-weight:700; margin-left:.35em; font-size:.85em; }
+
+.pl-barrel .bd { position:absolute; top:50%; width:9px; height:9px; margin-top:-4.5px; border-radius:50%; background:#fff; border:1.5px solid #444; }
+.pl-barrel .bd.l { left:-5px; } .pl-barrel .bd.r { right:-5px; }
+.pl-canvas.dark .pl-barrel .bd { border-color:#9a9a9a; background:#e8e8e8; }
