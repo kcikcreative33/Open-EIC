@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { autoAssign } from '../public/shared.js';
+import { autoAssign, signalFits } from '../public/shared.js';
 import { planModel, ZONE_W } from '../public/plan.js';
 
 const show = () => ({
@@ -93,4 +93,25 @@ test('plan: ports sharing a name run in number order (TX 1, TX 2 ... TX 10), wha
     const m = planModel(p, autoAssign(p));
     const truck = m.nodes.find(n => n.name === 'TRUCK');
     assert.deepEqual(truck.ports.map(x => x.label), ['TX 1', 'TX 2', 'TX 3', 'TX 4', 'TX 5', 'TX 9', 'TX 10', 'RX 1', 'RX 2']);
+});
+
+test('plan: a signal added at a location waits on its device there, unpatched, until it goes on a fiber', () => {
+    const p = show();
+    p.channels.push({ id: 'u1', name: 'TX 1', type: 'sdi', strands: 1, flow: 'a2b', homeLoc: 'foh', aName: 'FOH', aPort: 'TX 1', assigned: [] });
+    const r = autoAssign(p), m = planModel(p, r);
+    const port = m.ports.find(x => x.ch.id === 'u1');
+    assert.equal(port.loc, 'foh'); assert.equal(port.cable, null); assert.equal(port.label, 'TX 1');
+    assert.equal(m.unpatched, 1); assert.equal(m.unplaced, 0);
+    assert.ok(r.problems.find(x => x.linkId === 'u1').unpatched);
+});
+
+test('rules: a TX fits an RX of the same kind, an A a B; never TX to TX or across kinds', () => {
+    const sdi = f => ({ type: 'sdi', strands: 1, flow: f }), net = side => ({ type: 'sfp-bidi', strands: 1, flow: 'bidi', aSide: side });
+    assert.ok(signalFits(sdi('a2b'), sdi('b2a')));
+    assert.ok(!signalFits(sdi('a2b'), sdi('a2b')));
+    assert.ok(!signalFits(sdi('b2a'), sdi('b2a')));
+    assert.ok(signalFits(net('A'), net('B')));
+    assert.ok(!signalFits(net('A'), net('A')));
+    assert.ok(!signalFits(sdi('a2b'), { type: 'audio', strands: 1, flow: 'b2a' }));
+    assert.ok(signalFits({ type: 'camera', strands: 2, flow: 'straight' }, { type: 'camera', strands: 2, flow: 'straight' }));
 });

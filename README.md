@@ -118,6 +118,8 @@ unchanged: **VIEW PAPERWORK** (top right, beside PRINT / PDF) switches to it, an
 - **Pick several things** by dragging a box on empty canvas (Shift adds to the picks, Esc clears). A bar appears with align left / center / right, top / middle / bottom, and distribute across / down. Dragging any picked thing moves them all.
 - **Rename a port** by double-clicking its name on a device (Enter saves, Esc cancels).
 - **Signal label**: the green + on each port is the same field as on the paperwork: type what feeds it or where it goes and it shows on both.
+- **Add signals**: ADD SIGNALS (or + SIGNALS on a location) adds a set of ports at one place, so many of each kind (TX, RX, Net A/B...). They wait unpatched on the device there, and on the paperwork's Not assigned sheet.
+- **Patch by dragging or clicking**: drag an unpatched port onto a fiber, or onto a port or location elsewhere and the route is found, through barrels if it has to. Or click the port, click a fiber for each hop, then the port or location it goes to (Esc cancels). A TX goes only to an RX, an A only to a B, and both must be the same kind; dropped on a location, it takes the next free port there that fits.
 - **Pan** by holding Space and dragging.
 - **Zoom** with the − / + / FIT / 1:1 buttons at the bottom right, or Ctrl/⌘ + scroll
   (a trackpad pinch) anchored at the pointer. FIT shows the whole graph.

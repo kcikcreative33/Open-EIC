@@ -314,10 +314,11 @@ export function renderDiagram(project, result, opts = {}) {
         const rows = unassigned.map(l => {
             const pr = result.problems.find(p => p.linkId === l.id);
             const c = L.cable[l.cableId];
-            return `<tr class="click" data-pick="${esc(l.id)}" title="Click to put it on a fiber"><td><b>${esc(l.name || 'Channel')}</b></td><td>${esc(channelTypeOf(l.type).short)}</td><td>${esc(c ? c.name : '—')}</td><td>${esc(pr ? pr.msg : '')}</td></tr>`;
+            const at = l.homeLoc ? [((L.loc[l.homeLoc] || {}).name || ''), l.aName, l.aPort].filter(Boolean).join(' · ') : '';
+            return `<tr class="click" data-pick="${esc(l.id)}" title="Click to put it on a fiber"><td><b>${esc(l.name || 'Channel')}</b></td><td>${esc(channelTypeOf(l.type).short)}</td><td>${esc(at || '—')}</td><td>${esc(c ? c.name : '—')}</td><td>${esc(pr ? pr.msg : '')}</td></tr>`;
         }).join('');
         html += `<section class="sheet loose"><div class="sheet-main"><h2 class="sheet-h">NOT ASSIGNED</h2>
-            <table class="map"><tr><th>Channel</th><th>Type</th><th>Fiber</th><th>Why</th></tr>${rows}</table>
+            <table class="map"><tr><th>Channel</th><th>Type</th><th>Waiting at</th><th>Fiber</th><th>Why</th></tr>${rows}</table>
             <p class="caption">These channels are left off the drawing until they have strands. They do not print.</p></div></section>`;
     }
     if (!html) {

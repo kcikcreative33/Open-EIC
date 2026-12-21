@@ -233,6 +233,13 @@ export function strandsAtEnd(link, strands, end) {
 // Pick `n` free strands on a cable of `total`: a run that starts on a
 // group boundary first (1, 3, 5... for a pair; 1, 5, 9... for four), then
 // any whole pairs, then any free strands at all (flagged split).
+// What an unpatched port (added at a location, its A end there) is: a TX
+// sends, an RX receives, an A or B side of a BiDi pair, or a pair that is the
+// same at both ends. A TX fits an RX, an A a B, and both must be the same kind.
+export const signalRole = ch => (ch.aSide ? ch.aSide : ch.flow === 'a2b' ? 'tx' : ch.flow === 'b2a' ? 'rx' : 'sym');
+export const signalFits = (x, y) => x.type === y.type && (x.strands || 1) === (y.strands || 1)
+    && signalRole(y) === ({ tx: 'rx', rx: 'tx', A: 'B', B: 'A', sym: 'sym' })[signalRole(x)];
+
 export function pickStrands(total, n, unavailable) {
     const free = s => s >= 1 && s <= total && !unavailable.has(s);
     const runFrom = s => {
@@ -316,6 +323,7 @@ export function autoAssign(project) {
     for (const ch of channels) {
         if (assignments[ch.id]) continue;
         const c = cables.find(x => x.id === ch.cableId);
+        if (!c && ch.homeLoc) { problems.push({ linkId: ch.id, level: 'warn', unpatched: true, msg: 'Not patched yet: drag its port onto a fiber on the node graph.' }); continue; }
         if (!c) { problems.push({ linkId: ch.id, msg: 'Pick the fiber this channel runs on.' }); continue; }
         const pick = pickStrands(c.strands, count(ch), unavailable(c));
         if (!pick) { problems.push({ linkId: ch.id, msg: `${c.name || 'Its fiber'} has no ${count(ch)} good strand${count(ch) > 1 ? 's' : ''} left.` }); continue; }

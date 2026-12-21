@@ -19,7 +19,7 @@
 // there; drag a strand dot onto a port to move that signal; drag a fiber, a
 // device or a zone-less spot around freely; click the spare pill to show every
 // strand; double-click a fiber for its actions, a device to edit it.
-import { esc, patchSignal, strandSwatch, strandName, cableTitle, endLocation, cableEndOf, channelTypeOf, endPatched, pickStrands, lengthText, MODES } from './shared.js';
+import { esc, patchSignal, strandSwatch, strandName, cableTitle, endLocation, cableEndOf, channelTypeOf, endPatched, pickStrands, lengthText, MODES , signalFits } from './shared.js';
 
 export const ZONE_W = 360, NODE_W = 236, HEAD_H = 34, ROW_H = 27, NODE_GAP = 22;
 export const ZONE_HEAD = 40, TOP = 56, PAD = 24, ZONE_MIN_W = 220, ZONE_MIN_H = 150;
@@ -47,7 +47,7 @@ export function planModel(project, result, pos, open) {
     const cableOf = new Map(cables.map(c => [c.id, c]));
     const usage = (result && result.usage) || {};
     const nodes = new Map(), ports = [];
-    let unplaced = 0;
+    let unplaced = 0, unpatched = 0;
     // barrels that join one fiber's strand to another's: drawn in the middle of their location, wires pass through
     const barrelRows = [];
     for (const rows of ((result && result.barrels && result.barrels.byLoc) || new Map()).values())
@@ -57,6 +57,15 @@ export function planModel(project, result, pos, open) {
     for (const ch of project.channels || []) {
         const asg = result.assignments && result.assignments[ch.id];
         const c = cableOf.get(asg ? asg.cableId : ch.cableId);
+        if (!c && ch.homeLoc && locOf.has(ch.homeLoc)) {        // added at a location, not on a fiber yet: its port waits on the device
+            const loc = ch.homeLoc, name = String(ch.aName || '').trim() || String(locOf.get(loc).name || '').toUpperCase() || '?';
+            const key = nodeKey(loc, name);
+            if (!nodes.has(key)) nodes.set(key, { key, loc, name, ports: [], x: 0, y: 0, w: NODE_W, h: 0 });
+            const p = { id: `${ch.id}|a`, ch, le: 'a', cable: null, ce: null, strands: [], loc, side: 'r', node: key, x: 0, y: 0, loose: true,
+                label: String(ch.aPort || '').trim() || ch.name || 'port' };
+            nodes.get(key).ports.push(p); ports.push(p); unpatched++;
+            continue;
+        }
         if (!c) { unplaced++; continue; }
         const strands = asg ? asg.strands : (ch.assigned || []);
         for (const le of ['a', 'b']) {
@@ -188,7 +197,7 @@ export function planModel(project, result, pos, open) {
     }
     const width = Math.max(PAD * 2 + 3 * ZONE_W, fright + 60, ...locs.map(z => z.x + z.w + 40), ...[...nodes.values()].map(n => n.x + n.w + 40));
     const height = Math.max(fbottom + 40, bottom + 120, 520);
-    return { locs, nodes: [...nodes.values()], ports, barrels, fibers, wires, width, height, unplaced, dotXY };
+    return { locs, nodes: [...nodes.values()], ports, barrels, fibers, wires, width, height, unplaced, unpatched, dotXY };
 }
 
 // ---- the DOM --------------------------------------------------------------
@@ -208,6 +217,7 @@ let spaceDown = false;
 const multi = new Set();         // keys of the things picked together by the marquee
 let multiFor = '';
 let escHook = null;
+let routing = null;     // a click-by-click route: { src, from, at, label, via: [fiber ids] }
 const ms = k => (multi.has(k) ? ' msel' : '');
 if (typeof window !== 'undefined' && !window.__plSpace) {
     window.__plSpace = true;
@@ -228,7 +238,7 @@ function leftPanel() {
       <h4>FIBER PLAN</h4>
       <div class="pl-sec">+ ADD FIBER</div>
       <div class="pl-tacs">${[4, 8, 12, 24].map(n => `<button type="button" class="act-btn add" data-pl="tac" data-n="${n}">TAC ${n}</button>`).join('')}</div>
-      <button type="button" class="act-btn add" data-pl="signal"><b>+</b> ADD SIGNAL</button>
+      <button type="button" class="act-btn add" data-pl="signal" title="Add a set of signals at one location, then drag each port onto a fiber"><b>+</b> ADD SIGNALS</button>
       <button type="button" class="act-btn add" data-pl="locations"><b>+</b> ADD LOCATION</button>
       <button type="button" class="act-btn" data-pl="locations">LOCATIONS</button>
       <button type="button" class="act-btn" data-pl="fibers">FIBERS</button>
@@ -241,7 +251,7 @@ function leftPanel() {
 
 function rightPanel(m, ctx) {
     const { project, result } = ctx;
-    const issues = (result.problems || []).length;
+    const issues = (result.problems || []).filter(p => !p.unpatched).length;
     const usedStrands = Object.values(result.usage || {}).reduce((k, u) => k + Object.keys(u).length, 0);
     const row = (a, b, bad) => `<div class="pl-stat"><span>${a}</span><b${bad ? ' class="bad"' : ''}>${b}</b></div>`;
     let focus = '';
@@ -258,10 +268,11 @@ function rightPanel(m, ctx) {
     return `<aside class="pl-right noprint"><h4>FIBER PLAN</h4>
       <p class="pl-help">Drag a port dot onto a fiber to put a signal on it. Drag a location, a device or a fiber anywhere, so the plan sits like the places on a map. Click a fiber to see it here, double-click it for its actions.</p>
       ${row('LOCATIONS', m.locs.length)}${row('FIBERS', m.fibers.length)}${row('SIGNALS', (project.channels || []).length)}${row('STRANDS IN USE', usedStrands)}
-      ${row('ISSUES', issues, issues)}${m.unplaced ? row('SIGNALS WITH NO FIBER', m.unplaced, true) : ''}
+      ${row('ISSUES', issues, issues)}${m.unpatched ? row('NOT PATCHED YET', m.unpatched, true) : ''}${m.unplaced ? row('SIGNALS WITH NO FIBER', m.unplaced, true) : ''}
       ${issues ? '<button type="button" class="act-btn danger" data-pl="issues">SEE THE ISSUES</button>' : ''}${focus}</aside>`;
 }
 
+const locNameOf = (project, id) => ((project.locations || []).find(l => l.id === id) || {}).name || '?';
 export function renderPlan(root, ctx) {
     const { project, result } = ctx;
     const prev = root.querySelector('.pl-scroll');
@@ -276,7 +287,7 @@ export function renderPlan(root, ctx) {
     if (sel) {
         litCh = new Set();
         if (sel.kind === 'fiber') {
-            m.ports.filter(p => p.cable.id === sel.id).forEach(p => litCh.add(p.ch.id));
+            m.ports.filter(p => p.cable && p.cable.id === sel.id).forEach(p => litCh.add(p.ch.id));
             m.barrels.filter(b => b.row.cable.id === sel.id || b.row.cable2.id === sel.id).forEach(b => { litCh.add(b.row.ch.id); litCh.add(b.row.other.id); });
         }
         else { const n = m.nodes.find(x => x.key === sel.id); if (n) n.ports.forEach(p => litCh.add(p.ch.id)); }
@@ -293,7 +304,7 @@ export function renderPlan(root, ctx) {
         <i class="bd ${b.d1.side}" style="margin-top:${b.d1.dy - 4.5}px"></i><i class="bd ${b.d2.side}" style="margin-top:${b.d2.dy - 4.5}px"></i>${(() => { const L = b.flip ? [b.row.strand2, b.row.cable2] : [b.row.strand, b.row.cable], R = b.flip ? [b.row.strand, b.row.cable] : [b.row.strand2, b.row.cable2]; return `<span class="bl">${esc(strandName(L[0], L[1]))}</span><em>BARREL</em><span class="br">${esc(strandName(R[0], R[1]))}</span>`; })()}</div>`).join('');
 
     const zones = m.locs.map(l => `<div class="pl-zone${ms(zoneKey(l.id))}" data-zone="${esc(l.id)}" style="left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px">
-        <div class="pl-zhead" title="Drag to move this location">${esc(l.name)}</div><i class="pl-zsize" title="Drag to resize"></i></div>`).join('');
+        <div class="pl-zhead" title="Drag to move this location">${esc(l.name)}</div><button type="button" class="pl-zadd" data-plzadd="${esc(l.id)}" title="Add signals at ${esc(l.name)}">+ SIGNALS</button><i class="pl-zsize" title="Drag to resize"></i></div>`).join('');
     const nodes = m.nodes.map(n => `<div class="pl-node${sel && sel.kind === 'node' && sel.id === n.key ? ' sel' : ''}${ms(n.key)}" data-node="${esc(n.key)}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px">
         <div class="pl-head" title="Drag to move · double-click to edit the device">${esc(n.name)}</div>
         ${n.ports.map(p => `<div data-prow="${esc(p.id)}" class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H - 3}px"><span class="pl-lab">${esc(p.label)}</span>${p.ch.tag ? `<b class="pl-gs">${esc(p.ch.tag)}</b>` : ''}<button type="button" class="pl-sg${patchSignal(p.ch, p.le) ? ' has' : ''}" title="${p.le === 'a' ? '' : ''}Type the signal here, the same one the paperwork shows">${patchSignal(p.ch, p.le) ? esc(patchSignal(p.ch, p.le)) : '+'}</button><i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
@@ -334,6 +345,7 @@ export function renderPlan(root, ctx) {
         <div class="pl-stage"><div class="pl-scroll"><div class="pl-sizer" style="width:${Math.ceil(m.width * zoom)}px;height:${Math.ceil(m.height * zoom)}px"><div class="pl-canvas ${look()}" style="width:${m.width}px;height:${m.height}px;transform:scale(${zoom});transform-origin:0 0">${zones}
           <svg class="pl-svg" width="${m.width}" height="${m.height}"><g>${wires}</g><path id="pl-drag" class="pl-dragline" d=""/></svg>
           ${fibers}${barrels}${nodes}${empty}</div></div></div>
+          ${routing ? `<div class="pl-routebar noprint"><b>Routing ${esc(routing.label)}</b> from ${esc(locNameOf(project, routing.from))}${routing.via.map(id => { const c = (project.cables || []).find(x => x.id === id); return ` → ${esc(c ? c.name || 'fiber' : 'fiber')}`; }).join('')}${routing.via.length ? ` → <b>${esc(locNameOf(project, routing.at))}</b>` : ''}<span>Click a fiber for each hop, then the port or location it goes to. With no hops, the shortest route is found. Esc cancels.</span></div>` : ''}
           <div class="pl-zoom noprint"><button type="button" data-z="out" title="Zoom out (Ctrl/⌘ + scroll)">−</button><span>${Math.round(zoom * 100)}%</span><button type="button" data-z="in" title="Zoom in">+</button><button type="button" data-z="fit" title="Fit the whole graph in the window">FIT</button><button type="button" data-z="one" title="Back to 100%">1:1</button></div>
           ${multi.size > 1 ? `<div class="pl-align noprint"><span>${multi.size} picked</span>${[['left', '⇤', 'Align left edges'], ['center', '⇹', 'Align centers'], ['right', '⇥', 'Align right edges'], ['top', '⤒', 'Align tops'], ['middle', '⌖', 'Align middles'], ['bottom', '⤓', 'Align bottoms'], ['dh', '↔', 'Distribute evenly across (3 or more)'], ['dv', '↕', 'Distribute evenly down (3 or more)'], ['clear', '✕', 'Clear the picks (Esc)']].map(([k, g, t]) => `<button type="button" data-al="${k}" title="${t}">${g}</button>`).join('')}</div>` : ''}</div>${rightPanel(m, ctx)}</div>`;
     const sc = root.querySelector('.pl-scroll');
@@ -425,13 +437,13 @@ function wire(root, ctx, m, pos) {
         for (const i of L) R(i).x = Math.max(0, R(i).x), R(i).y = Math.max(0, R(i).y);
         commit(L);
     };
-    escHook = () => { if (multi.size) { multi.clear(); hooks.redraw(); } };
+    escHook = () => { if (routing) { routing = null; hooks.redraw(); return; } if (multi.size) { multi.clear(); hooks.redraw(); } };
     const bar = root.querySelector('.pl-align');
     if (bar) bar.addEventListener('click', e => { const b = e.target.closest('[data-al]'); if (!b) return; if (b.dataset.al === 'clear') return escHook(); align(b.dataset.al); });
 
     root.querySelector('.pl-left').addEventListener('click', e => {
         const b = e.target.closest('[data-pl]'); if (!b) return;
-        ({ tac: () => hooks.addFiber(+b.dataset.n), signal: () => hooks.addSignal(), locations: () => hooks.locations(), fibers: () => hooks.fibers(),
+        ({ tac: () => hooks.addFiber(+b.dataset.n), signal: () => hooks.addAtLoc(), locations: () => hooks.locations(), fibers: () => hooks.fibers(),
            info: () => hooks.showInfo(), undo: () => hooks.undo(), redo: () => hooks.redo(),
            look: () => { setLook(look() === 'paper' ? 'dark' : 'paper'); hooks.redraw(); },
            tidy: () => { if (!confirm('Put the locations back in a row and forget where devices and fibers were dragged? The show itself does not change.')) return; savePos(project, {}); hooks.redraw(); } })[b.dataset.pl]();
@@ -442,7 +454,7 @@ function wire(root, ctx, m, pos) {
         if (b.dataset.pl === 'fiber-menu') { const r = b.getBoundingClientRect(); hooks.fiber(b.dataset.id, r.left, r.top); }
     });
 
-    const ownerOf = dot => m.ports.find(p => p.cable.id === dot.dataset.cable && p.ce === dot.dataset.end && p.strands.includes(+dot.dataset.s));
+    const ownerOf = dot => m.ports.find(p => p.cable && p.cable.id === dot.dataset.cable && p.ce === dot.dataset.end && p.strands.includes(+dot.dataset.s));
     const down = e => {
         if (e.button !== 0) return;
         const portEl = e.target.closest('.pl-port'), dotEl = e.target.closest('.pl-fd'), headEl = e.target.closest('.pl-head'), fibEl = e.target.closest('.pl-fbody');
@@ -463,7 +475,7 @@ function wire(root, ctx, m, pos) {
             const z = zoneById.get((zheadEl || zsizeEl).parentElement.dataset.zone);
             drag = { ...base, kind: zheadEl ? 'zone' : 'zsize', z, ox: z.x, oy: z.y, ow: z.w, oh: z.h, kids: m.nodes.filter(n => n.loc === z.id).map(n => ({ n, ox: n.x, oy: n.y })), bkids: m.barrels.filter(b => b.loc === z.id).map(b => ({ b, ox: b.x, oy: b.y })) };
         }
-        else if (!e.target.closest('.pl-node, .pl-fiber, .pl-barrel, .pl-zhead, .pl-zsize, .pl-hit, .pl-spare')) drag = { ...base, kind: 'marq', from: rel(e), add: e.shiftKey };
+        else if (!e.target.closest('.pl-node, .pl-fiber, .pl-barrel, .pl-zhead, .pl-zsize, .pl-hit, .pl-spare, .pl-zadd')) drag = { ...base, kind: 'marq', from: rel(e), add: e.shiftKey };
         else return;
         e.preventDefault();
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up, { once: true });
@@ -534,8 +546,17 @@ function wire(root, ctx, m, pos) {
         }
         const t = rel(e);
         dragPath.setAttribute('d', `M${drag.from.x} ${drag.from.y} L${t.x} ${t.y}`);
+        if (drag.kind === 'port' && drag.p.loose) {        // a port it can't go to turns red; one it can, green
+            canvas.querySelectorAll('.pl-ok, .pl-no').forEach(x => x.classList.remove('pl-ok', 'pl-no'));
+            const u = document.elementFromPoint(e.clientX, e.clientY), h = u && u.closest && u.closest('.pl-port');
+            const q = h && portById.get(h.dataset.port);
+            if (q && q !== drag.p) h.classList.add(q.loose && q.loc !== drag.p.loc && signalFits(drag.p.ch, q.ch) ? 'pl-ok' : 'pl-no');
+        }
         canvas.classList.add('pl-dragging');
     };
+
+    // end a click-by-click route; one that can't be made stays open to click another
+    const finishRoute = target => { const r = routing; routing = null; if (!hooks.route(r.src, target, r.via)) routing = r; };
 
     // a port (device end) put on a fiber: onto a strand dot, or anywhere on the fiber
     const put = (p, cableId, end, s) => {
@@ -562,6 +583,11 @@ function wire(root, ctx, m, pos) {
         if (!d) return;
         if (d.kind === 'marq') {
             if (d.box) d.box.remove();
+            if (!d.moved && routing) {               // clicked inside a location: route to its next free port that fits
+                const z = e.target.closest && e.target.closest('.pl-zone');
+                if (z) { return finishRoute({ loc: z.dataset.zone }); }
+                return;
+            }
             if (!d.moved) { if (multi.size) { multi.clear(); hooks.redraw(); } return; }
             const r = d.r, hit = i => { const q = i.ref; return i.kind === 'zone' ? q.x >= r.x && q.y >= r.y && q.x + q.w <= r.x + r.w && q.y + q.h <= r.y + r.h : !(q.x > r.x + r.w || q.x + q.w < r.x || q.y > r.y + r.h || q.y + q.h < r.y); };
             if (!d.add) multi.clear();
@@ -592,6 +618,12 @@ function wire(root, ctx, m, pos) {
                 else pos[key] = { x: Math.round(it.x), y: Math.round(it.y) };
                 savePos(project, pos); hooks.redraw();
             }
+            else if (routing && d.f) {                 // a hop: this fiber, from where the route has got to
+                const c = d.f.cable, q = c.fromLoc === routing.at ? c.toLoc : c.toLoc === routing.at ? c.fromLoc : null;
+                if (!q) return hooks.toast(`${c.name || 'That fiber'} doesn't start at ${hooks.locName(routing.at)}. Click a fiber from there.`);
+                routing.via.push(c.id); routing.at = q; hooks.redraw();
+            }
+            else if (routing && d.n) { return finishRoute({ loc: d.n.loc }); }
             else { sel = { kind: d.n ? 'node' : 'fiber', id: d.n ? d.n.key : d.f.cable.id }; hooks.redraw(); }
             return;
         }
@@ -599,6 +631,8 @@ function wire(root, ctx, m, pos) {
         const hitDot = under && under.closest && under.closest('.pl-fd'), hitPort = under && under.closest && under.closest('.pl-port');
         const hitFiber = under && under.closest && under.closest('.pl-fiber');
         if (!d.moved) {                       // a click
+            if (d.kind === 'port' && routing && d.p.ch.id !== routing.src) { return finishRoute({ chId: d.p.ch.id }); }
+            if (d.kind === 'port' && !d.p.cable) { routing = { src: d.p.ch.id, at: d.p.loc, from: d.p.loc, label: d.p.label, via: [] }; return hooks.redraw(); }
             if (d.kind === 'port') return hooks.strands(d.p.ch.id, e.clientX, e.clientY, d.p.cable.id);
             if (d.p) return hooks.strands(d.p.ch.id, e.clientX, e.clientY, d.cable);
             return;                           // a plain click on a free strand does nothing: drag it out to add a signal
@@ -607,6 +641,13 @@ function wire(root, ctx, m, pos) {
         if (hitDot && p) return put(p, hitDot.dataset.cable, hitDot.dataset.end, +hitDot.dataset.s);
         if (hitFiber && p) return put(p, hitFiber.dataset.fiber, null, null);
         if (d.kind === 'dot' && hitPort) return put(portById.get(hitPort.dataset.port), d.cable, d.end, d.s);
+        if (d.kind === 'port' && p.loose) {
+            const q = hitPort && portById.get(hitPort.dataset.port);
+            if (q) return q === p ? undefined : hooks.route(p.ch.id, { chId: q.ch.id });
+            const z = under && under.closest && (under.closest('.pl-node') || under.closest('.pl-zone'));
+            const loc = z && (z.dataset.zone || (nodeByKey.get(z.dataset.node) || {}).loc);
+            if (loc) return hooks.route(p.ch.id, { loc });
+        }
         if (d.kind === 'dot' && !p && !hitDot) return hooks.addSignal({ cableId: d.cable });
     };
     canvas.addEventListener('pointerdown', down);
@@ -630,6 +671,8 @@ function wire(root, ctx, m, pos) {
         if (f) hooks.fiber(f.parentElement.dataset.fiber, e.clientX, e.clientY);
     });
     canvas.addEventListener('click', e => {
+        const za = e.target.closest('[data-plzadd]');
+        if (za) { e.stopPropagation(); return hooks.addAtLoc(za.dataset.plzadd); }
         const sg = e.target.closest('.pl-sg');
         if (sg) {                                    // the green + : type what feeds this port or where it goes
             const row = sg.closest('[data-prow]'), [chId, le] = row.dataset.prow.split('|');

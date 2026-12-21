@@ -1,6 +1,6 @@
 // Open EIC - the editor.
 import {
-    applyPatch, inputEnd, endPatched, patchKey, joinedEnd,
+    applyPatch, inputEnd, endPatched, patchKey, joinedEnd, patchSignal, pickStrands, signalFits, signalRole,
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
     autoAssign, migrateToChannels, connectorAt, endLocation, strandName, swatchHTML, cableTitle, connectorText, esc, emptyProject,
 } from './shared.js';
@@ -201,6 +201,9 @@ function renderView() {
             setPort: (id, end, value) => { const ch = project.channels.find(x => x.id === id); if (!ch) return; applyPatch(ch, { [end === 'a' ? 'aPort' : 'bPort']: value }); changed(); },
             move: (id, cableId, start) => moveChannel(id, cableId, start),
             addSignal: at => quickChannelForm(at),
+            addAtLoc: loc => locSignalsForm(loc),
+            route: (src, target, via) => routeSignal(src, target, via),
+            locName: id => locName(id),
             addFiber: n => { localSet('ofp.fiberKind', 'tac'); localSet('ofp.fiberStrands', String(n)); fiberQuickForm(); },
             locations: () => locationsForm(!project.locations.length),
             fibers: () => fibersForm(),
@@ -859,6 +862,175 @@ function swapChannels(idA, idB) {
     changed();
 }
 
+// Turn a channel end for end: what was at its A end is now at its B end.
+function swapEnds(ch) {
+    const sufs = new Set(Object.keys(ch).map(k => /^[ab]([A-Z].*)$/.exec(k)).filter(Boolean).map(m => m[1]));
+    const flip = (x, y) => { const t = ch[x]; if (ch[y] === undefined) delete ch[x]; else ch[x] = ch[y]; if (t === undefined) delete ch[y]; else ch[y] = t; };
+    for (const s of sufs) flip('a' + s, 'b' + s);
+    flip('patchedA', 'patchedB');
+    if (ch.flow === 'a2b') ch.flow = 'b2a'; else if (ch.flow === 'b2a') ch.flow = 'a2b';
+}
+
+// Add signals at one location: how many of each kind. They wait unpatched on
+// that location's device until each port is dragged onto a fiber.
+const LOC_PREFIX = { 'sdi-tx': () => 'TX', 'sdi-rx': () => 'RX', net: s => `NET ${s}`, 'net-duplex': () => 'NET', audio: s => `AUDIO ${s}`,
+    camera: () => 'CAM', 'oc-duo': () => 'DUO', 'oc-quad': () => 'QUAD', 'led-bidi': s => `OPT ${s}`, 'led-duplex': () => 'OPT' };
+function locSignalsForm(locId) {
+    if (!project.locations.length) return toast('Add a location first.');
+    const st = { loc: project.locations.some(l => l.id === locId) ? locId : localGet('ofp.addLoc', '') , n: {} };
+    if (!project.locations.some(l => l.id === st.loc)) st.loc = project.locations[0].id;
+    const keys = k => k.ab ? [`${k.id}:A`, `${k.id}:B`] : [k.id];
+    const html = `<div class="full qk">
+        <div class="qk-h">At</div><div class="qk-row" id="as-locs"></div>
+        <div class="qk-h">Device</div><div class="qk-row" id="as-devs"></div><input type="text" name="dev" id="as-dev" placeholder="Device name">
+        <div class="qk-h">How many of each</div><div class="as-grid" id="as-kinds"></div>
+        <p class="hint" id="as-next"></p>
+      </div>`;
+    const portsAt = (loc, dev) => {
+        const out = [];
+        for (const x of project.channels) for (const e of ['a', 'b']) {
+            const here = endLocation(project, result, x, e) || (e === 'a' && x.homeLoc && !result.assignments[x.id] ? x.homeLoc : '');
+            if (here === loc && String(x[e + 'Name'] || '').trim().toLowerCase() === dev.toLowerCase()) out.push(String(x[e + 'Port'] || ''));
+        }
+        return out;
+    };
+    const next = (taken, pre) => {
+        let n = 0;
+        for (const t of taken) { const m = t.match(new RegExp(`^${pre}\\s*(\\d+)$`, 'i')); if (m) n = Math.max(n, +m[1]); }
+        return n + 1;
+    };
+    const plan = dev => {
+        const taken = portsAt(st.loc, dev), out = [];
+        for (const k of QUICK) for (const key of keys(k)) {
+            const c = st.n[key] || 0; if (!c) continue;
+            const side = key.endsWith(':B') ? 'B' : 'A', pre = LOC_PREFIX[k.id](side), from = next(taken, pre);
+            out.push({ k, side, pre, from, to: from + c - 1 });
+        }
+        return out;
+    };
+    const devOf = root => (root.querySelector('#as-dev').value || '').trim() || locName(st.loc).toUpperCase();
+    const draw = root => {
+        root.querySelector('#as-locs').innerHTML = project.locations.map(l =>
+            `<button type="button" class="qk-btn loc${l.id === st.loc ? ' on' : ''}" data-asloc="${esc(l.id)}"><b>${esc(l.name)}</b></button>`).join('');
+        // the devices already at this place, busiest first; the first is picked unless one was typed
+        const devs = new Map();
+        for (const x of project.channels) for (const e of ['a', 'b']) {
+            const here = endLocation(project, result, x, e) || (e === 'a' && x.homeLoc && !result.assignments[x.id] ? x.homeLoc : '');
+            const nm = String(x[e + 'Name'] || '').trim();
+            if (here === st.loc && nm) devs.set(nm, (devs.get(nm) || 0) + 1);
+        }
+        const list = [...devs].sort((p, q) => q[1] - p[1]).map(([nm]) => nm);
+        const dv = root.querySelector('#as-dev'); if (!dv.dataset.typed) dv.value = list[0] || locName(st.loc).toUpperCase();
+        root.querySelector('#as-devs').innerHTML = list.length > 1 ? list.map(nm => `<button type="button" class="qk-btn sm${nm === dv.value ? ' on' : ''}" data-asdev="${esc(nm)}"><b>${esc(nm)}</b></button>`).join('') : '';
+        root.querySelector('#as-kinds').innerHTML = QUICK.map(k => `<div class="as-kind"><div class="as-name"><b>${esc(k.label)}</b><span>${esc(k.ab ? 'A / B' : k.strands + ' strand' + (k.strands > 1 ? 's' : ''))}</span></div>
+            ${keys(k).map(key => `<div class="as-step">${k.ab ? `<i>${key.slice(-1)}</i>` : ''}<button type="button" class="qk-btn" data-asn="${key}" data-d="-1">−</button><b>${st.n[key] || 0}</b><button type="button" class="qk-btn" data-asn="${key}" data-d="1">+</button></div>`).join('')}</div>`).join('');
+        const p = plan(devOf(root));
+        root.querySelector('#as-next').textContent = p.length ? `Adds ${p.map(x => x.from === x.to ? `${x.pre} ${x.from}` : `${x.pre} ${x.from}–${x.to}`).join(', ')} on ${devOf(root)}. Then drag each port dot onto a fiber.` : 'Pick how many of each.';
+    };
+    const wire = root => {
+        draw(root);
+        root.querySelector('#as-dev').addEventListener('input', e => { e.target.dataset.typed = '1'; root.querySelector('#as-next') && draw(root); });
+        root.addEventListener('click', e => {
+            const b = e.target.closest('button'); if (!b) return;
+            if (b.dataset.asloc) { st.loc = b.dataset.asloc; localSet('ofp.addLoc', st.loc); delete root.querySelector('#as-dev').dataset.typed; }
+            else if (b.dataset.asdev) { const dv = root.querySelector('#as-dev'); dv.value = b.dataset.asdev; dv.dataset.typed = '1'; }
+            else if (b.dataset.asn) st.n[b.dataset.asn] = Math.max(0, Math.min(96, (st.n[b.dataset.asn] || 0) + +b.dataset.d));
+            else return;
+            draw(root);
+        });
+    };
+    openModal('Add signals at a location', html, root => {
+        const dev = devOf(root), p = plan(dev);
+        if (!p.length) { toast('Pick how many of each.'); return false; }
+        for (const x of p) for (let i = x.from; i <= x.to; i++) {
+            const k = x.k, ch = { id: uid(), type: k.type, strands: k.strands, flow: k.flow, name: `${x.pre} ${i}`, assigned: [],
+                homeLoc: st.loc, aName: dev, aPort: `${x.pre} ${i}` };
+            if (k.ab) { ch.aSide = x.side; ch.bSide = x.side === 'A' ? 'B' : 'A'; }
+            project.channels.push(ch);
+        }
+        localSet('ofp.addLoc', st.loc);
+        changed();
+    }, wire);
+    $('#modal-back .modal').classList.add('wide');
+}
+
+// Patch an unpatched port through to a port at another location in one go:
+// on the fiber between them, or hop by hop through barrels at the places in
+// between. Clicked hops (via) are used as given; with none, the shortest route
+// of fibers with room is found. A TX goes to an RX, an A to a B, and both ends
+// must be the same kind. Dropped on a location, it takes that location's next
+// free port that fits.
+const isLoose = ch => ch && ch.homeLoc && !project.cables.some(c => c.id === ch.cableId);
+function routeSignal(srcId, target, via) {
+    const src = project.channels.find(x => x.id === srcId);
+    if (!isLoose(src)) return toast('Only a port that is not patched yet can be routed. Click a patched one to change its strands.');
+    const nat = (a, b) => String(a.aPort || '').localeCompare(String(b.aPort || ''), undefined, { numeric: true });
+    const want = { tx: 'RX', rx: 'TX', A: 'B side', B: 'A side' }[signalRole(src)] || channelTypeOf(src.type).short;
+    let dst;
+    if (target.chId) {
+        dst = project.channels.find(x => x.id === target.chId);
+        if (!dst || dst === src) return;
+        if (!isLoose(dst)) return toast(`${dst.aPort || dst.name} is already patched.`);
+        if (!signalFits(src, dst)) return toast(`${src.aPort} can't go to ${dst.aPort}: a TX goes to an RX, an A to a B, and both must be the same kind.`);
+    } else {
+        dst = project.channels.filter(x => x !== src && isLoose(x) && x.homeLoc === target.loc && signalFits(src, x)).sort(nat)[0];
+        if (!dst) return toast(`${locName(target.loc)} has no free ${want} for ${src.aPort}. Add signals there first.`);
+    }
+    const A = src.homeLoc, B = dst.homeLoc;
+    if (A === B) return toast(`${src.aPort} and ${dst.aPort} are both at ${locName(A)}.`);
+    const n = src.strands || 1;
+    const room = c => {
+        const taken = new Set((c.bad || []).map(Number));
+        Object.keys((result.usage || {})[c.id] || {}).forEach(k => taken.add(+k));
+        const pk = pickStrands(c.strands, n, taken); return pk && !pk.split;
+    };
+    const legs = [];
+    if (via && via.length) {
+        let at = A;
+        for (const id of via) {
+            const c = project.cables.find(x => x.id === id); if (!c) return;
+            const q = c.fromLoc === at ? c.toLoc : c.toLoc === at ? c.fromLoc : null;
+            if (!q) return toast(`${c.name || 'That fiber'} doesn't start at ${locName(at)}.`);
+            if (!room(c)) return toast(`${c.name || 'That fiber'} has no ${n} free strand${n > 1 ? 's' : ''} side by side.`);
+            legs.push({ p: at, q, c }); at = q;
+        }
+        if (at !== B) return toast(`The hops end at ${locName(at)}, not ${locName(B)}.`);
+    } else {
+        // shortest route over fibers with room: fewest hops, then fibers in the order they were made
+        const prev = new Map([[A, null]]), queue = [A];
+        while (queue.length && !prev.has(B)) {
+            const at = queue.shift();
+            for (const c of project.cables) {
+                const q = c.fromLoc === at ? c.toLoc : c.toLoc === at ? c.fromLoc : null;
+                if (!q || prev.has(q) || !room(c)) continue;
+                prev.set(q, { at, c }); queue.push(q);
+            }
+        }
+        if (!prev.has(B)) return toast(`No fiber with ${n} free strand${n > 1 ? 's' : ''} runs from ${locName(A)} to ${locName(B)}, directly or through barrels.`);
+        for (let q = B; prev.get(q); q = prev.get(q).at) legs.unshift({ p: prev.get(q).at, q, c: prev.get(q).c });
+    }
+    const sigA = patchSignal(src, 'a'), sigB = patchSignal(dst, 'a');
+    const made = legs.map((l, li) => {
+        const c = l.c, eP = c.fromLoc === l.p ? 'a' : 'b', eQ = eP === 'a' ? 'b' : 'a';
+        const ch = { id: uid(), type: src.type, strands: n, cableId: c.id, assigned: [], name: src.name || src.aPort || 'Signal',
+            flow: src.flow === 'a2b' ? (eP === 'a' ? 'a2b' : 'b2a') : src.flow === 'b2a' ? (eP === 'a' ? 'b2a' : 'a2b') : src.flow };
+        if (src.aSide) { ch[eP + 'Side'] = src.aSide; ch[eQ + 'Side'] = src.aSide === 'A' ? 'B' : 'A'; }
+        if (src.tag || dst.tag) ch.tag = src.tag || dst.tag;
+        if (li === 0) { ch[eP + 'Name'] = src.aName; ch[eP + 'Port'] = src.aPort; if (sigA) applyPatch(ch, { [eP === inputEnd(ch) ? 'patchIn' : 'patchOut']: sigA }); }
+        if (li === legs.length - 1) { ch[eQ + 'Name'] = dst.aName; ch[eQ + 'Port'] = dst.aPort; if (sigB) applyPatch(ch, { [eQ === inputEnd(ch) ? 'patchIn' : 'patchOut']: sigB }); }
+        return { ch, eP, eQ };
+    });
+    for (let li = 0; li + 1 < made.length; li++) {
+        made[li].ch[made[li].eQ + 'Join'] = made[li + 1].ch.id;
+        made[li + 1].ch[made[li + 1].eP + 'Join'] = made[li].ch.id;
+    }
+    for (const x of [src, dst]) project.channels.splice(project.channels.indexOf(x), 1);
+    project.channels.push(...made.map(x => x.ch));
+    toast(`${src.aPort} at ${locName(A)} → ${dst.aPort} at ${locName(B)} on ${legs.map(l => l.c.name || cableTitle(l.c)).join(' ⊂⊃ ')}.`);
+    changed();
+    return true;
+}
+
 function moveChannel(id, cableId, start) {
     const ch = project.channels.find(x => x.id === id);
     const c = project.cables.find(x => x.id === cableId);
@@ -869,6 +1041,11 @@ function moveChannel(id, cableId, start) {
     const busy = new Set(Object.entries(result.usage[c.id] || {}).filter(([, v]) => v !== id).map(([k]) => +k));
     const blocked = want.find(s => s > c.strands || bad.has(s) || busy.has(s));
     if (blocked) { toast(`${ch.name} needs ${n} free, good strand${n > 1 ? 's' : ''} from ${strandName(start, c)}; ${blocked > c.strands ? 'the fiber ends' : strandName(blocked, c) + ' is ' + (bad.has(blocked) ? 'bad' : 'taken')}.`); return; }
+    if (ch.homeLoc && !project.cables.some(x => x.id === ch.cableId)) {
+        if (c.fromLoc !== ch.homeLoc && c.toLoc !== ch.homeLoc) { toast(`${c.name || 'That fiber'} doesn't reach ${locName(ch.homeLoc)}.`); return; }
+        if (c.fromLoc !== ch.homeLoc) swapEnds(ch);
+    }
+    delete ch.homeLoc;
     ch.cableId = c.id; ch.assigned = want;
     toast(`${ch.name} moved to ${c.name} ${want.map(s => strandName(s, c)).join(', ')}.`);
     changed();
