@@ -40,7 +40,7 @@ export function planModel(project, result, pos, open) {
     const locs = (project.locations || []).map((l, i) => {
         const o = pos[zoneKey(l.id)] || {};
         return { id: l.id, name: l.name || '?', i, x: num(o.x) ?? PAD + i * ZONE_W, y: num(o.y) ?? 10,
-            w: Math.max(ZONE_MIN_W, num(o.w) ?? ZONE_W - 14), h: num(o.h), auto: num(o.h) == null };
+            w: Math.max(ZONE_MIN_W, num(o.w) ?? ZONE_W - 14), h: num(o.h), auto: num(o.h) == null, autoW: num(o.w) == null };
     });
     const locOf = new Map(locs.map(l => [l.id, l]));
     const cables = (project.cables || []).filter(c => locOf.has(c.fromLoc) && locOf.has(c.toLoc));
@@ -82,12 +82,15 @@ export function planModel(project, result, pos, open) {
         const rows = barrelRows.filter(r => r.loc === z.id);
         if (!rows.length) continue;
         let y = z.y + TOP, last = '';
-        const bw = Math.max(190, Math.min(250, z.w - 20));
+        // a barrel is as wide as its text; a location nobody has resized grows to hold it
+        const est = r => Math.max(190, Math.ceil(44 + (strandName(r.strand, r.cable).length + strandName(r.strand2, r.cable2).length) * 7 + 62));
+        if (z.autoW) z.w = Math.max(z.w, Math.max(...rows.map(est)) + 28);
         for (const r of rows) {
             const g = `${r.ch.id}|${r.other.id}`;
             if (last && g !== last) y += BAR_GAP;
             last = g;
-            barrels.push({ row: r, loc: z.id, x: z.x + (z.w - bw) / 2, y, w: bw, h: BAR_H });
+            const bw = est(r), key = `bar:${r.ch.id}|${r.le}|${r.strand}`, o = pos[key];
+            barrels.push({ key, row: r, loc: z.id, x: o && Number.isFinite(o.dx) ? z.x + o.dx : z.x + (z.w - bw) / 2, y: o && Number.isFinite(o.dy) ? z.y + o.dy : y, w: bw, h: BAR_H });
             y += BAR_H + 2;
         }
         stack.set(z.id, y + NODE_GAP);
@@ -260,7 +263,7 @@ export function renderPlan(root, ctx) {
         used.set(`${r.cable.id}|${cableEndOf(asg[r.ch.id], r.le)}|${r.strand}`, { ch: r.ch });
         used.set(`${r.cable2.id}|${cableEndOf(asg[r.other.id], r.ole)}|${r.strand2}`, { ch: r.other });
     }
-    const barrels = m.barrels.map(b => `<div class="pl-barrel${lit(b.row.ch.id) || lit(b.row.other.id) ? '' : ' dim'}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px" title="${esc(b.row.n)} · ${esc(b.row.type)}">
+    const barrels = m.barrels.map(b => `<div class="pl-barrel${lit(b.row.ch.id) || lit(b.row.other.id) ? '' : ' dim'}" data-barrel="${esc(b.key)}" style="left:${b.x}px;top:${b.y}px;width:${b.w}px;height:${b.h}px" title="Drag to move · ${esc(b.row.n)} · ${esc(b.row.type)}">
         <span class="bl">${esc(strandName(b.row.strand, b.row.cable))}</span><em>BARREL</em><span class="br">${esc(strandName(b.row.strand2, b.row.cable2))}</span></div>`).join('');
 
     const zones = m.locs.map(l => `<div class="pl-zone" data-zone="${esc(l.id)}" style="left:${l.x}px;top:${l.y}px;width:${l.w}px;height:${l.h}px">
@@ -372,16 +375,17 @@ function wire(root, ctx, m, pos) {
     const down = e => {
         if (e.button !== 0) return;
         const portEl = e.target.closest('.pl-port'), dotEl = e.target.closest('.pl-fd'), headEl = e.target.closest('.pl-head'), fibEl = e.target.closest('.pl-fbody');
-        const zheadEl = e.target.closest('.pl-zhead'), zsizeEl = e.target.closest('.pl-zsize');
+        const zheadEl = e.target.closest('.pl-zhead'), zsizeEl = e.target.closest('.pl-zsize'), barEl = e.target.closest('.pl-barrel');
         const at = el => { const r = el.getBoundingClientRect(); return rel({ clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }); };
         const base = { moved: false, sx: e.clientX, sy: e.clientY };
         if (portEl) drag = { ...base, kind: 'port', p: portById.get(portEl.dataset.port), from: at(portEl) };
         else if (dotEl) drag = { ...base, kind: 'dot', el: dotEl, cable: dotEl.dataset.cable, end: dotEl.dataset.end, s: +dotEl.dataset.s, from: at(dotEl), p: ownerOf(dotEl) };
         else if (headEl) { const n = nodeByKey.get(headEl.parentElement.dataset.node); drag = { ...base, kind: 'node', n, ox: n.x, oy: n.y }; }
+        else if (barEl) { const b = m.barrels.find(x => x.key === barEl.dataset.barrel); drag = { ...base, kind: 'barrel', b, ox: b.x, oy: b.y }; }
         else if (fibEl) { const f = fiberById.get(fibEl.parentElement.dataset.fiber); drag = { ...base, kind: 'fiber', f, ox: f.x, oy: f.y }; }
         else if (zheadEl || zsizeEl) {
             const z = zoneById.get((zheadEl || zsizeEl).parentElement.dataset.zone);
-            drag = { ...base, kind: zheadEl ? 'zone' : 'zsize', z, ox: z.x, oy: z.y, ow: z.w, oh: z.h, kids: m.nodes.filter(n => n.loc === z.id).map(n => ({ n, ox: n.x, oy: n.y })) };
+            drag = { ...base, kind: zheadEl ? 'zone' : 'zsize', z, ox: z.x, oy: z.y, ow: z.w, oh: z.h, kids: m.nodes.filter(n => n.loc === z.id).map(n => ({ n, ox: n.x, oy: n.y })), bkids: m.barrels.filter(b => b.loc === z.id).map(b => ({ b, ox: b.x, oy: b.y })) };
         }
         else return;
         e.preventDefault();
@@ -407,6 +411,19 @@ function wire(root, ctx, m, pos) {
                 const ne = canvas.querySelector(`[data-node="${CSS.escape(k.n.key)}"]`);
                 ne.style.left = `${k.n.x}px`; ne.style.top = `${k.n.y}px`;
             }
+            for (const k of drag.bkids) {
+                k.b.x = k.ox + (z.x - drag.ox); k.b.y = k.oy + (z.y - drag.oy);
+                const be = canvas.querySelector(`[data-barrel="${CSS.escape(k.b.key)}"]`);
+                be.style.left = `${k.b.x}px`; be.style.top = `${k.b.y}px`;
+            }
+            return;
+        }
+        if (drag.kind === 'barrel') {
+            canvas.classList.add('pl-moving');
+            const b = drag.b;
+            b.x = Math.max(0, drag.ox + (e.clientX - drag.sx) / zoom); b.y = Math.max(0, drag.oy + (e.clientY - drag.sy) / zoom);
+            const el = canvas.querySelector(`[data-barrel="${CSS.escape(b.key)}"]`);
+            el.style.left = `${b.x}px`; el.style.top = `${b.y}px`;
             return;
         }
         if (drag.kind === 'node' || drag.kind === 'fiber') {
@@ -453,6 +470,10 @@ function wire(root, ctx, m, pos) {
             }
             return;
         }
+        if (d.kind === 'barrel') {
+            if (d.moved) { const z = zoneById.get(d.b.loc); pos[d.b.key] = { dx: Math.round(d.b.x - z.x), dy: Math.round(d.b.y - z.y) }; savePos(project, pos); hooks.redraw(); }
+            return;
+        }
         if (d.kind === 'node' || d.kind === 'fiber') {
             const it = d.n || d.f, key = d.n ? d.n.key : fiberKey(d.f.cable.id);
             if (d.moved) {
@@ -469,7 +490,7 @@ function wire(root, ctx, m, pos) {
         if (!d.moved) {                       // a click
             if (d.kind === 'port') return hooks.strands(d.p.ch.id, e.clientX, e.clientY, d.p.cable.id);
             if (d.p) return hooks.strands(d.p.ch.id, e.clientX, e.clientY, d.cable);
-            return hooks.addSignal({ cableId: d.cable });
+            return;                           // a plain click on a free strand does nothing: drag it out to add a signal
         }
         const p = d.p;                                    // the device end that is being moved
         if (hitDot && p) return put(p, hitDot.dataset.cable, hitDot.dataset.end, +hitDot.dataset.s);
