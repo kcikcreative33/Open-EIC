@@ -21,10 +21,11 @@
 // strand; double-click a fiber for its actions, a device to edit it.
 import { esc, patchSignal, strandSwatch, strandName, cableTitle, endLocation, cableEndOf, channelTypeOf, endPatched, pickStrands, lengthText, MODES , signalFits } from './shared.js';
 
-export const ZONE_W = 360, NODE_W = 236, HEAD_H = 34, ROW_H = 27, NODE_GAP = 22;
-export const ZONE_HEAD = 40, TOP = 56, PAD = 24, ZONE_MIN_W = 220, ZONE_MIN_H = 150;
-export const BAR_H = 32, BAR_GAP = 8;
-export const FW = 170, F_PAD = 14, F_ROW = 15, F_MINH = 104, F_GAP = 30;
+// sized for text half again as big as the sheets' (Jared, 2026-12-20)
+export const ZONE_W = 440, NODE_W = 340, HEAD_H = 46, ROW_H = 36, NODE_GAP = 26;
+export const ZONE_HEAD = 52, TOP = 70, PAD = 24, ZONE_MIN_W = 300, ZONE_MIN_H = 190;
+export const BAR_H = 44, BAR_GAP = 10;
+export const FW = 250, F_PAD = 18, F_ROW = 20, F_MINH = 150, F_GAP = 36;
 
 const tone = s => { const k = (s - 1) % 12; return k === 7 ? 'k' : k === 5 ? 'w' : ''; };   // black and white strands need an outline
 const nodeKey = (loc, name) => `${loc}|${name}`;
@@ -92,7 +93,7 @@ export function planModel(project, result, pos, open) {
         if (!rows.length) continue;
         let y = z.y + TOP, last = '';
         // a barrel is as wide as its text; a location nobody has resized grows to hold it
-        const est = r => Math.max(190, Math.ceil(44 + (strandName(r.strand, r.cable).length + strandName(r.strand2, r.cable2).length) * 7 + 62));
+        const est = r => Math.max(270, Math.ceil(64 + (strandName(r.strand, r.cable).length + strandName(r.strand2, r.cable2).length) * 10.5 + 92));
         if (z.autoW) z.w = Math.max(z.w, Math.max(...rows.map(est)) + 28);
         for (const r of rows) {
             const g = `${r.ch.id}|${r.other.id}`;
@@ -158,7 +159,7 @@ export function planModel(project, result, pos, open) {
         const a = locOf.get(c.fromLoc), b = locOf.get(c.toLoc);
         // the box is tall enough for all its text: a long name wraps onto more lines
         const nl = (t, cpl) => Math.max(1, Math.ceil((String(t || '').length + 3) / cpl));
-        const textH = 36 + nl(c.name || 'Fiber', 17) * 15 + (nl(a.name, 22) + nl(b.name, 22)) * 13 + 12 + nl(cableTitle(c), 22) * 15 + 3 * 14;
+        const textH = 50 + nl(c.name || 'Fiber', 15) * 23 + (nl(a.name, 19) + nl(b.name, 19)) * 20 + 18 + nl(cableTitle(c), 17) * 22 + 3 * 21;
         const h = Math.max(F_MINH, F_PAD * 2 + shown.length * F_ROW + 6, textH);
         const mid = (a.x + a.w / 2 + b.x + b.w / 2) / 2 - FW / 2;
         const k = Math.round(mid / 20);
@@ -324,7 +325,7 @@ export function renderPlan(root, ctx) {
     const nodes = m.nodes.map(n => `<div class="pl-node${sel && sel.kind === 'node' && sel.id === n.key ? ' sel' : ''}${ms(n.key)}" data-node="${esc(n.key)}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px">
         <div class="pl-head" title="Drag to move · double-click to edit the device">${esc(n.name)}</div>
         ${n.ports.map(p => `<div data-prow="${esc(p.id)}" class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H - 3}px"><span class="pl-lab">${esc(p.label)}</span>${p.ch.tag ? `<b class="pl-gs">${esc(p.ch.tag)}</b>` : ''}<button type="button" class="pl-sg${patchSignal(p.ch, p.le) ? ' has' : ''}" title="${p.le === 'a' ? '' : ''}Type the signal here, the same one the paperwork shows">${patchSignal(p.ch, p.le) ? esc(patchSignal(p.ch, p.le)) : '+'}</button><i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
-        ${n.ports.flatMap(p => Array.from({ length: p.rows }, (_, i) => [p, i])).map(([p, i]) => `<b class="pl-port ${p.side}${p.strands.length ? ' on' : ''}${endPatched(p.ch, p.le) ? ' done' : ''}${lit(p.ch.id) ? '' : ' dim'}" data-port="${esc(p.id)}" style="top:${p.y + i * ROW_H - n.y - 5}px" title="${esc(p.ch.name || '')} — drag onto a fiber"></b>`).join('')}
+        ${n.ports.flatMap(p => Array.from({ length: p.rows }, (_, i) => [p, i])).map(([p, i]) => `<b class="pl-port ${p.side}${p.strands.length ? ' on' : ''}${endPatched(p.ch, p.le) ? ' done' : ''}${lit(p.ch.id) ? '' : ' dim'}" data-port="${esc(p.id)}" style="top:${p.y + i * ROW_H - n.y - 7}px" title="${esc(p.ch.name || '')} — drag onto a fiber"></b>`).join('')}
     </div>`).join('');
 
     const fibers = m.fibers.map(f => {
@@ -334,7 +335,7 @@ export function renderPlan(root, ctx) {
             const u = used.get(`${c.id}|${e}|${s}`), bad = (c.bad || []).map(Number).includes(s);
             const cls = bad ? 'bad' : u ? 'used' : 'free';
             const dim = u && !lit(u.ch.id) ? ' dim' : '';
-            return `<i class="pl-fd ${e} ${cls}${dim}" data-cable="${esc(c.id)}" data-end="${e}" data-s="${s}" style="top:${F_PAD + k * F_ROW + F_ROW / 2 - 4}px;--c:${strandSwatch(s, c).base}" title="${esc(strandName(s, c))}${u ? ` · ${esc(u.ch.name || '')}` : bad ? ' · bad' : ' · free'}"></i>`;
+            return `<i class="pl-fd ${e} ${cls}${dim}" data-cable="${esc(c.id)}" data-end="${e}" data-s="${s}" style="top:${F_PAD + k * F_ROW + F_ROW / 2 - 6}px;--c:${strandSwatch(s, c).base}" title="${esc(strandName(s, c))}${u ? ` · ${esc(u.ch.name || '')}` : bad ? ' · bad' : ' · free'}"></i><span class="pl-fn ${e}${dim}" style="top:${F_PAD + k * F_ROW + F_ROW / 2 - 7}px">${s}</span>`;
         }).join('')).join('');
         const dimF = litCh && sel.kind === 'fiber' && sel.id !== c.id ? ' dim' : '';
         return `<div class="pl-fiber${sel && sel.kind === 'fiber' && sel.id === c.id ? ' sel' : ''}${dimF}${ms(fiberKey(c.id))}" data-fiber="${esc(c.id)}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px">

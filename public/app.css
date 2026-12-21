@@ -679,3 +679,23 @@ small.nm { color:#0b5d2a; font-weight:700; margin-left:.35em; font-size:.85em; }
 .pl-routebar span { display:block; font-size:11.5px; opacity:.9; margin-top:2px; }
 .pl-port.pl-no { background:#c8102e !important; box-shadow:0 0 0 3px rgba(200,16,46,.45); }
 .pl-port.pl-ok { box-shadow:0 0 0 3px rgba(76,212,124,.7); }
+
+/* the node view's text, half again as big (Jared, 2026-12-20) */
+.pl-zhead { height:52px; padding-top:12px; font-size:22px; }
+.pl-head { height:46px; line-height:42px; font-size:22px; }
+.pl-row { font-size:18px; padding:0 10px; }
+.pl-sig { font-size:15px; }
+.pl-gs { font-size:16px; max-width:140px; }
+.pl-sg, .pl-sg-in, .pl-lab-in { font-size:18px; max-width:170px; }
+.pl-sg:not(.has) { font-size:22px; width:24px; height:24px; }
+.pl-port { width:14px; height:14px; } .pl-port.r { right:-9px; } .pl-port.l { left:-9px; }
+.pl-fbody { padding:10px 30px; }
+.pl-fbody b { font-size:19.5px; } .pl-fbody small { font-size:16px; } .pl-fbody .arr { font-size:16px; }
+.pl-fbody u { font-size:18px; } .pl-fbody em { font-size:16px; }
+.pl-fd { width:13px; height:13px; } .pl-fd.a { left:-8px; } .pl-fd.b { right:-8px; }
+.pl-fn { position:absolute; z-index:2; font-size:13px; line-height:14px; font-weight:800; color:#555; pointer-events:none; font-variant-numeric:tabular-nums; }
+.pl-fn.a { left:9px; } .pl-fn.b { right:9px; } .pl-fn.dim { opacity:.25; }
+.pl-spare { font-size:16px; padding:2px 14px; border-radius:14px; }
+.pl-barrel { font-size:16.5px; border-radius:20px; } .pl-barrel em { font-size:13.5px; }
+.pl-zadd { font-size:15px; top:8px; }
+.pl-empty { font-size:22px; }
