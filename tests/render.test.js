@@ -11,7 +11,7 @@ import { renderDiagram } from '../public/render.js';
 const SHOWS = JSON.parse(fs.readFileSync(new URL('./fixtures.json', import.meta.url), 'utf8'));
 const show = key => structuredClone({ ...SHOWS[key] });
 const draw = p => renderDiagram(p, autoAssign(p));
-const sheets = html => (html.match(/<section class="sheet">/g) || []).length;
+const sheets = html => (html.match(/<section class="sheet"/g) || []).length;
 
 test('short breakouts from one H9 to three CVTs share one sheet', () => {
     const html = draw(show('a'));
@@ -46,4 +46,15 @@ test('paperwork calls a camera HUT a SHED', () => {
     const html = draw(p);
     assert.ok(html.includes('SHED 1'));
     assert.ok(!/\bHUT\b/.test(html.replace(/HUT-CP/g, '')));
+});
+
+test('paper: a bigger sheet keeps the type its size on paper and holds more strands', () => {
+    // an empty 48-strand fiber shows every strand: two Letter sheets, one ARCH C
+    const p = { id: 'x', locations: [{ id: 'a', name: 'Truck' }, { id: 'b', name: 'Stage' }],
+        cables: [{ id: 'c', name: 'TAC 48', kind: 'tac', strands: 48, fromLoc: 'a', toLoc: 'b' }], channels: [] };
+    assert.equal(sheets(draw(p)), 2);
+    p.sheetSize = 'archc';
+    const html = draw(p);
+    assert.equal(sheets(html), 1);
+    assert.match(html, /data-paper="archc" style="--k:0.45833;aspect-ratio:24 \/ 18"/);
 });

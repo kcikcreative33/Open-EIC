@@ -112,6 +112,9 @@ unchanged: **VIEW PAPERWORK** (top right, beside PRINT / PDF) switches to it, an
 - Left panel: **+ ADD FIBER** (TAC 4 / 8 / 12 / 24), Add signal, Locations,
   Fibers, Show info, Undo / Redo, Reset layout. The drawing uses the same paper
   style as the sheets: white device boxes, grey port pills, cable pills, black lines.
+- **Paper size** (Show info): Letter, Tabloid 17 × 11, ARCH C 24 × 18, ARCH D 36 × 24, A4 or A3,
+  the sizes LED Raster Designer offers. Type prints the same size on every sheet, so a bigger
+  sheet holds more: more strands to a diagram sheet and more fibers to a strand map page.
 - **LOOK** (left panel) flips between the dark canvas with strand-coloured wires
   (the default) and the white paper look of the sheets with black wires.
 - **Barrels** that join one fiber's strand to another's show inside their location as BARREL pills, the incoming strand on the left and the outgoing one on the right, with the strand-coloured wires passing through.

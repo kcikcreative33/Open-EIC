@@ -5,7 +5,7 @@
 import { flowOf, strandColorWords,
     strandName, swatchHTML, strandsAtEnd, strandRole, cableTitle, cableTypeLine,
     connectorText, lengthText, MODES, channelTypeOf, linkEndAtCableEnd, esc as escRaw, shedWord, converterText, patchSignal, endPatched,
-    barrelNames, throughEnd, inputEnd,
+    barrelNames, throughEnd, inputEnd, sheetOf,
 } from './shared.js';
 // Everything on paper goes through here, so a HUT always prints as a SHED.
 const esc = s => escRaw(shedWord(s));
@@ -41,7 +41,8 @@ function titleBlock(project, title, number, kind = 'Fiber') {
 }
 
 function sheet(project, title, number, body, kind) {
-    return `<section class="sheet">${titleBlock(project, title, number, kind)}<div class="sheet-main">${body}
+    const z = sheetOf(project);
+    return `<section class="sheet" data-paper="${z.key}" style="--k:${z.k.toFixed(5)};aspect-ratio:${z.w} / ${z.h}">${titleBlock(project, title, number, kind)}<div class="sheet-main">${body}
         <div class="rev">${esc(project.revision ? `rev ${project.revision}` : "")}</div></div></section>`;
 }
 
@@ -154,12 +155,12 @@ function sections(project, result, opts = {}) {
     }
     // Breakouts: short fibers (12 strands or fewer) fanning out from one
     // device to several places share a sheet, the device on the left.
-    const merged = breakouts(out, L);
+    const merged = breakouts(out, L, sheetOf(project).per, sheetOf(project).cap);
     out.length = 0; out.push(...merged);
     // A sheet holds 24 strands at most, one TAC 24's worth: a bigger fiber
     // goes on over more sheets, 1-24, 25-48..., and small fibers between the
     // same two places share a sheet while they fit.
-    const PER = 24;
+    const Z = sheetOf(project), PER = Z.per, CAP = Z.cap;
     const pages = [];
     for (const sec of out) {
         const blocks = [];
@@ -173,8 +174,8 @@ function sections(project, result, opts = {}) {
         const groups = [];
         for (const b of blocks) {
             const g = groups[groups.length - 1];
-            if (g && g.u + unitOf(L.cable[b.cab]) <= 1.0001 && g.blocks.every(x => x.cab !== b.cab)) { g.blocks.push(b); g.n += size(b); g.u += unitOf(L.cable[b.cab]); }
-            else groups.push({ blocks: [b], n: size(b), u: unitOf(L.cable[b.cab]) });
+            if (g && g.u + unitOf(L.cable[b.cab], PER) <= CAP + 0.0001 && g.blocks.every(x => x.cab !== b.cab)) { g.blocks.push(b); g.n += size(b); g.u += unitOf(L.cable[b.cab], PER); }
+            else groups.push({ blocks: [b], n: size(b), u: unitOf(L.cable[b.cab], PER) });
         }
         groups.forEach((g, i) => {
             const one = g.blocks.length === 1 && L.cable[g.blocks[0].cab] && L.cable[g.blocks[0].cab].strands > PER;
@@ -189,12 +190,12 @@ function sections(project, result, opts = {}) {
 // How much of a sheet a fiber takes: one 24 fills it, two 12s, three 8s, four
 // 6s or eight 4s do (a size between is rounded up to the next). Fibers bigger
 // than 24 fill whole sheets.
-const unitOf = c => { const s = (c && c.strands) || 24; return s <= 4 ? 1 / 8 : s <= 6 ? 1 / 4 : s <= 8 ? 1 / 3 : s <= 12 ? 1 / 2 : 1; };
-const unitsOf = (sec, L) => [...new Set(sec.rows.map(r => r.asg.cableId))].reduce((n, id) => n + unitOf(L.cable[id]), 0);
+const unitOf = (c, per = 24) => { const s = (c && c.strands) || 24; return s <= 4 ? 1 / 8 : s <= 6 ? 1 / 4 : s <= 8 ? 1 / 3 : s <= 12 ? 1 / 2 : s <= 24 ? 1 : Math.min(s, per) / 24; };
+const unitsOf = (sec, L, per) => [...new Set(sec.rows.map(r => r.asg.cableId))].reduce((n, id) => n + unitOf(L.cable[id], per), 0);
 // Fibers that start at the same location share a sheet while they fit.
-function breakouts(secs, L) {
+function breakouts(secs, L, per = 24, cap = 1) {
     const hubsOf = sec => {
-        if (unitsOf(sec, L) >= 1) return [];
+        if (unitsOf(sec, L, per) >= cap) return [];
         return [{ side: 'l', key: sec.left }, { side: 'r', key: sec.right }];
     };
     const count = new Map();
@@ -207,7 +208,7 @@ function breakouts(secs, L) {
         const s2 = hub.side === 'l' ? sec : { left: sec.right, right: sec.left,
             rows: sec.rows.map(r => ({ ...r, leftEnd: r.rightEnd, rightEnd: r.leftEnd, ld: r.rd, rd: r.ld })) };
         let g = open.get(hub.key);
-        if (!g || unitsOf(g, L) + unitsOf(s2, L) > 1.0001) {
+        if (!g || unitsOf(g, L, per) + unitsOf(s2, L, per) > cap + 0.0001) {
             g = { left: s2.left, right: s2.right, rights: [], rows: [], breakout: true };
             open.set(hub.key, g); out.push(g);
         }
@@ -343,7 +344,7 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
     // over as many pages as it needs. Each page's type is sized so its rows
     // fit inside the border.
     const pages = []; // [{ blocks: [{ html, rows }] }]
-    const PER_PAGE = 24;
+    const Z = sheetOf(project), PER_PAGE = Z.per;
     for (const c of cables) {
         const an = (L.loc[c.fromLoc] || {}).name || '?', bn = (L.loc[c.toLoc] || {}).name || '?';
         const bad = new Set((c.bad || []).map(Number));
@@ -451,17 +452,21 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
     }
     // The pull list shares the last page when there is room, or takes its own.
     const pullRows = pulls.size + convs.size + 3;
-    const last = pages[pages.length - 1];
     const fill = pg => pg.blocks.reduce((n, x) => n + x.rows, 0);
-    if (last && fill(last) + pullRows <= 30) last.blocks.push({ html: pull, rows: pullRows });
+    // a taller sheet takes several fibers to a page (Letter keeps one a page, as it always has)
+    if (Z.tall > 1) for (let i = 0; i + 1 < pages.length;) {
+        if (fill(pages[i]) + fill(pages[i + 1]) <= 30 * Z.tall) pages[i].blocks.push(...pages.splice(i + 1, 1)[0].blocks); else i++;
+    }
+    const last = pages[pages.length - 1];
+    if (last && fill(last) + pullRows <= 30 * Z.tall) last.blocks.push({ html: pull, rows: pullRows });
     else pages.push({ blocks: [{ html: pull, rows: pullRows }] });
     const first = Math.max(1, sections(project, result).length) + 1;
     // About 25 rows at 1.3cqw fill the drawing area; more rows, smaller type.
     return pages.map((pg, i) => {
-        const fs = Math.min(1.3, 33 / Math.max(1, fill(pg)));
-        const note = editable && i === 0 ? `<p class="caption noprint" style="margin:0 0 .6cqw">Every strand is listed so you can click one to mark it bad or good. Printed, spare runs collapse to one line.</p>` : '';
+        const fs = Math.min(1.3, 33 * Z.tall / Math.max(1, fill(pg)));
+        const note = editable && i === 0 ? `<p class="caption noprint" style="margin:0 0 calc(.6 * var(--cq))">Every strand is listed so you can click one to mark it bad or good. Printed, spare runs collapse to one line.</p>` : '';
         return sheet(project, 'Strand map', `${project.sheetPrefix || ''}${first + i}`,
-            `${note}<div class="map-page" style="--fs:${fs.toFixed(3)}cqw">${pg.blocks.map(x => x.html).join('')}</div>`);
+            `${note}<div class="map-page" style="--fs:calc(${fs.toFixed(3)} * var(--cq))">${pg.blocks.map(x => x.html).join('')}</div>`);
     }).join('');
 }
 
@@ -507,9 +512,10 @@ export function drawFans(root) {
         const tb = sheet.querySelector('.tb');
         const below = [...main.children].filter(x => x !== dg && x.classList.contains('callout'))
             .reduce((n, x) => n + x.offsetHeight + parseFloat(getComputedStyle(x).marginTop), 0);
-        const roomH = sheet.clientWidth * 8.5 / 11 - parseFloat(sc.paddingTop) - parseFloat(sc.paddingBottom)
+        const aspect = sheet.clientHeight / sheet.clientWidth;
+        const roomH = sheet.clientWidth * aspect - parseFloat(sc.paddingTop) - parseFloat(sc.paddingBottom)
             - (tb ? tb.offsetHeight : 0) - parseFloat(ps.paddingTop) - parseFloat(ps.paddingBottom) - below
-            - sheet.clientWidth * 8.5 / 11 * 0.08; // a strip at the bottom is kept for notes
+            - sheet.clientWidth * aspect * 0.08 * (+getComputedStyle(sheet).getPropertyValue('--k') || 1); // a strip at the bottom is kept for notes
         dg.style.width = 'max-content';
         // tracks can run past the grid's own box, so take the wider of the two
         const natural = Math.max(dg.getBoundingClientRect().width, dg.scrollWidth);

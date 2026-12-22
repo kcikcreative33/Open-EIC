@@ -1,6 +1,6 @@
 // Open EIC - the editor.
 import {
-    applyPatch, inputEnd, endPatched, patchKey, joinedEnd, patchSignal, pickStrands, signalFits, signalRole,
+    applyPatch, inputEnd, endPatched, patchKey, joinedEnd, SHEET_SIZES, sheetOf, patchSignal, pickStrands, signalFits, signalRole,
     CABLE_KINDS, CONNECTORS, MODES, GRADES, CHANNEL_TYPES, FLOWS, kindOf, channelTypeOf,
     autoAssign, migrateToChannels, connectorAt, endLocation, strandName, swatchHTML, cableTitle, connectorText, esc, emptyProject,
 } from './shared.js';
@@ -647,9 +647,11 @@ function showInfoForm() {
         ['designer', 'Designer'], ['projectManager', 'Project manager'], ['drafter', 'Drafter'], ['engineer', 'Engineer'], ['revision', 'Revision, e.g. 1.1'],
         ['sheetPrefix', 'Sheet number prefix, e.g. 3.'], ['notes', 'Notes']];
     const html = fields.map(([k, label]) => `<label class="f${k === 'name' || k === 'notes' ? ' full' : ''}"><span>${label}</span><input type="text" name="${k}" value="${esc(p[k] || '')}"></label>`).join('')
+        + `<label class="f"><span>Paper</span><select name="sheetSize">${Object.entries(SHEET_SIZES).map(([k, z]) => `<option value="${k}"${sheetOf(p).key === k ? ' selected' : ''}>${esc(z.name)}</option>`).join('')}</select></label>`
         + (p.locations.length || p.cables.length ? '' : '<div class="full"><button type="button" class="btn btn-sm" id="si-demo">Fill with a demo show</button></div>');
     openModal('Show info', html, root => {
         for (const [k] of fields) p[k] = val(root, k);
+        p.sheetSize = root.querySelector('[name=sheetSize]').value;
         if (!p.name) p.name = 'Untitled show';
         changed();
     }, root => { const d = root.querySelector('#si-demo'); if (d) d.onclick = () => { closeModal(); fillDemo(); }; });
@@ -1523,7 +1525,15 @@ $('#side').addEventListener('click', e => {
 });
 let markTimer = null;
 $('#view').addEventListener('scroll', () => { if (markTimer) return; markTimer = requestAnimationFrame(() => { markTimer = null; markSheet(); }); }, { passive: true });
-$('#btn-print').onclick = () => window.print();
+// print on the show's paper: the page size and the sheet's size in inches
+function paperStyle() {
+    const z = sheetOf(project);
+    let st = document.getElementById('paper-size');
+    if (!st) { st = document.createElement('style'); st.id = 'paper-size'; document.head.appendChild(st); }
+    st.textContent = `@media print { @page { size: ${z.w}in ${z.h}in; margin: 0; } .sheet { width: ${z.w}in !important; height: ${z.h}in !important; } }`;
+}
+window.addEventListener('beforeprint', paperStyle);
+$('#btn-print').onclick = () => { paperStyle(); window.print(); };
 $('#btn-plan').onclick = () => showTab('plan');
 $('#btn-paper').onclick = () => showTab('diagram');
 // Printing draws every sheet, the strand maps in their printed form.

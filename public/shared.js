@@ -568,3 +568,22 @@ export function shedWord(s) {
     return String(s ?? '').replace(/\b(HUT|Hut|hut)(S|s)?\b(?!-)/g, (m, w, pl) =>
         (w === 'HUT' ? 'SHED' : w === 'Hut' ? 'Shed' : 'shed') + (pl ? (w === 'HUT' ? 'S' : 's') : ''));
 }
+
+// Paper the sheets print on: the sizes LED Raster Designer's binder offers.
+// As there, type keeps its size on paper whatever the sheet, so a bigger
+// sheet holds more: more strand rows to a diagram sheet (whole dozens) and
+// more fibers to a page. Letter is what Open EIC has always printed.
+export const SHEET_SIZES = {
+    letter:  { name: 'Letter 11 × 8.5',  w: 11,    h: 8.5 },
+    tabloid: { name: 'Tabloid 17 × 11',  w: 17,    h: 11 },
+    archc:   { name: 'ARCH C 24 × 18',   w: 24,    h: 18 },
+    archd:   { name: 'ARCH D 36 × 24',   w: 36,    h: 24 },
+    a4:      { name: 'A4 11.69 × 8.27',  w: 11.69, h: 8.27 },
+    a3:      { name: 'A3 16.54 × 11.69', w: 16.54, h: 11.69 },
+};
+export function sheetOf(project) {
+    const key = SHEET_SIZES[project && project.sheetSize] ? project.sheetSize : 'letter';
+    const z = SHEET_SIZES[key], tall = Math.max(1, z.h / 8.5);
+    // a Letter sheet holds 24 strand rows; a taller sheet holds more, in dozens
+    return { key, ...z, k: 11 / z.w, tall, per: Math.max(24, Math.floor(24 * tall / 12) * 12), cap: tall };
+}
