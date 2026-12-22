@@ -368,6 +368,28 @@ async function handle(req, res) {
     }
     // What people do in the browser - undo, redo, errors - for the activity log,
     // logged against whoever is signed in (crew or admin). Short entries only.
+    // Event chat: one running conversation per show, for whoever is signed in to
+    // edit it. Kept beside the show (data/chat/<show>.jsonl), newest 300 sent.
+    const cm = p.match(/^\/api\/projects\/([^/]+)\/chat$/);
+    if (cm && ID_RE.test(cm[1])) {
+        if (!fs.existsSync(fileOf(cm[1]))) return send(res, 404, { error: 'no such show' });
+        const dir = path.join(DATA, 'chat'), file = path.join(dir, `${cm[1]}.jsonl`);
+        if (req.method === 'GET') {
+            let lines = [];
+            try { lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-300); } catch { /* none yet */ }
+            return send(res, 200, lines.map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean));
+        }
+        if (req.method === 'POST') {
+            const body = await readBody(req, 8192);
+            const text = String(body.text || '').trim().slice(0, 1000);
+            if (!text) return send(res, 400, { error: 'Type a message.' });
+            const msg = { t: new Date().toISOString(), name: sess ? sess.name : 'local', role: sess ? sess.role : null, text };
+            fs.mkdirSync(dir, { recursive: true });
+            fs.appendFileSync(file, JSON.stringify(msg) + '\n');
+            broadcast({ type: 'chat', id: cm[1], msg });
+            return send(res, 200, msg);
+        }
+    }
     if (p === '/api/client-log' && req.method === 'POST') {
         const body = await readBody(req, 8192);
         const type = String(body.type || '').replace(/[^a-z0-9.\-]/gi, '').slice(0, 40);

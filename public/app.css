@@ -748,3 +748,22 @@ small.nm { color:#0b5d2a; font-weight:700; margin-left:.35em; font-size:.85em; }
 #who .who-list div i { width:9px; height:9px; border-radius:50%; background:#2fbf5b; flex:0 0 auto; }
 #who .who-list div b { font-weight:600; flex:1; white-space:nowrap; }
 #who .who-list div em { font-style:normal; color:#777; font-size:12px; }
+
+/* event chat: a panel down the right edge */
+#btn-chat { margin-left:8px; } #btn-chat .chat-n { display:inline-block; min-width:16px; padding:0 4px; border-radius:9px; background:#e22330; color:#fff; font-size:10.5px; text-align:center; }
+#chat { display:none; position:fixed; top:38px; right:0; bottom:0; width:340px; max-width:92vw; z-index:70; flex-direction:column; background:#1d2233; color:#e8eaf2; border-left:1px solid #3a4160; box-shadow:-10px 0 30px rgba(0,0,0,.45); }
+body.chat-open #chat { display:flex; }
+#chat header { display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid #333a57; } #chat header b { font-size:14px; }
+#chat-show { flex:1; color:#9aa3c2; font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#chat-x { background:none; border:1px solid #454d70; color:#cfd4ea; border-radius:6px; width:26px; height:26px; cursor:pointer; }
+#chat-list { flex:1; overflow-y:auto; padding:10px 12px; display:flex; flex-direction:column; gap:8px; }
+.chat-empty { margin:auto; color:#9aa3c2; font-size:13px; text-align:center; }
+.chat-day { align-self:center; color:#8891b0; font-size:10.5px; letter-spacing:.1em; text-transform:uppercase; margin:4px 0; }
+.chat-m { align-self:flex-start; max-width:88%; background:#2a3150; border-radius:10px; padding:6px 10px 8px; }
+.chat-m.mine { align-self:flex-end; background:#2f5d3d; }
+.chat-who { font-size:11px; color:#aab3d4; } .chat-who b { color:#fff; } .chat-who em { font-style:normal; opacity:.7; } .chat-who span { opacity:.7; margin-left:4px; }
+.chat-t { font-size:14px; line-height:1.35; white-space:pre-wrap; overflow-wrap:anywhere; }
+#chat-form { display:flex; gap:6px; padding:10px 12px 14px; border-top:1px solid #333a57; }
+#chat-in { flex:1; min-width:0; padding:9px 12px; font:inherit; font-size:14px; color:#fff; background:#141829; border:1px solid #454d70; border-radius:18px; }
+#chat-in:focus { outline:none; border-color:#7aa2ff; }
+@media print { #chat, #btn-chat { display:none !important; } }

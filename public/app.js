@@ -184,6 +184,7 @@ async function openProject(id) {
     for (const ch of project.channels || []) if (ch.patched) applyPatch(ch, {});
     recompute();
     resetHistory();
+    chatLoad();
     renderAll();
     saveState();
     if (migrated) { save(); toast('This show was converted to channels: each link is now a channel on its fiber.'); }
@@ -1790,6 +1791,58 @@ function showWho(who) {
     const b = el.querySelector('button.who');
     if (b) b.onclick = e => { e.stopPropagation(); el.classList.toggle('open'); };
 }
+// ---- event chat: one conversation per show, in a panel down the right ------------
+let chatMsgs = [], chatFor = '', chatUnread = 0;
+const chatOpen = () => document.body.classList.contains('chat-open');
+function chatButton() {
+    let b = $('#btn-chat');
+    if (!b) {
+        b = document.createElement('button'); b.id = 'btn-chat'; b.className = 'btn btn-sm'; b.title = 'Event chat for this show';
+        ($('#who') || $('#btn-patch')).after(b);
+        b.onclick = () => { document.body.classList.toggle('chat-open'); if (chatOpen()) { chatUnread = 0; chatDraw(); const i = $('#chat-in'); if (i) i.focus(); } chatButton(); };
+    }
+    b.innerHTML = `💬 Chat${chatUnread ? ` <b class="chat-n">${chatUnread}</b>` : ''}`;
+}
+function chatDraw() {
+    let el = $('#chat');
+    if (!el) {
+        el = document.createElement('aside'); el.id = 'chat'; el.className = 'noprint';
+        el.innerHTML = `<header><b>Event chat</b><span id="chat-show"></span><button type="button" id="chat-x" title="Close">✕</button></header>
+            <div id="chat-list"></div>
+            <form id="chat-form"><input id="chat-in" type="text" maxlength="1000" placeholder="Message the crew…" autocomplete="off"><button type="submit" class="btn btn-sm">Send</button></form>`;
+        document.body.appendChild(el);
+        el.querySelector('#chat-x').onclick = () => $('#btn-chat').click();
+        el.addEventListener('keydown', e => e.stopPropagation());          // typing here is never a shortcut
+        el.querySelector('#chat-form').onsubmit = async e => {
+            e.preventDefault();
+            const inp = $('#chat-in'), text = inp.value.trim();
+            if (!text || !project) return;
+            inp.value = '';
+            try { await api('POST', `/api/projects/${project.id}/chat`, { text }); } catch (err) { inp.value = text; toast(`Not sent: ${err.message}`); }
+        };
+    }
+    $('#chat-show').textContent = project ? project.name || '' : '';
+    const day = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+    const time = t => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    let last = '';
+    $('#chat-list').innerHTML = chatMsgs.length ? chatMsgs.map(m => {
+        const d = day(m.t), head = d !== last ? `<div class="chat-day">${esc(d)}</div>` : ''; last = d;
+        const mine = me ? (m.name === me && m.role === myRole) : m.name === 'local';
+        return `${head}<div class="chat-m${mine ? ' mine' : ''}"><div class="chat-who"><b>${esc(m.name || '?')}</b>${m.role ? ` <em>${esc(m.role)}</em>` : ''} <span>${esc(time(m.t))}</span></div><div class="chat-t">${esc(m.text)}</div></div>`;
+    }).join('') : '<div class="chat-empty">No messages yet. Say hello.</div>';
+    const l = $('#chat-list'); l.scrollTop = l.scrollHeight;
+}
+async function chatLoad() {
+    if (!project || location.pathname.startsWith('/tutorial')) return;
+    chatFor = project.id; chatUnread = 0;
+    try { chatMsgs = await api('GET', `/api/projects/${project.id}/chat`); } catch { chatMsgs = []; }
+    chatButton(); if (chatOpen()) chatDraw();
+}
+function chatGot(msg) {
+    if (!msg || chatFor !== project.id) return;
+    chatMsgs.push(msg);
+    if (chatOpen()) chatDraw(); else { chatUnread += 1; chatButton(); }
+}
 let live = false, phoneBase = location.origin;
 // the signed-in name, for 'patched by'
 let me = '', myRole = '';
@@ -1804,6 +1857,7 @@ function listen() {
         // a show added, renamed or deleted elsewhere: refresh the list, stay put
         if (m.type === 'projects') await refreshShowList();
         if (m.type === 'presence') showWho(m.who || []);
+        if (m.type === 'chat' && project && m.id === project.id) chatGot(m.msg);
         // the admin opened another show: the crew's screen goes with it
         if (m.type === 'active' && follower && m.activeId && (!project || m.activeId !== project.id)) {
             if (saveTimer) await save();          // what they were typing is kept first
