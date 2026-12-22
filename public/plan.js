@@ -561,20 +561,22 @@ function wire(root, ctx, m, pos) {
     const latch = (it, others, e) => {
         hideGuides();
         if (e.altKey) return;
-        const T = 10 / zoom, w = it.w, h = it.h;
+        // a fiber's spare / fewer button hangs below its box: the latch counts it as the box's bottom
+        const tall = q => q.h + (q.cable && (q.spare > 0 || q.open) ? 36 : 0);
+        const T = 10 / zoom, w = it.w, h = tall(it);
         let bx = null, by = null;
         for (const o of others) {
             if (!o || o === it || !(o.w > 0)) continue;
-            const near = !(it.x > o.x + o.w + 4 * T || it.x + w < o.x - 4 * T || it.y > o.y + o.h + 4 * T || it.y + h < o.y - 4 * T);
+            const near = !(it.x > o.x + o.w + 4 * T || it.x + w < o.x - 4 * T || it.y > o.y + tall(o) + 4 * T || it.y + h < o.y - 4 * T);
             if (!near) continue;
             for (const [x, g] of [[o.x, o.x], [o.x + o.w - w, o.x + o.w], [o.x + o.w, o.x + o.w], [o.x - w, o.x], [o.x + (o.w - w) / 2, o.x + o.w / 2]]) {
                 const dd = Math.abs(it.x - x); if (dd < T && (!bx || dd < bx.d)) bx = { d: dd, x, g, o };
             }
-            for (const [y, g] of [[o.y, o.y], [o.y + o.h - h, o.y + o.h], [o.y + o.h, o.y + o.h], [o.y - h, o.y], [o.y + (o.h - h) / 2, o.y + o.h / 2]]) {
+            for (const [y, g] of [[o.y, o.y], [o.y + tall(o) - h, o.y + tall(o)], [o.y + tall(o), o.y + tall(o)], [o.y - h, o.y], [o.y + (tall(o) - h) / 2, o.y + tall(o) / 2]]) {
                 const dd = Math.abs(it.y - y); if (dd < T && (!by || dd < by.d)) by = { d: dd, y, g, o };
             }
         }
-        if (bx) { it.x = Math.max(0, bx.x); const t = Math.min(it.y, bx.o.y), b = Math.max(it.y + h, bx.o.y + bx.o.h); Object.assign(guides[0].style, { display: 'block', left: `${bx.g}px`, top: `${t}px`, height: `${b - t}px` }); }
+        if (bx) { it.x = Math.max(0, bx.x); const t = Math.min(it.y, bx.o.y), b = Math.max(it.y + h, bx.o.y + tall(bx.o)); Object.assign(guides[0].style, { display: 'block', left: `${bx.g}px`, top: `${t}px`, height: `${b - t}px` }); }
         if (by) { it.y = Math.max(0, by.y); const l = Math.min(it.x, by.o.x), r = Math.max(it.x + w, by.o.x + by.o.w); Object.assign(guides[1].style, { display: 'block', top: `${by.g}px`, left: `${l}px`, width: `${r - l}px` }); }
     };
     const boxesBut = (skip, zones) => zones ? m.locs.filter(z => z !== skip)
