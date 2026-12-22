@@ -546,6 +546,9 @@ export function drawFans(root) {
         svg.setAttribute('viewBox', `0 0 ${w} ${box.height}`);
         svg.setAttribute('preserveAspectRatio', 'none');
         svg.replaceChildren();
+        // the lines as thick as the straight runs beside them (1.5px, scaled
+        // with the diagram), so each one meets its curve without a step
+        svg.setAttribute('stroke-width', (1.5 * w / (cell.offsetWidth || w)).toFixed(3));
         for (let i = start; i < start + count; i++) {
             for (const side of ['l', 'r']) {
                 const st = dg.querySelector(`.dg-cell[data-sec="${sec}"][data-side="${side}"][data-row="${i}"]`);
