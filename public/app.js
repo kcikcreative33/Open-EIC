@@ -21,6 +21,18 @@ function localGet(k, d) { try { return localStorage.getItem(k) ?? d; } catch { r
 function localSet(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } }
 
 // ---- server -------------------------------------------------------------
+// The activity log: undo, redo and errors in this browser go to the server's
+// log, under whoever is signed in, so a problem can be traced afterwards.
+function clientLog(type, summary, extra = {}) {
+    if (location.pathname.startsWith('/tutorial')) return;   // the tutorial is a film, not a show
+    try {
+        fetch('/api/client-log', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId },
+            body: JSON.stringify({ type, summary, show: project ? project.id : null, version: (document.querySelector('#ver')?.textContent || '').trim(), ...extra }) }).catch(() => {});
+    } catch { /* never let the log break the app */ }
+}
+let errCount = 0;
+window.addEventListener('error', e => { if (errCount++ < 20) clientLog('error', `${e.message} (${String(e.filename || '').split('/').pop()}:${e.lineno})`, { stack: e.error && e.error.stack }); });
+window.addEventListener('unhandledrejection', e => { if (errCount++ < 20) clientLog('error', `Unhandled: ${e.reason && e.reason.message || e.reason}`, { stack: e.reason && e.reason.stack }); });
 async function api(method, url, body) {
     const res = await fetch(url, {
         method, headers: { 'Content-Type': 'application/json', 'X-Client-Id': clientId },
@@ -51,7 +63,7 @@ async function save() {
         const r = await api('PUT', `/api/projects/${project.id}`, project);
         project.rev = r.rev;
         saving = false; saveState();
-    } catch (e) { saving = false; dirty = true; saveState(e.message); toast(`Not saved: ${e.message}`); }
+    } catch (e) { saving = false; dirty = true; saveState(e.message); toast(`Not saved: ${e.message}`); clientLog('save-failed', e.message); }
 }
 function saveState(err) {
     const el = $('#save-state');
@@ -72,7 +84,10 @@ window.addEventListener('pagehide', () => {
 // a name) undo together.
 const HISTORY = 100, MERGE_MS = 800;
 let past = [], future = [], lastSnap = null, lastPush = 0;
-const snap = () => { const { rev, ...rest } = project; return JSON.stringify(rest); };
+// A snapshot holds the node graph's layout too (where boxes were dragged, kept
+// on this computer), so moving a box undoes like any other change.
+const layoutKey = () => `ofp.plan.pos:${project.id || project.name}`;
+const snap = () => { const { rev, ...rest } = project; return JSON.stringify({ ...rest, __layout: localGet(layoutKey(), '{}') }); };
 function resetHistory() { past = []; future = []; lastSnap = project ? snap() : null; lastPush = 0; undoButtons(); }
 function remember() {
     if (!project) return;
@@ -89,11 +104,14 @@ function remember() {
     undoButtons();
 }
 function restore(from, to, what) {
-    if (!project || !from.length) return toast(`Nothing to ${what}.`);
+    if (!project || !from.length) { clientLog(what, `Nothing to ${what} (history ${past.length} back, ${future.length} forward)`); return toast(`Nothing to ${what}.`); }
+    clientLog(what, `${what} (${past.length} back, ${future.length} forward before it)`);
     closePop(); closeModal();
     to.push(lastSnap);
     const { id, rev } = project;
-    project = { ...JSON.parse(from.pop()), id, rev };
+    const { __layout, ...back } = JSON.parse(from.pop());
+    project = { ...back, id, rev };
+    if (__layout !== undefined) localSet(layoutKey(), __layout);
     recompute();
     lastSnap = snap(); lastPush = 0;
     renderAll(); undoButtons();
@@ -192,11 +210,29 @@ function renderView() {
     else if (tab === 'plan') {
         renderPlan(v, { project, result, hooks: {
             redraw: () => renderView(),
+            moved: () => { remember(); renderView(); },   // a box dragged on the node graph: its own undo step
             toast,
             usage: id => (result.usage || {})[id] || {},
             strands: (id, x, y, cableId) => strandPicker(id, x, y, cableId),
             fiber: (id, x, y) => fiberMenu(id, x, y),
             device: id => deviceBoxClick(id),
+            // shift-clicked in and out ends, typed as 'Robo >' (flows from the first end picked to the
+            // second) or 'Robo <' (the other way): both named, and the flow set to match
+            signalPair: (picks, name, dir) => {
+                const ends = picks.map(p => { const [id, le] = p.split('|'); return { ch: project.channels.find(x => x.id === id), le }; }).filter(x => x.ch);
+                if (!ends.length) return;
+                const [from, to] = dir === '<' ? [ends[1], ends[0]] : [ends[0], ends[1]];
+                if (dir) for (const [x, src] of [[from, true], [to, false]]) {
+                    if (!x || (x.ch.flow !== 'a2b' && x.ch.flow !== 'b2a')) continue;
+                    // the picked end is where the signal comes in (from) or goes out (to)
+                    const inEnd = src ? x.le : (x.le === 'a' ? 'b' : 'a');
+                    if (inputEnd(x.ch) !== inEnd) swapFlowKeepLabels(x.ch);
+                    x.ch.flowShow = true;
+                }
+                for (const x of ends) applyPatch(x.ch, { [x.le === inputEnd(x.ch) ? 'patchIn' : 'patchOut']: name });
+                changed();
+                toast(dir ? `${name}: ${dir === '>' ? 'flows from the first end you picked to the second' : 'flows from the second end you picked to the first'}` : `${name} on both ends`);
+            },
             setSignal: (id, end, value) => { const ch = project.channels.find(x => x.id === id); if (!ch) return; applyPatch(ch, { [end === inputEnd(ch) ? 'patchIn' : 'patchOut']: value }); changed(); },
             setPort: (id, end, value) => { const ch = project.channels.find(x => x.id === id); if (!ch) return; applyPatch(ch, { [end === 'a' ? 'aPort' : 'bPort']: value }); changed(); },
             move: (id, cableId, start) => moveChannel(id, cableId, start),
@@ -865,6 +901,14 @@ function swapChannels(idA, idB) {
 }
 
 // Turn a channel end for end: what was at its A end is now at its B end.
+// Turn a one-way signal round. The labels belong to the ends, not to in/out,
+// so each end keeps what it shows.
+function swapFlowKeepLabels(ch) {
+    const lab = { a: patchSignal(ch, 'a'), b: patchSignal(ch, 'b') };
+    ch.flow = ch.flow === 'a2b' ? 'b2a' : 'a2b';
+    const ie = inputEnd(ch), oe = ie === 'a' ? 'b' : 'a';
+    ch.patchIn = lab[ie]; ch.patchOut = lab[oe];
+}
 function swapEnds(ch) {
     const sufs = new Set(Object.keys(ch).map(k => /^[ab]([A-Z].*)$/.exec(k)).filter(Boolean).map(m => m[1]));
     const flip = (x, y) => { const t = ch[x]; if (ch[y] === undefined) delete ch[x]; else ch[x] = ch[y]; if (t === undefined) delete ch[y]; else ch[y] = t; };
@@ -1725,6 +1769,7 @@ function listen() {
         if (m.type === 'projects') await refreshShowList();
         if (m.type === 'project' && project && m.id === project.id && m.clientId !== clientId && m.rev > (project.rev || 0)) {
             project = await api('GET', `/api/projects/${m.id}`);
+            if (past.length) clientLog('history-reset', `Someone else saved this show; ${past.length} undo steps cleared`);
             recompute(); resetHistory(); renderAll(); drawPatch();
         }
     };

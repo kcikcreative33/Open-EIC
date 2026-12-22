@@ -12,6 +12,8 @@ export function createActivity(dir, now = () => new Date()) {
         const t = now();
         const line = JSON.stringify({ t: t.toISOString(), ...entry });
         try { fs.appendFileSync(fileFor(t), line + '\n'); } catch (e) { console.error('activity log:', e.message); }
+        // and to the server's own output, so the host's log viewer (Railway) shows it too
+        if (process.env.OFP_LOG_STDOUT !== '0') console.log(`[activity] ${line}`);
     }
 
     function files() {

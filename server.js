@@ -346,6 +346,16 @@ async function handle(req, res) {
     if (p === '/api/info' && req.method === 'GET') {
         return send(res, 200, { app: 'Open EIC', version: VERSION, port: PORT, urls: PUBLIC_URL ? [{ iface: 'web', url: PUBLIC_URL }] : lanUrls(), activeId: sess && sess.role === 'patch' ? sess.show : activeId(), canEdit: canEdit(sess), role: sess ? sess.role : null });
     }
+    // What people do in the browser - undo, redo, errors - for the activity log,
+    // logged against whoever is signed in (crew or admin). Short entries only.
+    if (p === '/api/client-log' && req.method === 'POST') {
+        const body = await readBody(req, 8192);
+        const type = String(body.type || '').replace(/[^a-z0-9.\-]/gi, '').slice(0, 40);
+        if (!type) return send(res, 400, { error: 'type required' });
+        note(`ui.${type}`, { show: body.show ? String(body.show).slice(0, 80) : null, summary: String(body.summary || '').slice(0, 400),
+            ...(body.stack ? { stack: String(body.stack).slice(0, 600) } : {}), version: String(body.version || '').slice(0, 20) });
+        return send(res, 200, { ok: true });
+    }
     if (p === '/api/projects' && req.method === 'GET') return send(res, 200, listProjects());
     if (p === '/api/projects' && req.method === 'POST') {
         const body = await readBody(req);

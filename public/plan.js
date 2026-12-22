@@ -19,7 +19,7 @@
 // there; drag a strand dot onto a port to move that signal; drag a fiber, a
 // device or a zone-less spot around freely; click the spare pill to show every
 // strand; double-click a fiber for its actions, a device to edit it.
-import { esc, patchSignal, strandSwatch, strandName, cableTitle, endLocation, cableEndOf, channelTypeOf, endPatched, pickStrands, lengthText, MODES , signalFits } from './shared.js';
+import { esc, patchSignal, strandSwatch, strandName, cableTitle, endLocation, cableEndOf, channelTypeOf, endPatched, pickStrands, lengthText, MODES, signalFits, inputEnd } from './shared.js';
 
 // sized for text half again as big as the sheets' (Jared, 2026-12-20)
 export const ZONE_W = 440, NODE_W = 340, HEAD_H = 46, ROW_H = 36, NODE_GAP = 26;
@@ -143,7 +143,17 @@ export function planModel(project, result, pos, open) {
         if (o && Number.isFinite(o.dx) && Number.isFinite(o.dy)) { n.x = z.x + o.dx; n.y = z.y + o.dy; }
         z.fit = Math.max(z.fit || 0, n.y + n.h + 26 - z.y);
     }
-    for (const z of locs) { if (z.auto) z.h = Math.max(ZONE_MIN_H, z.fit || 0); bottom = Math.max(bottom, z.y + z.h); }
+    // a location always holds what is in it: shrunk smaller than its devices and barrels, or
+    // with one dragged past its edge, it grows to take them in again (its resize corner then
+    // never ends up hidden behind a device)
+    for (const z of locs) {
+        let r = z.x + ZONE_MIN_W, b = z.y + ZONE_MIN_H;
+        for (const q of [...nodes.values(), ...barrels]) if (q.loc === z.id) { r = Math.max(r, q.x + q.w + 18); b = Math.max(b, q.y + q.h + 22); }
+        z.minW = r - z.x; z.minH = b - z.y;
+        z.w = Math.max(z.w, z.minW);
+        if (!z.auto) z.h = Math.max(z.h, z.minH);
+    }
+    for (const z of locs) { if (z.auto) z.h = Math.max(ZONE_MIN_H, z.fit || 0, z.minH); bottom = Math.max(bottom, z.y + z.h); }
 
     // fibers: a white box, the strands in use on its edges
     const col = new Map();
@@ -234,6 +244,9 @@ let spaceDown = false;
 const multi = new Set();         // keys of the things picked together by the marquee
 let multiFor = '';
 let escHook = null;
+let fold = (() => { try { return localStorage.getItem('ofp.plan.fold') || ''; } catch { return ''; } })();   // 'l', 'r' or 'lr': side panels folded away
+let findText = '';      // the search box: signals whose name has this in it light up, the rest dim
+let sgPick = [];        // shift-clicked signal +'s: ['chId|le', ...], typed together as 'Robo >'
 let routing = null;     // a click-by-click route: { src, from, at, label, via: [fiber ids] }
 const ms = k => (multi.has(k) ? ' msel' : '');
 if (typeof window !== 'undefined' && !window.__plSpace) {
@@ -253,6 +266,7 @@ const setZoom = z => { zoom = Math.min(ZMAX, Math.max(ZMIN, z)); try { localStor
 function leftPanel() {
     return `<aside class="pl-left noprint">
       <h4>FIBER PLAN</h4>
+      <input type="search" class="pl-find" placeholder="Find a signal, e.g. Robo" value="${esc(findText)}" title="Type a signal, port or tag: its strands light up, the rest dim">
       <div class="pl-sec">+ ADD FIBER</div>
       <div class="pl-tacs">${[4, 8, 12, 24].map(n => `<button type="button" class="act-btn add" data-pl="tac" data-n="${n}">TAC ${n}</button>`).join('')}</div>
       <button type="button" class="act-btn add" data-pl="signal" title="Add a set of signals at one location, then drag each port onto a fiber"><b>+</b> ADD SIGNALS</button>
@@ -309,6 +323,19 @@ export function renderPlan(root, ctx) {
         }
         else { const n = m.nodes.find(x => x.key === sel.id); if (n) n.ports.forEach(p => litCh.add(p.ch.id)); }
     }
+    else if (findText.trim()) {                       // the search: every signal with the text in its name, port, label or tag
+        const q = findText.trim().toLowerCase();
+        litCh = new Set();
+        const hit = ch => [ch.name, ch.aPort, ch.bPort, ch.patchIn, ch.patchOut, ch.tag].some(v => v && String(v).toLowerCase().includes(q));
+        for (const ch of project.channels || []) if (hit(ch)) litCh.add(ch.id);
+        // a signal through a barrel lights up all the way: each leg joined to a lit one
+        for (let more = true; more;) {
+            more = false;
+            for (const ch of project.channels || []) for (const j of [ch.aJoin, ch.bJoin]) {
+                if (j && litCh.has(ch.id) !== litCh.has(j)) { litCh.add(ch.id); litCh.add(j); more = true; }
+            }
+        }
+    }
     const lit = id => !litCh || litCh.has(id);
     const used = new Map();
     for (const p of m.ports) for (const s of p.strands) used.set(`${p.cable.id}|${p.ce}|${s}`, p);
@@ -324,7 +351,7 @@ export function renderPlan(root, ctx) {
         <div class="pl-zhead" title="Drag to move this location">${esc(l.name)}</div><button type="button" class="pl-zadd" data-plzadd="${esc(l.id)}" title="Add signals at ${esc(l.name)}">+ SIGNALS</button><i class="pl-zsize" title="Drag to resize"></i></div>`).join('');
     const nodes = m.nodes.map(n => `<div class="pl-node${sel && sel.kind === 'node' && sel.id === n.key ? ' sel' : ''}${ms(n.key)}" data-node="${esc(n.key)}" style="left:${n.x}px;top:${n.y}px;width:${n.w}px;height:${n.h}px">
         <div class="pl-head" title="Drag to move · double-click to edit the device">${esc(n.name)}</div>
-        ${n.ports.map(p => `<div data-prow="${esc(p.id)}" class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H - 3}px"><span class="pl-lab">${esc(p.label)}</span>${p.ch.tag ? `<b class="pl-gs">${esc(p.ch.tag)}</b>` : ''}<button type="button" class="pl-sg${patchSignal(p.ch, p.le) ? ' has' : ''}" title="${p.le === 'a' ? '' : ''}Type the signal here, the same one the paperwork shows">${patchSignal(p.ch, p.le) ? esc(patchSignal(p.ch, p.le)) : '+'}</button><i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
+        ${n.ports.map(p => `<div data-prow="${esc(p.id)}" class="pl-row${endPatched(p.ch, p.le) ? ' on-done' : ''}${lit(p.ch.id) ? '' : ' dim'}" style="height:${p.rows * ROW_H - 3}px"><span class="pl-lab">${esc(p.label)}</span>${p.ch.tag ? `<b class="pl-gs">${esc(p.ch.tag)}</b>` : ''}<button type="button" class="pl-sg${patchSignal(p.ch, p.le) ? ' has' : ''}${sgPick.includes(p.id) ? ' pick' : ''}" title="Type the signal here, the same one the paperwork shows. Shift-click the in and the out end to name both at once: Robo &gt; or Robo &lt; sets which way it flows">${patchSignal(p.ch, p.le) ? esc(patchSignal(p.ch, p.le)) : '+'}</button><i class="pl-sig">${esc(channelTypeOf(p.ch.type).short)}</i></div>`).join('')}
         ${n.ports.flatMap(p => Array.from({ length: p.rows }, (_, i) => [p, i])).map(([p, i]) => `<b class="pl-port ${p.side}${p.strands.length ? ' on' : ''}${endPatched(p.ch, p.le) ? ' done' : ''}${lit(p.ch.id) ? '' : ' dim'}" data-port="${esc(p.id)}" style="top:${p.y + i * ROW_H - n.y - 7}px" title="${esc(p.ch.name || '')} — drag onto a fiber"></b>`).join('')}
     </div>`).join('');
 
@@ -337,7 +364,7 @@ export function renderPlan(root, ctx) {
             const dim = u && !lit(u.ch.id) ? ' dim' : '';
             return `<i class="pl-fd ${e} ${cls}${dim}" data-cable="${esc(c.id)}" data-end="${e}" data-s="${s}" style="top:${F_PAD + k * F_ROW + F_ROW / 2 - 6}px;--c:${strandSwatch(s, c).base}" title="${esc(strandName(s, c))}${u ? ` · ${esc(u.ch.name || '')}` : bad ? ' · bad' : ' · free'}"></i><span class="pl-fn ${e}${dim}" style="top:${F_PAD + k * F_ROW + F_ROW / 2 - 7}px">${s}</span>`;
         }).join('')).join('');
-        const dimF = litCh && sel.kind === 'fiber' && sel.id !== c.id ? ' dim' : '';
+        const dimF = litCh && (sel ? sel.kind === 'fiber' && sel.id !== c.id : !m.ports.some(p => p.cable && p.cable.id === c.id && litCh.has(p.ch.id))) ? ' dim' : '';
         return `<div class="pl-fiber${sel && sel.kind === 'fiber' && sel.id === c.id ? ' sel' : ''}${dimF}${ms(fiberKey(c.id))}" data-fiber="${esc(c.id)}" style="left:${f.x}px;top:${f.y}px;width:${f.w}px;height:${f.h}px">
             <div class="pl-fbody" title="Drag to move · click to pick · double-click for fiber actions">
               <b>${esc(c.name || 'Fiber')}</b>
@@ -353,13 +380,23 @@ export function renderPlan(root, ctx) {
         const d = `M${w.x1} ${w.y1} C${w.x1 + (w.side === 'r' ? k : -k)} ${w.y1}, ${w.x2 + (w.end === 'a' ? -k : k)} ${w.y2}, ${w.x2} ${w.y2}`;
         const id = w.chId;
         const st = litCh ? (lit(id) ? ' hot' : ' dim') : '';
-        return `<path class="pl-halo ${w.tone}${st}" d="${d}"/><path class="pl-hit" d="${d}" data-wire="${esc(id)}"/><path class="pl-wire${litCh ? (lit(id) ? ' hot' : ' dim') : ''}" d="${d}" stroke="${w.color}"/>`;
+        // a signal named with > or < shows which way it runs: an arrow halfway along each of its wires
+        let arrow = '';
+        const fc = w.port && w.port.ch;
+        if (fc && fc.flowShow && (fc.flow === 'a2b' || fc.flow === 'b2a')) {
+            const c1x = w.x1 + (w.side === 'r' ? k : -k), c2x = w.x2 + (w.end === 'a' ? -k : k);
+            const mx = (w.x1 + 3 * c1x + 3 * c2x + w.x2) / 8, my = (w.y1 + 3 * w.y1 + 3 * w.y2 + w.y2) / 8;
+            let ang = Math.atan2(w.y2 - w.y1, (c2x + w.x2 - w.x1 - c1x)) * 180 / Math.PI;     // the curve's heading at its middle
+            if (inputEnd(fc) !== w.port.le) ang += 180;                                    // into the port, not out of it
+            arrow = `<path class="pl-flow${litCh ? (lit(id) ? ' hot' : ' dim') : ''}" d="M-9 -7 L9 0 L-9 7 Z" fill="${w.color}" transform="translate(${mx.toFixed(1)} ${my.toFixed(1)}) rotate(${ang.toFixed(1)})"/>`;
+        }
+        return `<path class="pl-halo ${w.tone}${st}" d="${d}"/><path class="pl-hit" d="${d}" data-wire="${esc(id)}"/><path class="pl-wire${litCh ? (lit(id) ? ' hot' : ' dim') : ''}" d="${d}" stroke="${w.color}"/>${arrow}`;
     }).join('');
     const empty = !m.locs.length ? '<div class="pl-empty">Start with LOCATIONS: the places your fiber runs between. Then add a fiber and a signal, and they appear here.</div>'
         : !m.fibers.length ? '<div class="pl-empty">No fibers yet. Add one from the left (TAC 4 / 8 / 12 / 24).</div>' : '';
 
-    root.innerHTML = `<div class="pl-screen">${leftPanel()}
-        <div class="pl-stage"><div class="pl-scroll"><div class="pl-sizer" style="width:${Math.ceil(m.width * zoom)}px;height:${Math.ceil(m.height * zoom)}px"><div class="pl-canvas ${look()}" style="width:${m.width}px;height:${m.height}px;transform:scale(${zoom});transform-origin:0 0">${zones}
+    root.innerHTML = `<div class="pl-screen${fold.includes('l') ? ' fold-l' : ''}${fold.includes('r') ? ' fold-r' : ''}">${leftPanel()}
+        <div class="pl-stage"><button type="button" class="pl-fold l noprint" data-fold="l" title="${fold.includes('l') ? 'Show' : 'Hide'} the left panel">${fold.includes('l') ? '»' : '«'}</button><button type="button" class="pl-fold r noprint" data-fold="r" title="${fold.includes('r') ? 'Show' : 'Hide'} the right panel">${fold.includes('r') ? '«' : '»'}</button><div class="pl-scroll"><div class="pl-sizer" style="width:${Math.ceil(m.width * zoom)}px;height:${Math.ceil(m.height * zoom)}px"><div class="pl-canvas ${look()}" style="width:${m.width}px;height:${m.height}px;transform:scale(${zoom});transform-origin:0 0">${zones}
           <svg class="pl-svg" width="${m.width}" height="${m.height}"><g>${wires}</g><path id="pl-drag" class="pl-dragline" d=""/></svg>
           ${fibers}${barrels}${nodes}${empty}</div></div></div>
           ${routing ? `<div class="pl-routebar noprint"><b>Routing ${esc(routing.label)}</b> from ${esc(locNameOf(project, routing.from))}${routing.via.map(id => { const c = (project.cables || []).find(x => x.id === id); return ` → ${esc(c ? c.name || 'fiber' : 'fiber')}`; }).join('')}${routing.via.length ? ` → <b>${esc(locNameOf(project, routing.at))}</b>` : ''}<span>Click a fiber for each hop, then the port or location it goes to. With no hops, the shortest route is found. Esc cancels.</span></div>` : ''}
@@ -429,7 +466,7 @@ function wire(root, ctx, m, pos) {
             if (i.kind === 'fiber') pos[i.key] = { x: Math.round(i.ref.x), y: Math.round(i.ref.y) };
             else if (i.kind !== 'zone' && !zs.has(i.ref.loc)) { const z = zoneById.get(i.ref.loc); pos[i.key] = { dx: Math.round(i.ref.x - z.x), dy: Math.round(i.ref.y - z.y) }; }
         }
-        savePos(project, pos); hooks.redraw();
+        savePos(project, pos); hooks.moved();
     };
     const align = how => {
         const L = movers(); if (L.length < 2) return;
@@ -458,12 +495,25 @@ function wire(root, ctx, m, pos) {
     const bar = root.querySelector('.pl-align');
     if (bar) bar.addEventListener('click', e => { const b = e.target.closest('[data-al]'); if (!b) return; if (b.dataset.al === 'clear') return escHook(); align(b.dataset.al); });
 
+    root.querySelectorAll('[data-fold]').forEach(b => b.addEventListener('click', () => {
+        const k = b.dataset.fold;
+        fold = fold.includes(k) ? fold.replace(k, '') : `${fold}${k}`;
+        try { localStorage.setItem('ofp.plan.fold', fold); } catch { /* private window */ }
+        hooks.redraw();
+    }));
+    const findBox = root.querySelector('.pl-find');
+    findBox.addEventListener('input', () => {
+        findText = findBox.value; sel = null;
+        const at = findBox.selectionStart; hooks.redraw();
+        const nb = document.querySelector('.pl-find'); if (nb) { nb.focus(); nb.setSelectionRange(at, at); }
+    });
+    findBox.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Escape') { findBox.value = ''; findBox.dispatchEvent(new Event('input')); findBox.blur(); } });
     root.querySelector('.pl-left').addEventListener('click', e => {
         const b = e.target.closest('[data-pl]'); if (!b) return;
         ({ tac: () => hooks.addFiber(+b.dataset.n), signal: () => hooks.addAtLoc(), locations: () => hooks.locations(), fibers: () => hooks.fibers(),
            info: () => hooks.showInfo(), undo: () => hooks.undo(), redo: () => hooks.redo(),
            look: () => { setLook(look() === 'paper' ? 'dark' : 'paper'); hooks.redraw(); },
-           tidy: () => { if (!confirm('Put the locations back in a row and forget where devices and fibers were dragged? The show itself does not change.')) return; savePos(project, {}); hooks.redraw(); } })[b.dataset.pl]();
+           tidy: () => { if (!confirm('Put the locations back in a row and forget where devices and fibers were dragged? The show itself does not change.')) return; savePos(project, {}); hooks.moved(); } })[b.dataset.pl]();
     });
     root.querySelector('.pl-right').addEventListener('click', e => {
         const b = e.target.closest('[data-pl]'); if (!b) return;
@@ -497,6 +547,33 @@ function wire(root, ctx, m, pos) {
         e.preventDefault();
         window.addEventListener('pointermove', move); window.addEventListener('pointerup', up, { once: true });
     };
+    // Latching: a box being dragged snaps to the edges and centres of the
+    // boxes near it, edge to edge or lined up, within a few pixels on screen.
+    // Hold Alt to place it freely. A guide line shows what it latched to.
+    const guides = [0, 1].map(i => { const g = document.createElement('div'); g.className = `pl-guide ${i ? 'h' : 'v'}`; canvas.appendChild(g); return g; });
+    const hideGuides = () => guides.forEach(g => { g.style.display = 'none'; });
+    const latch = (it, others, e) => {
+        hideGuides();
+        if (e.altKey) return;
+        const T = 10 / zoom, w = it.w, h = it.h;
+        let bx = null, by = null;
+        for (const o of others) {
+            if (!o || o === it || !(o.w > 0)) continue;
+            const near = !(it.x > o.x + o.w + 4 * T || it.x + w < o.x - 4 * T || it.y > o.y + o.h + 4 * T || it.y + h < o.y - 4 * T);
+            if (!near) continue;
+            for (const [x, g] of [[o.x, o.x], [o.x + o.w - w, o.x + o.w], [o.x + o.w, o.x + o.w], [o.x - w, o.x], [o.x + (o.w - w) / 2, o.x + o.w / 2]]) {
+                const dd = Math.abs(it.x - x); if (dd < T && (!bx || dd < bx.d)) bx = { d: dd, x, g, o };
+            }
+            for (const [y, g] of [[o.y, o.y], [o.y + o.h - h, o.y + o.h], [o.y + o.h, o.y + o.h], [o.y - h, o.y], [o.y + (o.h - h) / 2, o.y + o.h / 2]]) {
+                const dd = Math.abs(it.y - y); if (dd < T && (!by || dd < by.d)) by = { d: dd, y, g, o };
+            }
+        }
+        if (bx) { it.x = Math.max(0, bx.x); const t = Math.min(it.y, bx.o.y), b = Math.max(it.y + h, bx.o.y + bx.o.h); Object.assign(guides[0].style, { display: 'block', left: `${bx.g}px`, top: `${t}px`, height: `${b - t}px` }); }
+        if (by) { it.y = Math.max(0, by.y); const l = Math.min(it.x, by.o.x), r = Math.max(it.x + w, by.o.x + by.o.w); Object.assign(guides[1].style, { display: 'block', top: `${by.g}px`, left: `${l}px`, width: `${r - l}px` }); }
+    };
+    const boxesBut = (skip, zones) => zones ? m.locs.filter(z => z !== skip)
+        : [...m.nodes, ...m.fibers, ...m.barrels].filter(q => q !== skip);
+
     const move = e => {
         if (!drag) return;
         if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 4) return;
@@ -506,11 +583,12 @@ function wire(root, ctx, m, pos) {
             const el = canvas.querySelector(`[data-zone="${CSS.escape(z.id)}"]`);
             canvas.classList.add('pl-moving');
             if (drag.kind === 'zsize') {
-                z.w = Math.max(ZONE_MIN_W, drag.ow + dx); z.h = Math.max(ZONE_MIN_H, drag.oh + dy);
+                z.w = Math.max(ZONE_MIN_W, z.minW || 0, drag.ow + dx); z.h = Math.max(ZONE_MIN_H, z.minH || 0, drag.oh + dy);
                 el.style.width = `${z.w}px`; el.style.height = `${z.h}px`;
                 return;
             }
             z.x = Math.max(0, drag.ox + dx); z.y = Math.max(0, drag.oy + dy);
+            latch(z, boxesBut(z, true), e);
             el.style.left = `${z.x}px`; el.style.top = `${z.y}px`;
             for (const k of drag.kids) {                         // its devices go with it
                 k.n.x = k.ox + (z.x - drag.ox); k.n.y = k.oy + (z.y - drag.oy);
@@ -549,6 +627,7 @@ function wire(root, ctx, m, pos) {
             canvas.classList.add('pl-moving');
             const b = drag.b;
             b.x = Math.max(0, drag.ox + (e.clientX - drag.sx) / zoom); b.y = Math.max(0, drag.oy + (e.clientY - drag.sy) / zoom);
+            latch(b, boxesBut(b), e);
             const el = canvas.querySelector(`[data-barrel="${CSS.escape(b.key)}"]`);
             el.style.left = `${b.x}px`; el.style.top = `${b.y}px`;
             return;
@@ -557,6 +636,7 @@ function wire(root, ctx, m, pos) {
             canvas.classList.add('pl-moving');
             const it = drag.n || drag.f;
             it.x = Math.max(0, drag.ox + (e.clientX - drag.sx) / zoom); it.y = Math.max(0, drag.oy + (e.clientY - drag.sy) / zoom);
+            latch(it, boxesBut(it), e);
             const el = drag.n ? canvas.querySelector(`[data-node="${CSS.escape(it.key)}"]`) : canvas.querySelector(`[data-fiber="${CSS.escape(it.cable.id)}"]`);
             el.style.left = `${it.x}px`; el.style.top = `${it.y}px`;
             return;
@@ -594,6 +674,7 @@ function wire(root, ctx, m, pos) {
     };
 
     const up = e => {
+        hideGuides();
         window.removeEventListener('pointermove', move);
         const d = drag; drag = null;
         canvas.classList.remove('pl-dragging', 'pl-moving'); dragPath.setAttribute('d', '');
@@ -620,12 +701,12 @@ function wire(root, ctx, m, pos) {
             if (d.moved) {
                 const z = d.z, o = { x: Math.round(z.x), y: Math.round(z.y), w: Math.round(z.w) };
                 if (d.kind === 'zsize' || !z.auto) o.h = Math.round(z.h);
-                pos[zoneKey(z.id)] = o; savePos(project, pos); hooks.redraw();
+                pos[zoneKey(z.id)] = o; savePos(project, pos); hooks.moved();
             }
             return;
         }
         if (d.kind === 'barrel') {
-            if (d.moved) { const z = zoneById.get(d.b.loc); pos[d.b.key] = { dx: Math.round(d.b.x - z.x), dy: Math.round(d.b.y - z.y) }; savePos(project, pos); hooks.redraw(); }
+            if (d.moved) { const z = zoneById.get(d.b.loc); pos[d.b.key] = { dx: Math.round(d.b.x - z.x), dy: Math.round(d.b.y - z.y) }; savePos(project, pos); hooks.moved(); }
             return;
         }
         if (d.kind === 'node' || d.kind === 'fiber') {
@@ -633,7 +714,7 @@ function wire(root, ctx, m, pos) {
             if (d.moved) {
                 if (d.n) { const z = zoneById.get(d.n.loc); pos[key] = { dx: Math.round(it.x - z.x), dy: Math.round(it.y - z.y) }; }
                 else pos[key] = { x: Math.round(it.x), y: Math.round(it.y) };
-                savePos(project, pos); hooks.redraw();
+                savePos(project, pos); hooks.moved();
             }
             else if (routing && d.f) {                 // a hop: this fiber, from where the route has got to
                 const c = d.f.cable, q = c.fromLoc === routing.at ? c.toLoc : c.toLoc === routing.at ? c.fromLoc : null;
@@ -691,7 +772,31 @@ function wire(root, ctx, m, pos) {
         const za = e.target.closest('[data-plzadd]');
         if (za) { e.stopPropagation(); return hooks.addAtLoc(za.dataset.plzadd); }
         const sg = e.target.closest('.pl-sg');
+        if (sg && e.shiftKey) {                      // shift-click the in end and the out end, then type both at once
+            const id = sg.closest('[data-prow]').dataset.prow;
+            sgPick = sgPick.includes(id) ? sgPick.filter(x => x !== id) : [...sgPick, id].slice(-2);
+            canvas.querySelectorAll('.pl-sg.pick').forEach(x => x.classList.remove('pick'));
+            sgPick.forEach(x => { const b = canvas.querySelector(`[data-prow="${CSS.escape(x)}"] .pl-sg`); if (b) b.classList.add('pick'); });
+            if (sgPick.length < 2) return hooks.toast('Now shift-click the other end');
+            const picks = sgPick.slice(); sgPick = [];
+            const inp = document.createElement('input');
+            inp.className = 'pl-sg-in'; inp.placeholder = 'Robo >  or  Robo <'; inp.size = 16;
+            sg.replaceWith(inp); inp.focus();
+            let done = false;
+            const finish = ok => {
+                if (done) return; done = true;
+                const v = inp.value.trim();
+                if (!ok || !v) return hooks.redraw();
+                const mm = v.match(/^(.*?)\s*([<>])$/);
+                hooks.signalPair(picks, (mm ? mm[1] : v).trim(), mm ? mm[2] : '');
+            };
+            inp.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
+            inp.addEventListener('blur', () => finish(true));
+            inp.addEventListener('pointerdown', ev => ev.stopPropagation());
+            return;
+        }
         if (sg) {                                    // the green + : type what feeds this port or where it goes
+            sgPick = [];
             const row = sg.closest('[data-prow]'), [chId, le] = row.dataset.prow.split('|');
             const was = sg.classList.contains('has') ? sg.textContent : '';
             const inp = document.createElement('input');
