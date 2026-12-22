@@ -156,7 +156,7 @@ const canEdit = s => !!s && (s.role === 'admin' || s.role === 'crew');
 // or read from the server), so it and the app's own files it runs on are open.
 const OPEN_FILES = new Set(['/login', '/login.html', '/app-icon.png', '/icon.svg',
     '/tutorial', '/tutorial.html', '/tutorial.js', '/tutorial.css',
-    '/app.js', '/app.css', '/render.js', '/shared.js', '/patchui.js', '/vendor/qrcode.js']);
+    '/app.js', '/app.css', '/render.js', '/shared.js', '/patchui.js', '/plan.js', '/vendor/qrcode.js']);
 // Pages a patch-only session may not open.
 const NO_PATCH_PAGES = new Set(['/', '/index.html', '/view', '/view/', '/view.html', '/admin', '/admin.html']);
 
