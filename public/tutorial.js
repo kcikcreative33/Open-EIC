@@ -61,6 +61,8 @@ try {
         removeItem: k => mem.delete(k), clear: () => mem.clear() } });
 } catch { /* the app falls back to its defaults */ }
 
+// the film walks through the paperwork, so it starts there, not on the node graph
+window.EIC_START_TAB = 'diagram';
 await import('/app.js');
 
 // ---- the film -------------------------------------------------------------------

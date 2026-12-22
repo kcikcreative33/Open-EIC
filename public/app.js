@@ -15,7 +15,7 @@ const clientId = uid();
 
 let project = null;
 let result = { assignments: {}, problems: [], usage: {} };
-let tab = 'plan';   // the node graph is the main screen; the paperwork is one button away
+let tab = window.EIC_START_TAB || 'plan';   // the node graph is the main screen; the paperwork is one button away
 
 function localGet(k, d) { try { return localStorage.getItem(k) ?? d; } catch { return d; } }
 function localSet(k, v) { try { localStorage.setItem(k, v); } catch { /* private window */ } }
