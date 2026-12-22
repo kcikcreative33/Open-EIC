@@ -339,6 +339,9 @@ async function handle(req, res) {
         const ch = (proj.channels || []).find(c => c.id === chId);
         if (!ch) return send(res, 404, { error: 'no such patch' });
         const patchBody = await readBody(req) || {};
+        // the name comes from the login, never from the phone
+        delete patchBody.by;
+        if (AUTH.enabled && sess && sess.name) patchBody.by = sess.name;
         applyPatch(ch, patchBody);
         const saved = { ...proj, rev: (proj.rev || 0) + 1, updated: new Date().toISOString() };
         writeJSON(file, saved);

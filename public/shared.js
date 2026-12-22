@@ -518,9 +518,14 @@ export const patchSignal = (link, end) => (end === inputEnd(link) ? link.patchIn
 // counts for both ends.
 export const patchKey = end => (end === 'a' ? 'patchedA' : 'patchedB');
 export const endPatched = (ch, end) => !!(ch[patchKey(end)] || ch.patched);
+export const patchedBy = (ch, end) => (endPatched(ch, end) && ch[`${patchKey(end)}By`]) || '';
 export function applyPatch(ch, body) {
     if (ch.patched) { ch.patchedA = true; ch.patchedB = true; delete ch.patched; }
-    for (const k of ['patchedA', 'patchedB']) if (k in body) { if (body[k]) ch[k] = true; else delete ch[k]; }
+    // who marked each end patched (body.by: the signed-in name), kept beside the tick
+    for (const k of ['patchedA', 'patchedB']) if (k in body) {
+        if (body[k]) { if (!ch[k] && body.by) ch[`${k}By`] = String(body.by).slice(0, 40); ch[k] = true; }
+        else { delete ch[k]; delete ch[`${k}By`]; }
+    }
     for (const k of ['patchIn', 'patchOut']) {
         if (!(k in body)) continue;
         const v = String(body[k] ?? '').slice(0, 200);

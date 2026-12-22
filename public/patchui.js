@@ -4,7 +4,7 @@
 // can patch each end at once.
 import { strandColorWords,
     patchOrder, inputEnd, linkEndAtCableEnd, connectorAt, converterText, strandName, strandSwatch, strandRole,
-    channelTypeOf, cableTitle, lengthText, esc as escRaw, shedWord, endPatched, patchKey, FIBER_COLORS, joinedEnd, barrelNames,
+    channelTypeOf, cableTitle, lengthText, esc as escRaw, shedWord, endPatched, patchedBy, patchKey, FIBER_COLORS, joinedEnd, barrelNames,
 } from './shared.js';
 // Everything on paper goes through here, so a HUT always prints as a SHED.
 const esc = s => escRaw(shedWord(s));
@@ -187,14 +187,14 @@ export function mountPatch(root, opts) {
             <div class="pu-bar"><i style="width:${(done / n) * 100}%"></i></div>
             <div class="pu-body">
               <div class="pu-head">${esc(c.name || cableTitle(c))} · at the ${esc(here)} end · ${at + 1} of ${n} · ${done} done</div>
-              <div class="pu-name">${esc(ch.name || 'Channel')}${mine ? '<span class="pu-done">✓ PATCHED HERE</span>' : ''}</div>
+              <div class="pu-name">${esc(ch.name || 'Channel')}${mine ? `<span class="pu-done">✓ PATCHED HERE${patchedBy(ch, le) ? ` BY ${esc(patchedBy(ch, le)).toUpperCase()}` : ''}</span>` : ''}</div>
               <div class="pu-here${mine ? ' ok' : ''}">
                 <div class="pu-do">${steps}</div>
                 <div class="pu-sub">Fiber end ${esc(connectorAt(c, ce) || '—')}${conv ? ` · converter ${esc(conv)}` : ''} · ${esc(channelTypeOf(ch.type).short)}</div>
                 <label>Port<input data-pu-field="${le}Port" value="${esc((le === 'a' ? ch.aPort : ch.bPort) || '')}" placeholder="e.g. TX 10" autocomplete="off" enterkeyhint="done"></label>
                 <label>${flabel}<input data-pu-field="${fk}" value="${esc(ch[fk] || '')}" placeholder="${fph}" autocomplete="off" enterkeyhint="done"></label>
               </div>
-              <div class="pu-far">Other end, ${esc(there)}${farDone ? ' · <span class="tick">✓ patched there</span>' : ' · not patched there yet'}<br>${farSteps}</div>
+              <div class="pu-far">Other end, ${esc(there)}${farDone ? ` · <span class="tick">✓ patched there${patchedBy(ch, fe) ? ` by ${esc(patchedBy(ch, fe))}` : ''}</span>` : ' · not patched there yet'}<br>${farSteps}</div>
             </div>
             ${opts.hint ? `<div class="pu-hint">${opts.hint}</div>` : ''}
             <div class="pu-foot">

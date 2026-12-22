@@ -1394,8 +1394,8 @@ function channelMenu(id, le, strand, x, y) {
     items.push({ label: 'Mark bad', sub: c ? (strand ? [strand] : strands).map(s => ({ label: `${bad.has(s) ? 'Mark good' : 'Mark bad'}: ${strandName(s, c)}`, run: () => toggleBad(c, s, x, y) })) : [] });
     const patchSub = (want) => ends.filter(e => endPatched(ch, e) === want).map(e => ({ label: endName(e), run: () => {
         const part = joinedEnd(project, result, ch, e);
-        applyPatch(ch, { [patchKey(e)]: !want });
-        if (part) applyPatch(part.ch, { [patchKey(part.le)]: !want });
+        applyPatch(ch, { [patchKey(e)]: !want, by: me });
+        if (part) applyPatch(part.ch, { [patchKey(part.le)]: !want, by: me });
         toast(`${ch.name} ${want ? 'unpatched' : 'patched'} at ${endName(e)}.`);
         changed();
     } }));
@@ -1610,7 +1610,7 @@ function openPatch() {
             save: (id, body, quiet) => {
                 const ch = project.channels.find(x => x.id === id);
                 if (!ch) return;
-                applyPatch(ch, body);
+                applyPatch(ch, { ...body, by: me });
                 changed();
                 if (!quiet) patchUi.draw();
             },
@@ -1761,6 +1761,9 @@ function showWho(who) {
     el.innerHTML = who.map(w => `<span class="who" title="${esc(w.name)} is signed in${w.n > 1 ? ` on ${w.n} screens` : ''} (${esc(w.role)})"><i></i>${esc(w.name)}${w.n > 1 ? ` ×${w.n}` : ''}</span>`).join('');
 }
 let live = false, phoneBase = location.origin;
+// the signed-in name, for 'patched by'
+let me = '';
+fetch('/api/auth/session', { cache: 'no-store' }).then(r => r.json()).then(s => { if (s && s.enabled && s.name) me = s.name; }).catch(() => {});
 function listen() {
     const es = new EventSource('/events');
     es.onopen = () => { live = true; $('#live-dot')?.classList.add('on'); };

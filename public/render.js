@@ -5,7 +5,7 @@
 import { flowOf, strandColorWords,
     strandName, swatchHTML, strandsAtEnd, strandRole, cableTitle, cableTypeLine,
     connectorText, lengthText, MODES, channelTypeOf, linkEndAtCableEnd, esc as escRaw, shedWord, converterText, patchSignal, endPatched,
-    barrelNames, throughEnd, inputEnd, sheetOf,
+    barrelNames, throughEnd, inputEnd, sheetOf, patchedBy,
 } from './shared.js';
 // Everything on paper goes through here, so a HUT always prints as a SHED.
 const esc = s => escRaw(shedWord(s));
@@ -68,7 +68,7 @@ function strandBox(link, asg, cable, end, far) {
         for (let i = 0; i < asg.strands.length; i += 2) order.push(...asg.strands.slice(i, i + 2).reverse());
     }
     return `<div class="strands">${order.map(s =>
-        `<div class="st">${swatchHTML(s, cable)}${esc(strandName(s, cable))}${endPatched(link, end) ? '<b class="ok" title="Patched at this end">✓</b>' : ''}</div>`).join('')}</div>`;
+        `<div class="st">${swatchHTML(s, cable)}${esc(strandName(s, cable))}${endPatched(link, end) ? `<b class="ok" title="Patched at this end${patchedBy(link, end) ? ` by ${esc(patchedBy(link, end))}` : ''}">✓</b>` : ''}</div>`).join('')}</div>`;
 }
 
 const L_cable = (project, id) => (project.cables || []).find(c => c.id === id);

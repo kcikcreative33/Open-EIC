@@ -58,3 +58,13 @@ test('paper: a bigger sheet keeps the type its size on paper and holds more stra
     assert.equal(sheets(html), 1);
     assert.match(html, /data-paper="archc" style="--k:0.45833;aspect-ratio:24 \/ 18"/);
 });
+
+test('a patch mark keeps who made it, and forgets it when unmarked', () => {
+    const ch = {};
+    applyPatch(ch, { patchedA: true, by: 'Jared' });
+    assert.equal(ch.patchedABy, 'Jared');
+    applyPatch(ch, { patchedA: true, by: 'Crew' });      // already patched: the first name stays
+    assert.equal(ch.patchedABy, 'Jared');
+    applyPatch(ch, { patchedA: false, by: 'Crew' });
+    assert.equal(ch.patchedABy, undefined);
+});
