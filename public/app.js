@@ -1576,10 +1576,29 @@ function paperStyle() {
     const z = sheetOf(project);
     let st = document.getElementById('paper-size');
     if (!st) { st = document.createElement('style'); st.id = 'paper-size'; document.head.appendChild(st); }
-    st.textContent = `@media print { @page { size: ${z.w}in ${z.h}in; margin: 0; } .sheet { width: ${z.w}in !important; height: ${z.h}in !important; } }`;
+    st.textContent = `@media print { @page { size: ${z.w}in ${z.h}in; margin: 0; } .sheet { width: ${z.w}in !important; height: ${z.h}in !important; }${localGet('ofp.printBW', '0') === '1' ? ' .sheet { filter: grayscale(1); }' : ''} }`;
 }
 window.addEventListener('beforeprint', paperStyle);
-$('#btn-print').onclick = () => { paperStyle(); window.print(); };
+// PRINT / PDF asks first: which paper, every strand or only the connected ones, colour or black and white.
+function printForm() {
+    if (!project) return;
+    const z = sheetOf(project), only = localGet('ofp.onlyConnected', '0') === '1', bw = localGet('ofp.printBW', '0') === '1';
+    const opt = (v, t, on) => `<option value="${v}"${on ? ' selected' : ''}>${t}</option>`;
+    const html = `<label class="f"><span>Paper</span><select name="sheetSize">${Object.entries(SHEET_SIZES).map(([k, s]) => opt(k, esc(s.name), z.key === k)).join('')}</select></label>
+        <label class="f"><span>Orientation</span><select disabled><option>Landscape</option></select></label>
+        <label class="f"><span>Strands</span><select name="only">${opt('0', 'Every strand, spares too', !only)}${opt('1', 'Only connected strands', only)}</select></label>
+        <label class="f"><span>Colour</span><select name="bw">${opt('0', 'Colour', !bw)}${opt('1', 'Black and white', bw)}</select></label>
+        <p class="full caption" style="margin:0;color:#aaa">Type prints the same size on every paper, so a bigger sheet holds more. In the next window choose Save as PDF, or a printer, and the same paper size.</p>`;
+    openModal('Print / PDF', html, root => {
+        const size = root.querySelector('[name=sheetSize]').value;
+        localSet('ofp.onlyConnected', root.querySelector('[name=only]').value);
+        localSet('ofp.printBW', root.querySelector('[name=bw]').value);
+        if (size !== sheetOf(project).key) { project.sheetSize = size; changed(); }
+        setTimeout(() => { paperStyle(); window.print(); }, 150);
+    });
+    $('#modal-ok').textContent = 'Print / PDF';
+}
+$('#btn-print').onclick = () => printForm();
 $('#btn-plan').onclick = () => showTab('plan');
 $('#btn-paper').onclick = () => showTab('diagram');
 // Printing draws every sheet, the strand maps in their printed form.
@@ -1764,12 +1783,18 @@ async function showLan() {
 function showWho(who) {
     let el = $('#who');
     if (!el) { el = document.createElement('span'); el.id = 'who'; $('#btn-patch').after(el); }
-    el.innerHTML = who.map(w => `<span class="who" title="${esc(w.name)} is signed in${w.n > 1 ? ` on ${w.n} screens` : ''} (${esc(w.role)})"><i></i>${esc(w.name)}${w.n > 1 ? ` ×${w.n}` : ''}</span>`).join('');
+    const open = el.classList.contains('open');
+    el.innerHTML = who.length ? `<button type="button" class="who" title="Who has Open EIC open right now"><i></i>${who.length} online</button>
+        <div class="who-list"><h5>OPEN NOW</h5>${who.map(w => `<div><i></i><b>${esc(w.name)}${w.name === me && w.role === myRole ? ' (you)' : ''}${w.n > 1 ? ` ×${w.n}` : ''}</b><em>${esc(w.role)}</em></div>`).join('')}</div>` : '';
+    el.classList.toggle('open', open && who.length > 0);
+    const b = el.querySelector('button.who');
+    if (b) b.onclick = e => { e.stopPropagation(); el.classList.toggle('open'); };
 }
 let live = false, phoneBase = location.origin;
 // the signed-in name, for 'patched by'
-let me = '';
-fetch('/api/auth/session', { cache: 'no-store' }).then(r => r.json()).then(s => { if (s && s.enabled && s.name) me = s.name; }).catch(() => {});
+let me = '', myRole = '';
+fetch('/api/auth/session', { cache: 'no-store' }).then(r => r.json()).then(s => { if (s && s.enabled && s.name) { me = s.name; myRole = s.role; } }).catch(() => {});
+document.addEventListener('click', e => { const w = $('#who'); if (w && !w.contains(e.target)) w.classList.remove('open'); });
 function listen() {
     const es = new EventSource('/events');
     es.onopen = () => { live = true; $('#live-dot')?.classList.add('on'); };

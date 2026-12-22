@@ -737,3 +737,14 @@ small.nm { color:#0b5d2a; font-weight:700; margin-left:.35em; font-size:.85em; }
 #who .who { display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border:1px solid #3d6b49; border-radius:12px; background:#1f2b22; color:#d6f0dc; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; }
 #who .who i { width:8px; height:8px; border-radius:50%; background:#3ddc6a; box-shadow:0 0 6px #3ddc6a; }
 @media print { #who { display:none; } }
+
+/* who's online: one button, the list drops under it */
+#who { position:relative; }
+#who button.who { cursor:pointer; font-family:inherit; }
+#who .who-list { display:none; position:absolute; top:calc(100% + 8px); right:0; z-index:80; min-width:230px; background:#fff; color:#111; border-radius:10px; box-shadow:0 10px 30px rgba(0,0,0,.55); padding:10px 14px 12px; }
+#who.open .who-list { display:block; }
+#who .who-list h5 { margin:0 0 6px; font-size:10.5px; letter-spacing:.14em; color:#888; }
+#who .who-list div { display:flex; align-items:center; gap:9px; padding:5px 0; font-size:14px; }
+#who .who-list div i { width:9px; height:9px; border-radius:50%; background:#2fbf5b; flex:0 0 auto; }
+#who .who-list div b { font-weight:600; flex:1; white-space:nowrap; }
+#who .who-list div em { font-style:normal; color:#777; font-size:12px; }
