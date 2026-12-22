@@ -210,7 +210,7 @@ function renderView() {
     else if (tab === 'plan') {
         renderPlan(v, { project, result, hooks: {
             redraw: () => renderView(),
-            moved: () => { remember(); renderView(); },   // a box dragged on the node graph: its own undo step
+            moved: () => { lastPush = 0; remember(); lastPush = 0; renderView(); },   // a box dragged on the node graph: its own undo step
             toast,
             usage: id => (result.usage || {})[id] || {},
             strands: (id, x, y, cableId) => strandPicker(id, x, y, cableId),
