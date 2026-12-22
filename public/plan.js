@@ -229,8 +229,14 @@ export function planModel(project, result, pos, open) {
 
 // ---- the DOM --------------------------------------------------------------
 const posKey = project => `ofp.plan.pos:${project.id || project.name}`;
-function loadPos(project) { try { return JSON.parse(localStorage.getItem(posKey(project)) || '{}') || {}; } catch { return {}; } }
-function savePos(project, pos) { try { localStorage.setItem(posKey(project), JSON.stringify(pos)); } catch { /* private window */ } }
+// Where boxes were dragged is part of the show (project.layout), so everyone
+// with it open sees the same plan. A show from before that takes the layout
+// this browser had kept for it.
+function loadPos(project) {
+    if (project.layout && typeof project.layout === 'object') return project.layout;
+    try { return JSON.parse(localStorage.getItem(posKey(project)) || '{}') || {}; } catch { return {}; }
+}
+function savePos(project, pos) { project.layout = pos; }
 
 const look = () => { try { return localStorage.getItem('ofp.plan.look') === 'paper' ? 'paper' : 'dark'; } catch { return 'dark'; } };
 const setLook = v => { try { localStorage.setItem('ofp.plan.look', v); } catch { /* private window */ } };

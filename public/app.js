@@ -84,10 +84,8 @@ window.addEventListener('pagehide', () => {
 // a name) undo together.
 const HISTORY = 100, MERGE_MS = 800;
 let past = [], future = [], lastSnap = null, lastPush = 0;
-// A snapshot holds the node graph's layout too (where boxes were dragged, kept
-// on this computer), so moving a box undoes like any other change.
-const layoutKey = () => `ofp.plan.pos:${project.id || project.name}`;
-const snap = () => { const { rev, ...rest } = project; return JSON.stringify({ ...rest, __layout: localGet(layoutKey(), '{}') }); };
+// A snapshot holds the node graph layout too (project.layout), so moving a box undoes like any other change.
+const snap = () => { const { rev, ...rest } = project; return JSON.stringify(rest); };
 function resetHistory() { past = []; future = []; lastSnap = project ? snap() : null; lastPush = 0; undoButtons(); }
 function remember() {
     if (!project) return;
@@ -109,9 +107,7 @@ function restore(from, to, what) {
     closePop(); closeModal();
     to.push(lastSnap);
     const { id, rev } = project;
-    const { __layout, ...back } = JSON.parse(from.pop());
-    project = { ...back, id, rev };
-    if (__layout !== undefined) localSet(layoutKey(), __layout);
+    project = { ...JSON.parse(from.pop()), id, rev };
     recompute();
     lastSnap = snap(); lastPush = 0;
     renderAll(); undoButtons();
@@ -210,7 +206,7 @@ function renderView() {
     else if (tab === 'plan') {
         renderPlan(v, { project, result, hooks: {
             redraw: () => renderView(),
-            moved: () => { lastPush = 0; remember(); lastPush = 0; renderView(); },   // a box dragged on the node graph: its own undo step
+            moved: () => { lastPush = 0; changed(); lastPush = 0; },   // a box dragged on the node graph: its own undo step
             toast,
             usage: id => (result.usage || {})[id] || {},
             strands: (id, x, y, cableId) => strandPicker(id, x, y, cableId),
