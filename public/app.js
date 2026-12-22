@@ -1754,6 +1754,12 @@ async function showLan() {
     $('#live-dot').classList.toggle('on', live);
     $('#lan').title = info.urls.map(x => `${x.iface}: ${x.url}/view`).join('\n');
 }
+// Who is in the app right now: a green light and a name for each login, beside PATCH MODE.
+function showWho(who) {
+    let el = $('#who');
+    if (!el) { el = document.createElement('span'); el.id = 'who'; $('#btn-patch').after(el); }
+    el.innerHTML = who.map(w => `<span class="who" title="${esc(w.name)} is signed in${w.n > 1 ? ` on ${w.n} screens` : ''} (${esc(w.role)})"><i></i>${esc(w.name)}${w.n > 1 ? ` ×${w.n}` : ''}</span>`).join('');
+}
 let live = false, phoneBase = location.origin;
 function listen() {
     const es = new EventSource('/events');
@@ -1763,6 +1769,7 @@ function listen() {
         const m = JSON.parse(ev.data);
         // a show added, renamed or deleted elsewhere: refresh the list, stay put
         if (m.type === 'projects') await refreshShowList();
+        if (m.type === 'presence') showWho(m.who || []);
         if (m.type === 'project' && project && m.id === project.id && m.clientId !== clientId && m.rev > (project.rev || 0)) {
             project = await api('GET', `/api/projects/${m.id}`);
             if (past.length) clientLog('history-reset', `Someone else saved this show; ${past.length} undo steps cleared`);

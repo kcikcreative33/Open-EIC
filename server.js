@@ -87,6 +87,22 @@ function lanUrls() {
 
 // ---- live updates -------------------------------------------------------
 const clients = new Set();
+// Who has the app open right now: one entry per signed-in name, sent to every
+// editor and viewer whenever someone arrives or leaves (a patch-only link is
+// listed, but is not told who else is here).
+function presence() {
+    if (!AUTH.enabled) return;   // no logins, nobody to name
+    const seen = new Map();
+    for (const res of clients) {
+        const s = res.sess;
+        if (!s || !s.name) continue;
+        const k = `${s.role}|${s.name}`;
+        const e = seen.get(k) || { name: s.name, role: s.role, n: 0 };
+        e.n += 1; seen.set(k, e);
+    }
+    const line = `data: ${JSON.stringify({ type: 'presence', who: [...seen.values()] })}\n\n`;
+    for (const res of clients) if (!(res.sess && res.sess.role === 'patch')) res.write(line);
+}
 function broadcast(event) {
     const line = `data: ${JSON.stringify(event)}\n\n`;
     for (const res of clients) {
@@ -340,7 +356,8 @@ async function handle(req, res) {
         res.write(`data: ${JSON.stringify({ type: 'hello', activeId: sess && sess.role === 'patch' ? sess.show : activeId() })}\n\n`);
         res.sess = sess;
         clients.add(res);
-        req.on('close', () => clients.delete(res));
+        presence();
+        req.on('close', () => { clients.delete(res); presence(); });
         return;
     }
     if (p === '/api/info' && req.method === 'GET') {

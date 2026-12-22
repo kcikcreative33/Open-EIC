@@ -731,3 +731,9 @@ small.nm { color:#0b5d2a; font-weight:700; margin-left:.35em; font-size:.85em; }
 .pl-fold:hover { opacity:1; background:#3a3a40; }
 .pl-fold.l { left:6px; } .pl-fold.r { right:6px; }
 .pl-screen.fold-l .pl-left, .pl-screen.fold-r .pl-right { display:none; }
+
+/* who is signed in right now, beside PATCH MODE */
+#who { display:inline-flex; gap:6px; margin-left:10px; align-items:center; }
+#who .who { display:inline-flex; align-items:center; gap:5px; padding:3px 9px; border:1px solid #3d6b49; border-radius:12px; background:#1f2b22; color:#d6f0dc; font-size:11.5px; font-weight:700; text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; }
+#who .who i { width:8px; height:8px; border-radius:50%; background:#3ddc6a; box-shadow:0 0 6px #3ddc6a; }
+@media print { #who { display:none; } }
