@@ -19,7 +19,7 @@
 // there; drag a strand dot onto a port to move that signal; drag a fiber, a
 // device or a zone-less spot around freely; click the spare pill to show every
 // strand; double-click a fiber for its actions, a device to edit it.
-import { esc, patchSignal, strandSwatch, strandName, cableTitle, endLocation, cableEndOf, channelTypeOf, endPatched, pickStrands, lengthText, MODES, signalFits, inputEnd } from './shared.js';
+import { esc, patchSignal, strandSwatch, strandName, cableTitle, endLocation, cableEndOf, channelTypeOf, endPatched, pickStrands, lengthText, MODES, signalFits, inputEnd, strandsAtEnd } from './shared.js';
 
 // sized for text half again as big as the sheets' (Jared, 2026-12-20)
 export const ZONE_W = 440, NODE_W = 340, HEAD_H = 46, ROW_H = 36, NODE_GAP = 26;
@@ -200,7 +200,9 @@ export function planModel(project, result, pos, open) {
         for (const p of n.ports) { p.y = yy + ROW_H / 2; yy += p.rows * ROW_H; p.x = p.side === 'r' ? n.x + n.w : n.x; }
     }
     for (const p of ports) {
-        const shown = p.strands.length > 12 ? p.strands.slice(0, 1) : p.strands;
+        // a duplex pair crosses over: at the far end the port's first dot (its TX)
+        // takes the pair's second strand, as the paperwork draws it
+        const shown = p.strands.length > 12 ? p.strands.slice(0, 1) : strandsAtEnd(p.ch, p.strands, p.le).map(r => r.strand);
         for (const [si, s] of shown.entries()) {
             const t = dotXY(p.cable.id, p.ce, s);
             if (t) wires.push({ port: p, chId: p.ch.id, side: p.side, strand: s, end: p.ce, x1: p.x, y1: p.y + (p.rows > 1 ? si * ROW_H : 0), tone: tone(s), x2: t.x, y2: t.y, color: strandSwatch(s, p.cable).base });
