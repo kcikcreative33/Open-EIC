@@ -157,6 +157,7 @@ async function refreshShowList() {
     sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
     if (project && list.some(p => p.id === project.id)) sel.value = project.id;
 }
+let follower = false;
 async function loadProjects(selectId) {
     const list = await api('GET', '/api/projects');
     if (!list.length) {
@@ -164,16 +165,21 @@ async function loadProjects(selectId) {
         return loadProjects(p.id);
     }
     const info = await api('GET', '/api/info');
-    const id = selectId || info.activeId || list[0].id;
+    // crew follow the show the admin has open, and can't switch, add or delete shows
+    follower = info.role === 'crew';
+    const id = (follower ? info.activeId : selectId || info.activeId) || list[0].id;
     const sel = $('#project-select');
     sel.innerHTML = list.map(p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`).join('');
     sel.value = id;
+    sel.disabled = follower;
+    if (follower) sel.title = 'The admin chooses which show is open';
+    for (const b of ['#btn-new', '#btn-import', '#btn-delete']) { const el = $(b); if (el) el.style.display = follower ? 'none' : ''; }
     await openProject(id);
 }
 
 async function openProject(id) {
     project = await api('GET', `/api/projects/${id}`);
-    await api('POST', '/api/active', { id });
+    if (!follower) await api('POST', '/api/active', { id });
     const migrated = migrateToChannels(project);
     for (const ch of project.channels || []) if (ch.patched) applyPatch(ch, {});
     recompute();
@@ -1773,6 +1779,14 @@ function listen() {
         // a show added, renamed or deleted elsewhere: refresh the list, stay put
         if (m.type === 'projects') await refreshShowList();
         if (m.type === 'presence') showWho(m.who || []);
+        // the admin opened another show: the crew's screen goes with it
+        if (m.type === 'active' && follower && m.activeId && (!project || m.activeId !== project.id)) {
+            if (saveTimer) await save();          // what they were typing is kept first
+            await refreshShowList();
+            $('#project-select').value = m.activeId;
+            await openProject(m.activeId);
+            toast('The admin opened another show.');
+        }
         if (m.type === 'project' && project && m.id === project.id && m.clientId !== clientId && m.rev > (project.rev || 0)) {
             project = await api('GET', `/api/projects/${m.id}`);
             if (past.length) clientLog('history-reset', `Someone else saved this show; ${past.length} undo steps cleared`);

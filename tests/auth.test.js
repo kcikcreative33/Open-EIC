@@ -151,8 +151,11 @@ test('server: login gates everything, roles are enforced, patch is one show', as
 
     const admin = (await login('Jared', 'adm')).cookie;
     const crew = (await login('Sam', 'crew')).cookie;
-    const created = await call('POST', '/api/projects', { cookie: crew, body: { name: 'Test Show' } });
+    // only the admin adds shows or picks the open one; the crew edit the show they are given
+    assert.equal((await call('POST', '/api/projects', { cookie: crew, body: { name: 'No' } })).status, 403);
+    const created = await call('POST', '/api/projects', { cookie: admin, body: { name: 'Test Show' } });
     assert.equal(created.status, 201);
+    assert.equal((await call('POST', '/api/active', { cookie: crew, body: { id: created.json.id } })).status, 403);
     const id = created.json.id;
     created.json.channels = [{ id: 'c1', name: 'Cam 1' }];
     assert.equal((await call('PUT', `/api/projects/${id}`, { cookie: crew, body: created.json })).status, 200);

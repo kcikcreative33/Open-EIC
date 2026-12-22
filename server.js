@@ -376,6 +376,13 @@ async function handle(req, res) {
             ...(body.stack ? { stack: String(body.stack).slice(0, 600) } : {}), version: String(body.version || '').slice(0, 20) });
         return send(res, 200, { ok: true });
     }
+    // With login on, only the admin picks which show is open, and makes or deletes
+    // shows: the crew work in whichever show the admin has open.
+    const adminOnly = AUTH.enabled && sess && sess.role !== 'admin';
+    if (adminOnly && ((p === '/api/active' && req.method === 'POST') || (p === '/api/projects' && req.method === 'POST')
+        || (/^\/api\/projects\/[^/]+$/.test(p) && req.method === 'DELETE'))) {
+        return send(res, 403, { error: 'Only the admin can change which show is open, or add and delete shows.' });
+    }
     if (p === '/api/projects' && req.method === 'GET') return send(res, 200, listProjects());
     if (p === '/api/projects' && req.method === 'POST') {
         const body = await readBody(req);
