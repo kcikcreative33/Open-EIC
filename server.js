@@ -372,6 +372,12 @@ async function handle(req, res) {
     // logged against whoever is signed in (crew or admin). Short entries only.
     // Event chat: one running conversation per show, for whoever is signed in to
     // edit it. Kept beside the show (data/chat/<show>.jsonl), newest 300 sent.
+    const ci = p.match(/^\/api\/projects\/([^/]+)\/chat\/img\/([a-f0-9]{12})$/);
+    if (ci && ID_RE.test(ci[1]) && req.method === 'GET') {
+        let buf; try { buf = fs.readFileSync(CHAT.imgFile(ci[1], ci[2])); } catch { return send(res, 404, { error: 'no such picture' }); }
+        res.writeHead(200, { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+        return res.end(buf);
+    }
     const cm = p.match(/^\/api\/projects\/([^/]+)\/chat(?:\/([a-z0-9-]+)(?:\/(react|pin))?)?$/);
     if (cm && ID_RE.test(cm[1])) {
         const [, show, mid, act] = cm;
@@ -384,9 +390,9 @@ async function handle(req, res) {
         };
         if (!mid && req.method === 'GET') return send(res, 200, CHAT.list(show));
         if (!mid && req.method === 'POST') {
-            const body = await readBody(req, 8192);
+            const body = await readBody(req, 6 * 1024 * 1024);
             const online = [...clients].map(c => c.sess && c.sess.name).filter(Boolean);
-            return done(CHAT.post(show, by, body.text, online), 'new');
+            return done(CHAT.post(show, by, body.text, online, body.image || null), 'new');
         }
         if (mid && act === 'react' && req.method === 'POST') return done(CHAT.react(show, by, mid, String((await readBody(req, 1024)).emoji || '')), 'update');
         if (mid && act === 'pin' && req.method === 'POST') return done(CHAT.pin(show, by, mid, !!(await readBody(req, 1024)).on), 'update');

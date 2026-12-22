@@ -1807,6 +1807,8 @@ function chatButton() {
         ($('#who') || $('#btn-patch')).after(b);
         b.onclick = () => { document.body.classList.toggle('chat-open'); if (chatOpen()) { chatUnread = 0; chatAt = 0; chatDraw(); chatBottom(); const i = $('#chat-in'); if (i) i.focus(); } chatButton(); };
     }
+    b.classList.toggle('unread', chatUnread > 0); b.classList.toggle('pinged', chatAt > 0); chatTitle();
+    const pop = $('#chat-pop'); if (pop && !chatUnread) pop.innerHTML = '';
     b.innerHTML = `💬 Chat${chatAt ? ` <b class="chat-n at">@${chatAt}</b>` : ''}${chatUnread ? ` <b class="chat-n">${chatUnread}</b>` : ''}`;
 }
 const chatAct = async (method, url, body) => { try { await api(method, url, body); } catch (err) { toast(err.message); } };
@@ -1816,18 +1818,26 @@ function chatDraw() {
         el = document.createElement('aside'); el.id = 'chat'; el.className = 'noprint';
         el.innerHTML = `<header><b>Event chat</b><span id="chat-show"></span><button type="button" id="chat-mute" title="Pop-up when someone @mentions you"></button><button type="button" id="chat-x" title="Close">✕</button></header>
             <div id="chat-pins"></div><div id="chat-list"></div>
-            <form id="chat-form"><input id="chat-in" type="text" maxlength="1000" placeholder="Message… @name, @crew, @admin or @everyone" autocomplete="off"><button type="submit" class="btn btn-sm">Send</button></form>`;
+            <form id="chat-form"><div id="chat-pic"></div><button type="button" id="chat-clip" title="Attach a picture. You can also paste a screenshot straight into the box">📎</button><input id="chat-file" type="file" accept="image/*" hidden><input id="chat-in" type="text" maxlength="1000" placeholder="Message… @name, or paste a screenshot" autocomplete="off"><button type="submit" class="btn btn-sm">Send</button></form>`;
         document.body.appendChild(el);
         el.querySelector('#chat-x').onclick = () => $('#btn-chat').click();
         el.querySelector('#chat-mute').onclick = () => { localSet('ofp.chatMute', chatMuted() ? '0' : '1'); chatDraw(); };
         el.addEventListener('keydown', e => e.stopPropagation());          // typing here is never a shortcut
         el.querySelector('#chat-form').onsubmit = async e => {
             e.preventDefault();
-            const inp = $('#chat-in'), text = inp.value.trim();
-            if (!text || !project) return;
-            inp.value = '';
-            try { await api('POST', `/api/projects/${project.id}/chat`, { text }); } catch (err) { inp.value = text; toast(`Not sent: ${err.message}`); }
+            const inp = $('#chat-in'), text = inp.value.trim(), image = chatPic;
+            if ((!text && !image) || !project) return;
+            inp.value = ''; chatSetPic(null);
+            try { await api('POST', `/api/projects/${project.id}/chat`, image ? { text, image } : { text }); } catch (err) { inp.value = text; chatSetPic(image); toast(`Not sent: ${err.message}`); }
         };
+        // screenshots: paste into the box, drop on the panel, or the paperclip
+        const takePic = async file => { try { chatSetPic(await chatShrink(file)); $('#chat-in').focus(); } catch { toast('That picture could not be read.'); } };
+        el.addEventListener('paste', e => { const f = [...(e.clipboardData ? e.clipboardData.files : [])].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); takePic(f); } });
+        el.addEventListener('dragover', e => e.preventDefault());
+        el.addEventListener('drop', e => { const f = [...(e.dataTransfer ? e.dataTransfer.files : [])].find(x => x.type.startsWith('image/')); if (f) { e.preventDefault(); takePic(f); } });
+        el.querySelector('#chat-clip').onclick = () => el.querySelector('#chat-file').click();
+        el.querySelector('#chat-file').onchange = e => { const f = e.target.files[0]; e.target.value = ''; if (f) takePic(f); };
+        el.querySelector('#chat-pic').onclick = () => chatSetPic(null);
         // type @ and a list pops up above the box: people, then admin / crew / everyone
         const inp = el.querySelector('#chat-in'), menu = document.createElement('div');
         menu.id = 'chat-at'; el.querySelector('#chat-form').appendChild(menu);
@@ -1869,6 +1879,7 @@ function chatDraw() {
         });
         menu.addEventListener('mousedown', e => { const b = e.target.closest('[data-i]'); if (b) { e.preventDefault(); atPick(+b.dataset.i); } });
         el.addEventListener('click', e => {
+            if (e.target.classList.contains('chat-img')) return chatZoom(e.target.src);
             const m = e.target.closest('[data-cm]'); if (!m || !project) return;
             const id = m.dataset.cm, base = `/api/projects/${project.id}/chat/${id}`, b = e.target.closest('[data-ca]');
             if (!b) return;
@@ -1891,7 +1902,7 @@ function chatDraw() {
     });
     const admin = myRole === 'admin' || !me;
     const pins = chatMsgs.filter(m => m.pinned && !m.deleted);
-    $('#chat-pins').innerHTML = pins.length ? `<h5>📌 PINNED</h5>${pins.map(m => `<div data-cm="${esc(m.id)}"><button type="button" data-ca="goto"><b>${esc(m.name)}</b> ${esc(m.text.slice(0, 90))}</button></div>`).join('')}` : '';
+    $('#chat-pins').innerHTML = pins.length ? `<h5>📌 PINNED</h5>${pins.map(m => `<div data-cm="${esc(m.id)}"><button type="button" data-ca="goto"><b>${esc(m.name)}</b> ${esc(m.text ? m.text.slice(0, 90) : '📷 Picture')}</button></div>`).join('')}` : '';
     let last = '';
     $('#chat-list').innerHTML = chatMsgs.length ? chatMsgs.map(m => {
         const d = day(m.t), head = d !== last ? `<div class="chat-day">${esc(d)}</div>` : ''; last = d;
@@ -1900,11 +1911,58 @@ function chatDraw() {
         const rx = Object.entries(m.reactions || {}).map(([e, who]) => `<button type="button" class="chat-rx${who.includes(chatMe()) ? ' on' : ''}" data-ca="react" data-e="${esc(e)}" title="${esc(who.join(', '))}">${esc(e)} ${who.length}</button>`).join('');
         return `${head}<div class="chat-m${mine ? ' mine' : ''}${pingsMe(m) ? ' ping' : ''}" data-cm="${esc(m.id)}">
             <div class="chat-who"><b>${esc(m.name || '?')}</b>${m.role ? ` <em>${esc(m.role)}</em>` : ''} <span>${esc(time(m.t))}</span>${m.pinned ? ' 📌' : ''}<button type="button" class="chat-more" data-ca="menu" title="React, pin or delete">🙂</button></div>
-            <div class="chat-t">${body(m)}</div>${rx ? `<div class="chat-rxs">${rx}</div>` : ''}
+            ${m.img ? `<img class="chat-img" src="/api/projects/${esc(project.id)}/chat/img/${esc(m.id)}" alt="Picture from ${esc(m.name || '')}" title="Click to enlarge" loading="lazy">` : ''}${m.text ? `<div class="chat-t">${body(m)}</div>` : ''}${rx ? `<div class="chat-rxs">${rx}</div>` : ''}
             <div class="chat-pick">${CHAT_REACTIONS.map(e => `<button type="button" data-ca="react" data-e="${e}">${e}</button>`).join('')}${admin ? `<button type="button" data-ca="pin" data-on="${m.pinned ? '0' : '1'}">${m.pinned ? 'Unpin' : '📌 Pin'}</button>` : ''}${mine || admin ? '<button type="button" data-ca="del">🗑 Delete</button>' : ''}</div></div>`;
     }).join('') : '<div class="chat-empty">No messages yet. Say hello. Type @ and a name to ping someone.</div>';
 }
-const chatBottom = () => { const l = $('#chat-list'); if (l) l.scrollTop = l.scrollHeight; };
+const chatBottom = () => { const l = $('#chat-list'); if (l) { l.scrollTop = l.scrollHeight; l.querySelectorAll('img.chat-img').forEach(i => { if (!i.complete) i.addEventListener('load', () => { l.scrollTop = l.scrollHeight; }, { once: true }); }); } };
+// a picture waiting to be sent: shrunk in the browser to a JPEG no wider than 1800 px
+let chatPic = null;
+function chatSetPic(data) {
+    chatPic = data || null;
+    const p = $('#chat-pic'); if (!p) return;
+    p.innerHTML = chatPic ? `<img src="${chatPic}" alt=""><span>Picture attached · click to remove</span>` : '';
+}
+async function chatShrink(file) {
+    const bmp = await createImageBitmap(file), k = Math.min(1, 1800 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);
+    let q = 0.85, out = c.toDataURL('image/jpeg', q);
+    while (out.length > 2.6e6 && q > 0.4) { q -= 0.15; out = c.toDataURL('image/jpeg', q); }
+    return out;
+}
+function chatZoom(src) {
+    let z = $('#chat-zoom');
+    if (!z) { z = document.createElement('div'); z.id = 'chat-zoom'; z.className = 'noprint'; z.title = 'Click to close'; document.body.appendChild(z); z.onclick = () => z.classList.remove('open'); }
+    z.innerHTML = ''; const i = document.createElement('img'); i.src = src; z.appendChild(i); z.classList.add('open');
+}
+document.addEventListener('keydown', e => { const z = $('#chat-zoom'); if (e.key === 'Escape' && z && z.classList.contains('open')) { z.classList.remove('open'); e.stopPropagation(); } }, true);
+// being told about a new message: a card in the corner, a sound, a pulsing Chat
+// button and a count in the tab title. The bell in the chat silences card and sound.
+function chatBeep(ping) {
+    try {
+        const A = chatBeep.a || (chatBeep.a = new (window.AudioContext || window.webkitAudioContext)());
+        if (A.state === 'suspended') A.resume();
+        (ping ? [880, 1175, 1568] : [784, 1047]).forEach((f, i) => {
+            const o = A.createOscillator(), g = A.createGain(), t = A.currentTime + i * 0.13;
+            o.type = 'sine'; o.frequency.value = f; o.connect(g); g.connect(A.destination);
+            g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(ping ? 0.3 : 0.18, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.22);
+            o.start(t); o.stop(t + 0.25);
+        });
+    } catch { /* no sound on this device */ }
+}
+function chatPop(msg, ping) {
+    let box = $('#chat-pop');
+    if (!box) { box = document.createElement('div'); box.id = 'chat-pop'; box.className = 'noprint'; document.body.appendChild(box); }
+    const c = document.createElement('div'); c.className = `chat-card${ping ? ' ping' : ''}`;
+    c.innerHTML = `<button type="button" class="chat-card-x" title="Dismiss">✕</button><h6>${ping ? '🔔 ' : '💬 '}${esc(msg.name || '?')}${ping ? ' mentioned you' : ''}</h6><p>${esc(msg.text ? msg.text.slice(0, 160) : '📷 sent a picture')}</p><em>Click to open the chat</em>`;
+    c.onclick = e => { c.remove(); if (!e.target.classList.contains('chat-card-x') && !chatOpen()) $('#btn-chat').click(); };
+    box.appendChild(c);
+    while (box.children.length > 4) box.firstChild.remove();
+    if (!ping) setTimeout(() => c.remove(), 9000);       // a mention stays until it is clicked
+}
+function chatTitle() { const n = chatUnread; document.title = (n ? `(${n}) ` : '') + document.title.replace(/^\(\d+\) /, ''); }
+document.addEventListener('visibilitychange', () => { if (!document.hidden && chatOpen()) { chatUnread = 0; chatAt = 0; chatButton(); } });
 async function chatLoad() {
     if (!project || location.pathname.startsWith('/tutorial')) return;
     chatFor = project.id; chatUnread = 0; chatAt = 0;
@@ -1917,9 +1975,11 @@ function chatGot(msg, op) {
     if (i >= 0) { chatMsgs[i] = msg; if (chatOpen()) chatDraw(); return; }       // a reaction, pin or delete
     if (op === 'update') return;
     chatMsgs.push(msg);
-    if (pingsMe(msg) && !chatMuted()) toast(`${msg.name} mentioned you: ${msg.text.slice(0, 80)}`);
+    const mine = msg.name === chatMe() && (!me || msg.role === myRole), seen = chatOpen() && !document.hidden;
     if (chatOpen()) { chatDraw(); chatBottom(); }
-    else { if (msg.name !== chatMe()) { chatUnread += 1; if (pingsMe(msg)) chatAt += 1; } chatButton(); }
+    if (mine) return;
+    if (!seen) { chatUnread += 1; if (pingsMe(msg)) chatAt += 1; chatButton(); }
+    if (!chatMuted() && (!seen || pingsMe(msg))) { chatBeep(pingsMe(msg)); if (!seen) chatPop(msg, pingsMe(msg)); }
 }
 let live = false, phoneBase = location.origin;
 // the signed-in name, for 'patched by'

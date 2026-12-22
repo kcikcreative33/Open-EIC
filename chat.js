@@ -6,6 +6,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 
 export const REACTIONS = ['👍', '👎', '✅', '❤️', '😂', '👀', '❓'];
+const MAX_IMG = 3 * 1024 * 1024;
 const MAX_TEXT = 1000, PAGE = 300, MAX_PINS = 50, MAX_PINGS = 20;
 const EVERYONE = new Set(['everyone', 'all', 'here']);
 const ROLES = new Set(['admin', 'crew']);
@@ -26,6 +27,16 @@ export function createChat(dir, now = () => new Date()) {
         fs.renameSync(tmp, fileOf(show));
     }
     const list = show => all(show).slice(-PAGE);
+    // a pasted screenshot: the browser sends a JPEG, kept beside the chat as <show>-<message>.jpg
+    const imgFile = (show, id) => path.join(dir, 'img', `${show}-${id}.jpg`);
+    function imageOf(data) {
+        const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(data || ''));
+        if (!m) return { error: 'That picture could not be read.', status: 400 };
+        const buf = Buffer.from(m[1], 'base64');
+        if (buf.length > MAX_IMG) return { error: 'That picture is too big.', status: 413 };
+        if (buf.length < 4 || buf[0] !== 0xFF || buf[1] !== 0xD8 || buf[2] !== 0xFF) return { error: 'That picture could not be read.', status: 400 };
+        return { buf };
+    }
 
     // flood limits: 30 messages a minute, 60 reactions / pins / deletes a minute, per person
     const hits = new Map();
@@ -58,16 +69,19 @@ export function createChat(dir, now = () => new Date()) {
         return [...out];
     }
 
-    function post(show, by, text, online = []) {
+    function post(show, by, text, online = [], image = null) {
         const t = String(text || '').trim().slice(0, MAX_TEXT);
-        if (!t) return { error: 'Type a message.', status: 400 };
+        const pic = image ? imageOf(image) : null;
+        if (pic && pic.error) return pic;
+        if (!t && !pic) return { error: 'Type a message.', status: 400 };
         if (!allow(by.name, 'msg', 30)) return { error: 'Slow down: 30 messages a minute.', status: 429 };
         const msgs = all(show);
         const known = [...new Set([...msgs.map(m => m.name), ...online])];
         const msg = { id: crypto.randomBytes(6).toString('hex'), t: now().toISOString(), name: by.name, role: by.role || null, text: t };
         const pings = pingsOf(t, by, known);
         if (pings.length) msg.pings = pings;
-        fs.mkdirSync(dir, { recursive: true });
+        fs.mkdirSync(path.join(dir, 'img'), { recursive: true });
+        if (pic) { fs.writeFileSync(imgFile(show, msg.id), pic.buf); msg.img = true; }
         fs.appendFileSync(fileOf(show), JSON.stringify(msg) + '\n');
         return { msg };
     }
@@ -98,6 +112,7 @@ export function createChat(dir, now = () => new Date()) {
     const remove = (show, by, id) => change(show, by, id, msg => {
         if (by.role !== 'admin' && msg.name !== by.name) return { error: 'You can delete your own messages.', status: 403 };
         msg.text = ''; msg.deleted = true; delete msg.pings; delete msg.reactions; delete msg.pinned;
+        if (msg.img) { try { fs.unlinkSync(imgFile(show, msg.id)); } catch { /* already gone */ } delete msg.img; }
     });
-    return { list, post, react, pin, remove };
+    return { list, post, react, pin, remove, imgFile };
 }
