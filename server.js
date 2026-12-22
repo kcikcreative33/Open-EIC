@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { applyPatch } from './public/shared.js';
 import { createAuth, MIN_PASSWORD, cookieHeader, clearCookieHeader, generatePassword } from './auth.js';
 import { createActivity, summarizeChange } from './activity.js';
+import { createChat } from './chat.js';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUB = path.join(ROOT, 'public');
@@ -33,6 +34,7 @@ fs.mkdirSync(TRASH, { recursive: true });
 // Optional login (OFP_ADMIN_PASSWORD) and the activity log: see auth.js.
 const AUTH = createAuth({ dataDir: DATA });
 const LOG = createActivity(path.join(DATA, 'logs'));
+const CHAT = createChat(path.join(DATA, 'chat'));
 
 const MIME = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8',
@@ -370,25 +372,25 @@ async function handle(req, res) {
     // logged against whoever is signed in (crew or admin). Short entries only.
     // Event chat: one running conversation per show, for whoever is signed in to
     // edit it. Kept beside the show (data/chat/<show>.jsonl), newest 300 sent.
-    const cm = p.match(/^\/api\/projects\/([^/]+)\/chat$/);
+    const cm = p.match(/^\/api\/projects\/([^/]+)\/chat(?:\/([a-z0-9-]+)(?:\/(react|pin))?)?$/);
     if (cm && ID_RE.test(cm[1])) {
-        if (!fs.existsSync(fileOf(cm[1]))) return send(res, 404, { error: 'no such show' });
-        const dir = path.join(DATA, 'chat'), file = path.join(dir, `${cm[1]}.jsonl`);
-        if (req.method === 'GET') {
-            let lines = [];
-            try { lines = fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).slice(-300); } catch { /* none yet */ }
-            return send(res, 200, lines.map(l => { try { return JSON.parse(l); } catch { return null; } }).filter(Boolean));
-        }
-        if (req.method === 'POST') {
+        const [, show, mid, act] = cm;
+        if (!fs.existsSync(fileOf(show))) return send(res, 404, { error: 'no such show' });
+        const by = { name: sess ? sess.name : 'local', role: sess ? sess.role : null };
+        const done = (r, op) => {
+            if (r.error) return send(res, r.status || 400, { error: r.error });
+            broadcast({ type: 'chat', op, id: show, msg: r.msg });
+            return send(res, 200, r.msg);
+        };
+        if (!mid && req.method === 'GET') return send(res, 200, CHAT.list(show));
+        if (!mid && req.method === 'POST') {
             const body = await readBody(req, 8192);
-            const text = String(body.text || '').trim().slice(0, 1000);
-            if (!text) return send(res, 400, { error: 'Type a message.' });
-            const msg = { t: new Date().toISOString(), name: sess ? sess.name : 'local', role: sess ? sess.role : null, text };
-            fs.mkdirSync(dir, { recursive: true });
-            fs.appendFileSync(file, JSON.stringify(msg) + '\n');
-            broadcast({ type: 'chat', id: cm[1], msg });
-            return send(res, 200, msg);
+            const online = [...clients].map(c => c.sess && c.sess.name).filter(Boolean);
+            return done(CHAT.post(show, by, body.text, online), 'new');
         }
+        if (mid && act === 'react' && req.method === 'POST') return done(CHAT.react(show, by, mid, String((await readBody(req, 1024)).emoji || '')), 'update');
+        if (mid && act === 'pin' && req.method === 'POST') return done(CHAT.pin(show, by, mid, !!(await readBody(req, 1024)).on), 'update');
+        if (mid && !act && req.method === 'DELETE') return done(CHAT.remove(show, by, mid), 'update');
     }
     if (p === '/api/client-log' && req.method === 'POST') {
         const body = await readBody(req, 8192);

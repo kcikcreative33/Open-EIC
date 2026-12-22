@@ -1,0 +1,99 @@
+// Open EIC - event chat. One conversation per show, kept in data/chat as one
+// JSON object per line. Mentions, reactions, pins and deletes, after the crew
+// chat in Where's The Flow (Ben's guide, 2026-12-21).
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+
+export const REACTIONS = ['👍', '👎', '✅', '❤️', '😂', '👀', '❓'];
+const MAX_TEXT = 1000, PAGE = 300, MAX_PINS = 50, MAX_PINGS = 20;
+const EVERYONE = new Set(['everyone', 'all', 'crew']);
+
+export function createChat(dir, now = () => new Date()) {
+    const fileOf = show => path.join(dir, `${show}.jsonl`);
+    function all(show) {
+        let lines = [];
+        try { lines = fs.readFileSync(fileOf(show), 'utf8').split('\n').filter(Boolean); } catch { /* none yet */ }
+        const out = [];
+        for (const l of lines) { try { const m = JSON.parse(l); if (!m.id) m.id = `old-${out.length}`; out.push(m); } catch { /* a torn line */ } }
+        return out;
+    }
+    function write(show, msgs) {
+        fs.mkdirSync(dir, { recursive: true });
+        const tmp = `${fileOf(show)}.tmp`;
+        fs.writeFileSync(tmp, msgs.map(m => JSON.stringify(m)).join('\n') + (msgs.length ? '\n' : ''));
+        fs.renameSync(tmp, fileOf(show));
+    }
+    const list = show => all(show).slice(-PAGE);
+
+    // flood limits: 30 messages a minute, 60 reactions / pins / deletes a minute, per person
+    const hits = new Map();
+    function allow(who, kind, max) {
+        const k = `${kind}|${who}`, t = now().getTime();
+        const a = (hits.get(k) || []).filter(x => t - x < 60000);
+        if (a.length >= max) { hits.set(k, a); return false; }
+        a.push(t); hits.set(k, a); return true;
+    }
+
+    // who a message pings: @Name (a name seen in this chat or online now, spaces
+    // optional), and @everyone / @all / @crew from an admin only
+    function pingsOf(text, by, known) {
+        const out = new Set();
+        const names = new Map(known.filter(Boolean).map(n => [String(n).replace(/\s+/g, '').toLowerCase(), n]));
+        for (const m of String(text).matchAll(/@([\p{L}\p{N}_.-]{1,40})/gu)) {
+            const w = m[1].toLowerCase();
+            if (EVERYONE.has(w)) { if (by.role === 'admin') out.add('*'); continue; }
+            let hit = names.get(w);
+            if (!hit) {   // a first name, when only one person has it
+                const firsts = known.filter(n => n && String(n).split(/\s+/)[0].toLowerCase() === w);
+                if (new Set(firsts).size === 1) hit = firsts[0];
+            }
+            if (hit) out.add(hit);
+            if (out.size >= MAX_PINGS) break;
+        }
+        return [...out];
+    }
+
+    function post(show, by, text, online = []) {
+        const t = String(text || '').trim().slice(0, MAX_TEXT);
+        if (!t) return { error: 'Type a message.', status: 400 };
+        if (!allow(by.name, 'msg', 30)) return { error: 'Slow down: 30 messages a minute.', status: 429 };
+        const msgs = all(show);
+        const known = [...new Set([...msgs.map(m => m.name), ...online])];
+        const msg = { id: crypto.randomBytes(6).toString('hex'), t: now().toISOString(), name: by.name, role: by.role || null, text: t };
+        const pings = pingsOf(t, by, known);
+        if (pings.length) msg.pings = pings;
+        fs.mkdirSync(dir, { recursive: true });
+        fs.appendFileSync(fileOf(show), JSON.stringify(msg) + '\n');
+        return { msg };
+    }
+    function change(show, by, id, fn) {
+        if (!allow(by.name, 'act', 60)) return { error: 'Slow down a little.', status: 429 };
+        const msgs = all(show), msg = msgs.find(m => m.id === id);
+        if (!msg) return { error: 'No such message.', status: 404 };
+        const r = fn(msg, msgs);
+        if (r && r.error) return r;
+        write(show, msgs);
+        return { msg };
+    }
+    // one reaction per person per message; the same one again takes it off
+    const react = (show, by, id, emoji) => change(show, by, id, msg => {
+        if (!REACTIONS.includes(emoji)) return { error: 'Not a reaction.', status: 400 };
+        if (msg.deleted) return { error: 'That message was deleted.', status: 400 };
+        const r = msg.reactions || {}, had = (r[emoji] || []).includes(by.name);
+        for (const e of Object.keys(r)) { r[e] = r[e].filter(n => n !== by.name); if (!r[e].length) delete r[e]; }
+        if (!had) r[emoji] = [...(r[emoji] || []), by.name];
+        if (Object.keys(r).length) msg.reactions = r; else delete msg.reactions;
+    });
+    const pin = (show, by, id, on) => change(show, by, id, (msg, msgs) => {
+        if (by.role !== 'admin') return { error: 'Only the admin can pin.', status: 403 };
+        if (on && !msg.pinned && msgs.filter(m => m.pinned).length >= MAX_PINS) return { error: `Up to ${MAX_PINS} pins.`, status: 400 };
+        if (on && !msg.deleted) msg.pinned = true; else delete msg.pinned;
+    });
+    // your own, or anyone's for the admin; no text is kept
+    const remove = (show, by, id) => change(show, by, id, msg => {
+        if (by.role !== 'admin' && msg.name !== by.name) return { error: 'You can delete your own messages.', status: 403 };
+        msg.text = ''; msg.deleted = true; delete msg.pings; delete msg.reactions; delete msg.pinned;
+    });
+    return { list, post, react, pin, remove };
+}

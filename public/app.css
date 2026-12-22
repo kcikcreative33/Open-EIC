@@ -767,3 +767,19 @@ body.chat-open #chat { display:flex; }
 #chat-in { flex:1; min-width:0; padding:9px 12px; font:inherit; font-size:14px; color:#fff; background:#141829; border:1px solid #454d70; border-radius:18px; }
 #chat-in:focus { outline:none; border-color:#7aa2ff; }
 @media print { #chat, #btn-chat { display:none !important; } }
+
+/* chat: mentions, reactions, pins, deletes */
+#btn-chat .chat-n.at { background:#f2c14e; color:#111; }
+#chat-mute { background:none; border:none; cursor:pointer; font-size:15px; }
+#chat-pins { border-bottom:1px solid #333a57; max-height:110px; overflow-y:auto; } #chat-pins:empty { display:none; }
+#chat-pins h5 { margin:8px 12px 2px; font-size:10px; letter-spacing:.14em; color:#8891b0; }
+#chat-pins button { display:block; width:100%; text-align:left; background:none; border:none; color:#d7dcf0; font:inherit; font-size:12.5px; padding:4px 12px; cursor:pointer; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+#chat-pins button:hover { background:#2a3150; }
+.chat-m { position:relative; } .chat-m.ping { outline:2px solid #f2c14e; } .chat-m.flash { outline:2px solid #7aa2ff; }
+.chat-m.gone { opacity:.55; font-style:italic; }
+.chat-t b.at { color:#ffd76a; }
+.chat-more { background:none; border:none; cursor:pointer; opacity:.45; font-size:12px; margin-left:6px; padding:0; } .chat-m:hover .chat-more { opacity:1; }
+.chat-rxs { display:flex; flex-wrap:wrap; gap:4px; margin-top:5px; }
+.chat-rx { background:#1a2038; border:1px solid #454d70; color:#e8eaf2; border-radius:10px; font:inherit; font-size:12px; padding:1px 7px; cursor:pointer; } .chat-rx.on { border-color:#7aa2ff; background:#253463; }
+.chat-pick { display:none; flex-wrap:wrap; gap:4px; margin-top:6px; padding-top:6px; border-top:1px solid rgba(255,255,255,.15); } .chat-pick.open { display:flex; }
+.chat-pick button { background:#1a2038; border:1px solid #454d70; color:#e8eaf2; border-radius:8px; font:inherit; font-size:13px; padding:2px 7px; cursor:pointer; } .chat-pick button:hover { background:#2f3a66; }

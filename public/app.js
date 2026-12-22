@@ -1792,26 +1792,33 @@ function showWho(who) {
     if (b) b.onclick = e => { e.stopPropagation(); el.classList.toggle('open'); };
 }
 // ---- event chat: one conversation per show, in a panel down the right ------------
-let chatMsgs = [], chatFor = '', chatUnread = 0;
+// Mentions (@Name, @everyone from the admin), reactions, pins and deletes.
+const CHAT_REACTIONS = ['👍', '👎', '✅', '❤️', '😂', '👀', '❓'];
+let chatMsgs = [], chatFor = '', chatUnread = 0, chatAt = 0;
 const chatOpen = () => document.body.classList.contains('chat-open');
+const chatMe = () => me || 'local';
+const pingsMe = m => !!m.pings && m.name !== chatMe() && (m.pings.includes('*') || m.pings.includes(chatMe()));
+const chatMuted = () => localGet('ofp.chatMute', '0') === '1';
 function chatButton() {
     let b = $('#btn-chat');
     if (!b) {
         b = document.createElement('button'); b.id = 'btn-chat'; b.className = 'btn btn-sm'; b.title = 'Event chat for this show';
         ($('#who') || $('#btn-patch')).after(b);
-        b.onclick = () => { document.body.classList.toggle('chat-open'); if (chatOpen()) { chatUnread = 0; chatDraw(); const i = $('#chat-in'); if (i) i.focus(); } chatButton(); };
+        b.onclick = () => { document.body.classList.toggle('chat-open'); if (chatOpen()) { chatUnread = 0; chatAt = 0; chatDraw(); chatBottom(); const i = $('#chat-in'); if (i) i.focus(); } chatButton(); };
     }
-    b.innerHTML = `💬 Chat${chatUnread ? ` <b class="chat-n">${chatUnread}</b>` : ''}`;
+    b.innerHTML = `💬 Chat${chatAt ? ` <b class="chat-n at">@${chatAt}</b>` : ''}${chatUnread ? ` <b class="chat-n">${chatUnread}</b>` : ''}`;
 }
+const chatAct = async (method, url, body) => { try { await api(method, url, body); } catch (err) { toast(err.message); } };
 function chatDraw() {
     let el = $('#chat');
     if (!el) {
         el = document.createElement('aside'); el.id = 'chat'; el.className = 'noprint';
-        el.innerHTML = `<header><b>Event chat</b><span id="chat-show"></span><button type="button" id="chat-x" title="Close">✕</button></header>
-            <div id="chat-list"></div>
-            <form id="chat-form"><input id="chat-in" type="text" maxlength="1000" placeholder="Message the crew…" autocomplete="off"><button type="submit" class="btn btn-sm">Send</button></form>`;
+        el.innerHTML = `<header><b>Event chat</b><span id="chat-show"></span><button type="button" id="chat-mute" title="Pop-up when someone @mentions you"></button><button type="button" id="chat-x" title="Close">✕</button></header>
+            <div id="chat-pins"></div><div id="chat-list"></div>
+            <form id="chat-form"><input id="chat-in" type="text" maxlength="1000" placeholder="Message the crew… @name to ping" autocomplete="off"><button type="submit" class="btn btn-sm">Send</button></form>`;
         document.body.appendChild(el);
         el.querySelector('#chat-x').onclick = () => $('#btn-chat').click();
+        el.querySelector('#chat-mute').onclick = () => { localSet('ofp.chatMute', chatMuted() ? '0' : '1'); chatDraw(); };
         el.addEventListener('keydown', e => e.stopPropagation());          // typing here is never a shortcut
         el.querySelector('#chat-form').onsubmit = async e => {
             e.preventDefault();
@@ -1820,28 +1827,58 @@ function chatDraw() {
             inp.value = '';
             try { await api('POST', `/api/projects/${project.id}/chat`, { text }); } catch (err) { inp.value = text; toast(`Not sent: ${err.message}`); }
         };
+        el.addEventListener('click', e => {
+            const m = e.target.closest('[data-cm]'); if (!m || !project) return;
+            const id = m.dataset.cm, base = `/api/projects/${project.id}/chat/${id}`, b = e.target.closest('[data-ca]');
+            if (!b) return;
+            const a = b.dataset.ca;
+            if (a === 'menu') { el.querySelectorAll('.chat-pick.open').forEach(x => x !== m.querySelector('.chat-pick') && x.classList.remove('open')); m.querySelector('.chat-pick').classList.toggle('open'); }
+            if (a === 'react') chatAct('POST', `${base}/react`, { emoji: b.dataset.e });
+            if (a === 'pin') chatAct('POST', `${base}/pin`, { on: b.dataset.on === '1' });
+            if (a === 'del' && confirm('Delete this message? Its text is not kept.')) chatAct('DELETE', base);
+            if (a === 'goto') { const t = $(`#chat-list [data-cm="${CSS.escape(id)}"]`); if (t) { t.scrollIntoView({ block: 'center' }); t.classList.add('flash'); setTimeout(() => t.classList.remove('flash'), 1200); } }
+        });
     }
     $('#chat-show').textContent = project ? project.name || '' : '';
+    $('#chat-mute').textContent = chatMuted() ? '🔕' : '🔔';
     const day = t => new Date(t).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     const time = t => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    // text is escaped first; only then are the @names it pinged made bold
+    const body = m => esc(m.text).replace(/@([\p{L}\p{N}_.-]{1,40})/gu, (w, n) => {
+        const k = n.toLowerCase(), hit = (m.pings || []).some(p => p === '*' ? ['everyone', 'all', 'crew'].includes(k) : (p.replace(/\s+/g, '').toLowerCase() === k || p.split(/\s+/)[0].toLowerCase() === k));
+        return hit ? `<b class="at">${w}</b>` : w;
+    });
+    const admin = myRole === 'admin' || !me;
+    const pins = chatMsgs.filter(m => m.pinned && !m.deleted);
+    $('#chat-pins').innerHTML = pins.length ? `<h5>📌 PINNED</h5>${pins.map(m => `<div data-cm="${esc(m.id)}"><button type="button" data-ca="goto"><b>${esc(m.name)}</b> ${esc(m.text.slice(0, 90))}</button></div>`).join('')}` : '';
     let last = '';
     $('#chat-list').innerHTML = chatMsgs.length ? chatMsgs.map(m => {
         const d = day(m.t), head = d !== last ? `<div class="chat-day">${esc(d)}</div>` : ''; last = d;
-        const mine = me ? (m.name === me && m.role === myRole) : m.name === 'local';
-        return `${head}<div class="chat-m${mine ? ' mine' : ''}"><div class="chat-who"><b>${esc(m.name || '?')}</b>${m.role ? ` <em>${esc(m.role)}</em>` : ''} <span>${esc(time(m.t))}</span></div><div class="chat-t">${esc(m.text)}</div></div>`;
-    }).join('') : '<div class="chat-empty">No messages yet. Say hello.</div>';
-    const l = $('#chat-list'); l.scrollTop = l.scrollHeight;
+        const mine = m.name === chatMe() && (!me || m.role === myRole);
+        if (m.deleted) return `${head}<div class="chat-m gone${mine ? ' mine' : ''}"><div class="chat-who"><b>${esc(m.name || '?')}</b> <span>${esc(time(m.t))}</span></div><div class="chat-t">Message deleted</div></div>`;
+        const rx = Object.entries(m.reactions || {}).map(([e, who]) => `<button type="button" class="chat-rx${who.includes(chatMe()) ? ' on' : ''}" data-ca="react" data-e="${esc(e)}" title="${esc(who.join(', '))}">${esc(e)} ${who.length}</button>`).join('');
+        return `${head}<div class="chat-m${mine ? ' mine' : ''}${pingsMe(m) ? ' ping' : ''}" data-cm="${esc(m.id)}">
+            <div class="chat-who"><b>${esc(m.name || '?')}</b>${m.role ? ` <em>${esc(m.role)}</em>` : ''} <span>${esc(time(m.t))}</span>${m.pinned ? ' 📌' : ''}<button type="button" class="chat-more" data-ca="menu" title="React, pin or delete">🙂</button></div>
+            <div class="chat-t">${body(m)}</div>${rx ? `<div class="chat-rxs">${rx}</div>` : ''}
+            <div class="chat-pick">${CHAT_REACTIONS.map(e => `<button type="button" data-ca="react" data-e="${e}">${e}</button>`).join('')}${admin ? `<button type="button" data-ca="pin" data-on="${m.pinned ? '0' : '1'}">${m.pinned ? 'Unpin' : '📌 Pin'}</button>` : ''}${mine || admin ? '<button type="button" data-ca="del">🗑 Delete</button>' : ''}</div></div>`;
+    }).join('') : '<div class="chat-empty">No messages yet. Say hello. Type @ and a name to ping someone.</div>';
 }
+const chatBottom = () => { const l = $('#chat-list'); if (l) l.scrollTop = l.scrollHeight; };
 async function chatLoad() {
     if (!project || location.pathname.startsWith('/tutorial')) return;
-    chatFor = project.id; chatUnread = 0;
+    chatFor = project.id; chatUnread = 0; chatAt = 0;
     try { chatMsgs = await api('GET', `/api/projects/${project.id}/chat`); } catch { chatMsgs = []; }
-    chatButton(); if (chatOpen()) chatDraw();
+    chatButton(); if (chatOpen()) { chatDraw(); chatBottom(); }
 }
-function chatGot(msg) {
-    if (!msg || chatFor !== project.id) return;
+function chatGot(msg, op) {
+    if (!msg || !project || chatFor !== project.id) return;
+    const i = chatMsgs.findIndex(m => m.id === msg.id);
+    if (i >= 0) { chatMsgs[i] = msg; if (chatOpen()) chatDraw(); return; }       // a reaction, pin or delete
+    if (op === 'update') return;
     chatMsgs.push(msg);
-    if (chatOpen()) chatDraw(); else { chatUnread += 1; chatButton(); }
+    if (pingsMe(msg) && !chatMuted()) toast(`${msg.name} mentioned you: ${msg.text.slice(0, 80)}`);
+    if (chatOpen()) { chatDraw(); chatBottom(); }
+    else { if (msg.name !== chatMe()) { chatUnread += 1; if (pingsMe(msg)) chatAt += 1; } chatButton(); }
 }
 let live = false, phoneBase = location.origin;
 // the signed-in name, for 'patched by'
@@ -1857,7 +1894,7 @@ function listen() {
         // a show added, renamed or deleted elsewhere: refresh the list, stay put
         if (m.type === 'projects') await refreshShowList();
         if (m.type === 'presence') showWho(m.who || []);
-        if (m.type === 'chat' && project && m.id === project.id) chatGot(m.msg);
+        if (m.type === 'chat' && project && m.id === project.id) chatGot(m.msg, m.op);
         // the admin opened another show: the crew's screen goes with it
         if (m.type === 'active' && follower && m.activeId && (!project || m.activeId !== project.id)) {
             if (saveTimer) await save();          // what they were typing is kept first
