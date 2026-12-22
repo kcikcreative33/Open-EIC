@@ -783,3 +783,11 @@ body.chat-open #chat { display:flex; }
 .chat-rx { background:#1a2038; border:1px solid #454d70; color:#e8eaf2; border-radius:10px; font:inherit; font-size:12px; padding:1px 7px; cursor:pointer; } .chat-rx.on { border-color:#7aa2ff; background:#253463; }
 .chat-pick { display:none; flex-wrap:wrap; gap:4px; margin-top:6px; padding-top:6px; border-top:1px solid rgba(255,255,255,.15); } .chat-pick.open { display:flex; }
 .chat-pick button { background:#1a2038; border:1px solid #454d70; color:#e8eaf2; border-radius:8px; font:inherit; font-size:13px; padding:2px 7px; cursor:pointer; } .chat-pick button:hover { background:#2f3a66; }
+
+/* chat: the @ pop-up list */
+#chat-form { position:relative; }
+#chat-at { display:none; position:absolute; left:12px; right:12px; bottom:calc(100% + 4px); background:#fff; border-radius:10px; box-shadow:0 8px 26px rgba(0,0,0,.55); padding:5px; z-index:5; }
+#chat-at.open { display:block; }
+#chat-at button { display:flex; align-items:baseline; gap:10px; width:100%; text-align:left; background:none; border:none; border-radius:7px; padding:7px 10px; font:inherit; font-size:14px; color:#111; cursor:pointer; }
+#chat-at button.on, #chat-at button:hover { background:#e4ecff; }
+#chat-at button em { font-style:normal; font-size:11.5px; color:#777; }

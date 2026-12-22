@@ -1782,6 +1782,7 @@ async function showLan() {
 }
 // Who is in the app right now: a green light and a name for each login, beside PATCH MODE.
 function showWho(who) {
+    chatWho = who || [];
     let el = $('#who');
     if (!el) { el = document.createElement('span'); el.id = 'who'; $('#btn-patch').after(el); }
     const open = el.classList.contains('open');
@@ -1794,7 +1795,7 @@ function showWho(who) {
 // ---- event chat: one conversation per show, in a panel down the right ------------
 // Mentions (@Name, @everyone from the admin), reactions, pins and deletes.
 const CHAT_REACTIONS = ['👍', '👎', '✅', '❤️', '😂', '👀', '❓'];
-let chatMsgs = [], chatFor = '', chatUnread = 0, chatAt = 0;
+let chatMsgs = [], chatFor = '', chatUnread = 0, chatAt = 0, chatWho = [];
 const chatOpen = () => document.body.classList.contains('chat-open');
 const chatMe = () => me || 'local';
 const pingsMe = m => !!m.pings && m.name !== chatMe() && (m.pings.includes('*') || m.pings.includes(`role:${myRole || 'admin'}`) || m.pings.some(p => p.toLowerCase() === chatMe().toLowerCase()));
@@ -1827,6 +1828,46 @@ function chatDraw() {
             inp.value = '';
             try { await api('POST', `/api/projects/${project.id}/chat`, { text }); } catch (err) { inp.value = text; toast(`Not sent: ${err.message}`); }
         };
+        // type @ and a list pops up above the box: people, then admin / crew / everyone
+        const inp = el.querySelector('#chat-in'), menu = document.createElement('div');
+        menu.id = 'chat-at'; el.querySelector('#chat-form').appendChild(menu);
+        let atSel = 0, atList = [];
+        const atToken = () => { const m = inp.value.slice(0, inp.selectionStart).match(/(^|\s)@([\p{L}\p{N}_.-]*)$/u); return m ? m[2] : null; };
+        const atClose = () => { atList = []; menu.classList.remove('open'); };
+        const atShow = () => {
+            const q = atToken();
+            if (q === null) return atClose();
+            const seen = new Set(), people = [];
+            for (const n of [...chatWho.map(w => w.name), ...chatMsgs.map(m => m.name)]) {
+                const k = String(n || '').toLowerCase();
+                if (!n || n === 'local' || seen.has(k)) continue;
+                seen.add(k); people.push({ v: String(n).replace(/\s+/g, ''), t: n, d: chatWho.some(w => w.name === n) ? 'online' : '' });
+            }
+            const groups = [{ v: 'admin', t: 'admin', d: 'everyone on the admin login' }, { v: 'crew', t: 'crew', d: 'everyone on the crew login' }, { v: 'everyone', t: 'everyone', d: 'the whole show' }]
+                .filter(g => !seen.has(g.v));
+            const k = q.toLowerCase();
+            atList = [...people, ...groups].filter(o => o.v.toLowerCase().startsWith(k) || o.t.toLowerCase().includes(k)).slice(0, 8);
+            if (!atList.length) return atClose();
+            atSel = Math.min(atSel, atList.length - 1);
+            menu.innerHTML = atList.map((o, i) => `<button type="button" data-i="${i}" class="${i === atSel ? 'on' : ''}"><b>@${esc(o.t)}</b><em>${esc(o.d)}</em></button>`).join('');
+            menu.classList.add('open');
+        };
+        const atPick = i => {
+            const o = atList[i]; if (!o) return;
+            const pos = inp.selectionStart, head = inp.value.slice(0, pos).replace(/@[\p{L}\p{N}_.-]*$/u, `@${o.v} `);
+            inp.value = head + inp.value.slice(pos); inp.setSelectionRange(head.length, head.length);
+            atClose(); inp.focus();
+        };
+        inp.addEventListener('input', () => { atSel = 0; atShow(); });
+        inp.addEventListener('click', atShow);
+        inp.addEventListener('blur', () => setTimeout(atClose, 150));
+        inp.addEventListener('keydown', e => {
+            if (!atList.length) return;
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); atSel = (atSel + (e.key === 'ArrowDown' ? 1 : atList.length - 1)) % atList.length; atShow(); }
+            else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); atPick(atSel); }
+            else if (e.key === 'Escape') { e.preventDefault(); atClose(); }
+        });
+        menu.addEventListener('mousedown', e => { const b = e.target.closest('[data-i]'); if (b) { e.preventDefault(); atPick(+b.dataset.i); } });
         el.addEventListener('click', e => {
             const m = e.target.closest('[data-cm]'); if (!m || !project) return;
             const id = m.dataset.cm, base = `/api/projects/${project.id}/chat/${id}`, b = e.target.closest('[data-ca]');
