@@ -8,15 +8,16 @@ import { createChat } from '../chat.js';
 const admin = { name: 'Jared', role: 'admin' }, crew = { name: 'Sam Lee', role: 'crew' }, other = { name: 'Mike', role: 'crew' };
 const fresh = () => createChat(fs.mkdtempSync(path.join(os.tmpdir(), 'eic-chat-')));
 
-test('chat: send, mentions, and @everyone from the admin only', () => {
+test('chat: send, and mentions of names, roles and everyone from any login', () => {
     const c = fresh();
     assert.equal(c.post('s', crew, '   ').status, 400);
     const a = c.post('s', crew, 'hello @Jared and @mike', ['Jared', 'Mike']).msg;
     assert.deepEqual(a.pings, ['Jared', 'Mike']);
     assert.deepEqual(c.post('s', admin, '@Sam @SamLee go', []).msg.pings, ['Sam Lee']);    // first name, and the full name with no space
-    assert.equal(c.post('s', crew, '@everyone lunch').msg.pings, undefined);               // plain text from crew
-    assert.deepEqual(c.post('s', admin, '@everyone lunch').msg.pings, ['*']);
-    assert.equal(c.list('s').length, 4);
+    assert.deepEqual(c.post('s', crew, '@everyone lunch').msg.pings, ['*']);               // crew can ping everyone too
+    assert.deepEqual(c.post('s', crew, '@admin TX 3 is dark, @CREW hold').msg.pings, ['role:admin', 'role:crew']);
+    assert.deepEqual(c.post('s', crew, '@JARED you there', ['jared']).msg.pings, ['Jared']);  // capitals don't matter
+    assert.equal(c.list('s').length, 5);
 });
 
 test('chat: one reaction per person, pins for the admin, delete your own', () => {

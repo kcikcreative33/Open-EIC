@@ -1797,7 +1797,7 @@ const CHAT_REACTIONS = ['👍', '👎', '✅', '❤️', '😂', '👀', '❓'];
 let chatMsgs = [], chatFor = '', chatUnread = 0, chatAt = 0;
 const chatOpen = () => document.body.classList.contains('chat-open');
 const chatMe = () => me || 'local';
-const pingsMe = m => !!m.pings && m.name !== chatMe() && (m.pings.includes('*') || m.pings.includes(chatMe()));
+const pingsMe = m => !!m.pings && m.name !== chatMe() && (m.pings.includes('*') || m.pings.includes(`role:${myRole || 'admin'}`) || m.pings.some(p => p.toLowerCase() === chatMe().toLowerCase()));
 const chatMuted = () => localGet('ofp.chatMute', '0') === '1';
 function chatButton() {
     let b = $('#btn-chat');
@@ -1815,7 +1815,7 @@ function chatDraw() {
         el = document.createElement('aside'); el.id = 'chat'; el.className = 'noprint';
         el.innerHTML = `<header><b>Event chat</b><span id="chat-show"></span><button type="button" id="chat-mute" title="Pop-up when someone @mentions you"></button><button type="button" id="chat-x" title="Close">✕</button></header>
             <div id="chat-pins"></div><div id="chat-list"></div>
-            <form id="chat-form"><input id="chat-in" type="text" maxlength="1000" placeholder="Message the crew… @name to ping" autocomplete="off"><button type="submit" class="btn btn-sm">Send</button></form>`;
+            <form id="chat-form"><input id="chat-in" type="text" maxlength="1000" placeholder="Message… @name, @crew, @admin or @everyone" autocomplete="off"><button type="submit" class="btn btn-sm">Send</button></form>`;
         document.body.appendChild(el);
         el.querySelector('#chat-x').onclick = () => $('#btn-chat').click();
         el.querySelector('#chat-mute').onclick = () => { localSet('ofp.chatMute', chatMuted() ? '0' : '1'); chatDraw(); };
@@ -1845,7 +1845,7 @@ function chatDraw() {
     const time = t => new Date(t).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
     // text is escaped first; only then are the @names it pinged made bold
     const body = m => esc(m.text).replace(/@([\p{L}\p{N}_.-]{1,40})/gu, (w, n) => {
-        const k = n.toLowerCase(), hit = (m.pings || []).some(p => p === '*' ? ['everyone', 'all', 'crew'].includes(k) : (p.replace(/\s+/g, '').toLowerCase() === k || p.split(/\s+/)[0].toLowerCase() === k));
+        const k = n.toLowerCase(), hit = (m.pings || []).some(p => p === '*' ? ['everyone', 'all', 'here'].includes(k) : p.startsWith('role:') ? p.slice(5) === k : (p.replace(/\s+/g, '').toLowerCase() === k || p.split(/\s+/)[0].toLowerCase() === k));
         return hit ? `<b class="at">${w}</b>` : w;
     });
     const admin = myRole === 'admin' || !me;

@@ -7,7 +7,8 @@ import crypto from 'node:crypto';
 
 export const REACTIONS = ['👍', '👎', '✅', '❤️', '😂', '👀', '❓'];
 const MAX_TEXT = 1000, PAGE = 300, MAX_PINS = 50, MAX_PINGS = 20;
-const EVERYONE = new Set(['everyone', 'all', 'crew']);
+const EVERYONE = new Set(['everyone', 'all', 'here']);
+const ROLES = new Set(['admin', 'crew']);
 
 export function createChat(dir, now = () => new Date()) {
     const fileOf = show => path.join(dir, `${show}.jsonl`);
@@ -35,18 +36,21 @@ export function createChat(dir, now = () => new Date()) {
         a.push(t); hits.set(k, a); return true;
     }
 
-    // who a message pings: @Name (a name seen in this chat or online now, spaces
-    // optional), and @everyone / @all / @crew from an admin only
+    // who a message pings, from anyone signed in: @everyone / @all, @admin or
+    // @crew (everyone with that login), and @Name (a name seen in this chat or
+    // online now; capitals and spaces don't matter)
     function pingsOf(text, by, known) {
         const out = new Set();
-        const names = new Map(known.filter(Boolean).map(n => [String(n).replace(/\s+/g, '').toLowerCase(), n]));
+        const names = new Map();
+        for (const n of known.filter(Boolean)) { const k = String(n).replace(/\s+/g, '').toLowerCase(); if (!names.has(k)) names.set(k, n); }
         for (const m of String(text).matchAll(/@([\p{L}\p{N}_.-]{1,40})/gu)) {
             const w = m[1].toLowerCase();
-            if (EVERYONE.has(w)) { if (by.role === 'admin') out.add('*'); continue; }
+            if (EVERYONE.has(w)) { out.add('*'); continue; }
+            if (ROLES.has(w) && !names.has(w)) { out.add(`role:${w}`); continue; }
             let hit = names.get(w);
             if (!hit) {   // a first name, when only one person has it
                 const firsts = known.filter(n => n && String(n).split(/\s+/)[0].toLowerCase() === w);
-                if (new Set(firsts).size === 1) hit = firsts[0];
+                if (new Set(firsts.map(n => String(n).toLowerCase())).size === 1) hit = firsts[0];
             }
             if (hit) out.add(hit);
             if (out.size >= MAX_PINGS) break;
