@@ -801,8 +801,13 @@ body.chat-open #chat { display:flex; }
 #chat-zoom { display:none; position:fixed; inset:0; z-index:200; background:rgba(0,0,0,.88); align-items:center; justify-content:center; cursor:zoom-out; padding:24px; } #chat-zoom.open { display:flex; }
 #chat-zoom img { max-width:100%; max-height:100%; border-radius:6px; box-shadow:0 10px 50px #000; }
 /* chat: being told */
-@keyframes chat-pulse { 0%,100% { box-shadow:0 0 0 0 rgba(226,35,48,.9); } 50% { box-shadow:0 0 0 7px rgba(226,35,48,0); } }
-#btn-chat.unread { background:#e22330; border-color:#ff6a74; color:#fff; font-weight:700; animation:chat-pulse 1.1s infinite; } #btn-chat.unread .chat-n { background:#fff; color:#c0121e; }
+/* The pulse is a ring that grows and fades on its own layer (transform + opacity only, so the
+   browser's compositor runs it without repainting the page), a few times, then the red button stays. */
+@keyframes chat-pulse { from { transform:scale(1); opacity:.9; } to { transform:scale(1.28, 1.9); opacity:0; } }
+#btn-chat.unread { position:relative; }
+#btn-chat.unread::after { content:''; position:absolute; inset:-1px; border-radius:inherit; border:2px solid rgba(226,35,48,.9); pointer-events:none; animation:chat-pulse 1.1s ease-out 6; }
+@media (prefers-reduced-motion: reduce) { #btn-chat.unread::after { animation:none; display:none; } }
+#btn-chat.unread { background:#e22330; border-color:#ff6a74; color:#fff; font-weight:700; } #btn-chat.unread .chat-n { background:#fff; color:#c0121e; }
 #btn-chat.pinged { background:#f2c14e; border-color:#ffe08a; color:#111; } #btn-chat.pinged .chat-n.at { background:#111; color:#f2c14e; }
 #chat-pop { position:fixed; top:52px; right:14px; z-index:150; display:flex; flex-direction:column; gap:10px; width:330px; max-width:calc(100vw - 28px); }
 @keyframes chat-in { from { transform:translateX(40px); opacity:0; } }

@@ -6,6 +6,8 @@
 <title>Open EIC</title>
 <link rel="icon" href="app-icon.png" type="image/png"><link rel="apple-touch-icon" href="app-icon.png">
 <link rel="stylesheet" href="app.css">
+<!-- fetched alongside app.js, not one after another as its imports are found -->
+<link rel="modulepreload" href="shared.js"><link rel="modulepreload" href="render.js"><link rel="modulepreload" href="plan.js"><link rel="modulepreload" href="patchui.js">
 </head>
 <body>
 <div id="menu-bar">

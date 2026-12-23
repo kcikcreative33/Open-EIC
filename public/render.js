@@ -477,29 +477,42 @@ export function renderStrandMap(project, result, { editable = false } = {}) {
 let measureCtx;
 export function sizeSignals(root) {
     measureCtx = measureCtx || document.createElement('canvas').getContext('2d');
-    for (const inp of root.querySelectorAll('input.sig-in, input.port-in')) {
-        if (!inp.value) { inp.style.width = ''; continue; }
+    const inputs = [...root.querySelectorAll('input.sig-in, input.port-in')];
+    // read everything first, then write: sizing one box at a time (read, write, read, write...)
+    // makes the browser lay the whole sheet out again for every box
+    const widths = inputs.map(inp => {
+        if (!inp.value) return '';
         const cs = getComputedStyle(inp), px = parseFloat(cs.fontSize);
-        if (!px) continue;
+        if (!px) return null;
         measureCtx.font = `${cs.fontStyle} ${cs.fontWeight} ${px}px ${cs.fontFamily}`;
         const ls = parseFloat(cs.letterSpacing) || 0;
         const w = measureCtx.measureText(inp.value).width + ls * inp.value.length;
         // the text, its side padding (.2em each) and a little room to spare
-        inp.style.width = `${(w / px + 0.55).toFixed(3)}em`;
-    }
+        return `${(w / px + 0.55).toFixed(3)}em`;
+    });
+    inputs.forEach((inp, i) => { if (widths[i] !== null) inp.style.width = widths[i]; });
 }
 
 // The fan: from each channel's strand box, a line runs into the fiber's one
 // cable bubble, and out of it to the strand box at the far end. Drawn after
 // the sheet is laid out, and again whenever it changes size.
+//
+// Done in passes (all the reads of a pass, then all the writes) so the browser
+// lays the sheets out a handful of times, not once per sheet and per line.
 export function drawFans(root) {
     const NS = 'http://www.w3.org/2000/svg';
     sizeSignals(root);
     // a diagram wider or taller than its sheet shrinks to fit, so no text is cut off
     // Sizes are kept in cqw (hundredths of the sheet's width) so the same
     // fit holds when the sheet is printed at a different size.
-    for (const dg of root.querySelectorAll('.dg')) {
+    const dgs = [...root.querySelectorAll('.dg')];
+    // pass 1: undo the last fit and let each diagram take its natural width
+    for (const dg of dgs) {
         dg.style.width = ''; dg.style.transform = ''; dg.style.marginBottom = ''; dg.style.marginLeft = ''; dg.style.rowGap = '';
+    }
+    // pass 2: measure the room each sheet leaves (the diagram at its natural width)
+    const fit = [];
+    for (const dg of dgs) {
         const sheet = dg.closest('.sheet');
         // 1cqw is a hundredth of the sheet's content box (inside its padding)
         const sc = sheet && getComputedStyle(sheet);
@@ -516,23 +529,49 @@ export function drawFans(root) {
         const roomH = sheet.clientWidth * aspect - parseFloat(sc.paddingTop) - parseFloat(sc.paddingBottom)
             - (tb ? tb.offsetHeight : 0) - parseFloat(ps.paddingTop) - parseFloat(ps.paddingBottom) - below
             - sheet.clientWidth * aspect * 0.08 * (+getComputedStyle(sheet).getPropertyValue('--k') || 1); // a strip at the bottom is kept for notes
-        dg.style.width = 'max-content';
+        fit.push({ dg, unit, room, roomH });
+    }
+    for (const f of fit) f.dg.style.width = 'max-content';
+    // pass 3: the natural size, and how far it must scale
+    for (const f of fit) {
+        const { dg, room, roomH } = f;
         // tracks can run past the grid's own box, so take the wider of the two
         const natural = Math.max(dg.getBoundingClientRect().width, dg.scrollWidth);
         const tall = dg.offsetHeight;
         // grow small sheets and shrink full ones, so the drawing always fills the page
-        const k = Math.min(1.6, room / natural, roomH > 0 ? roomH / tall : 1.6);
-        // scaled, it still reaches both edges of the sheet: the cable column
-        // takes up the slack
+        f.k = Math.min(1.6, room / natural, roomH > 0 ? roomH / tall : 1.6);
+    }
+    // scaled, it still reaches both edges of the sheet: the cable column takes up the slack
+    for (const f of fit) {
+        const { dg, k, unit, room } = f;
         dg.style.width = Math.abs(k - 1) < 0.005 ? '' : `${room / k / unit}cqw`;
         if (Math.abs(k - 1) >= 0.005) dg.style.transform = `scale(${k})`;
-        // when the width is what holds it back, spread the rows out so the
-        // drawing still runs down to the notes strip at the bottom
+    }
+    // pass 4: when the width is what holds it back, spread the rows out so the
+    // drawing still runs down to the notes strip at the bottom
+    for (const f of fit) {
+        const { dg, k, roomH } = f;
         const rows = getComputedStyle(dg).gridTemplateRows.split(' ').length;
         const slack = roomH - dg.offsetHeight * k;
-        if (roomH > 0 && slack > 4 && (rows > 12 || (dg.classList.contains('multi') && rows > 3))) dg.style.rowGap = `${slack / k / (rows - 1) / unit}cqw`;
-        dg.style.marginBottom = `${-dg.offsetHeight * (1 - k) / unit}cqw`;
+        f.gap = roomH > 0 && slack > 4 && (rows > 12 || (dg.classList.contains('multi') && rows > 3)) ? slack / k / (rows - 1) / f.unit : null;
     }
+    for (const f of fit) if (f.gap !== null) f.dg.style.rowGap = `${f.gap}cqw`;
+    // pass 5: pull the page back up by the room scaling freed
+    for (const f of fit) f.mb = -f.dg.offsetHeight * (1 - f.k) / f.unit;
+    for (const f of fit) f.dg.style.marginBottom = `${f.mb}cqw`;
+
+    // the fan lines: measure every cell and strand box, then draw
+    const stepsOf = new Map();    // each diagram's strand boxes, found once
+    const strandBoxes = dg => {
+        let m = stepsOf.get(dg);
+        if (!m) {
+            m = new Map();
+            for (const el of dg.querySelectorAll('.dg-cell[data-side][data-row]')) m.set(`${el.dataset.sec}|${el.dataset.side}|${el.dataset.row}`, el);
+            stepsOf.set(dg, m);
+        }
+        return m;
+    };
+    const draws = [];
     for (const cell of root.querySelectorAll('.dg-cell.fan')) {
         const svg = cell.querySelector('svg.fan-lines'), pill = cell.querySelector('.pill');
         const dg = cell.closest('.dg');
@@ -542,25 +581,33 @@ export function drawFans(root) {
         const sec = cell.dataset.sec, start = +cell.dataset.start, count = +cell.dataset.count;
         const py = pb.top + pb.height / 2 - box.top;
         const pl = pb.left - box.left, pr = pb.right - box.left, w = box.width;
+        const boxes = strandBoxes(dg), paths = [];
+        for (let i = start; i < start + count; i++) {
+            for (const side of ['l', 'r']) {
+                const st = boxes.get(`${sec}|${side}|${i}`);
+                if (!st) continue;
+                const r = st.getBoundingClientRect();
+                const y = r.top + r.height / 2 - box.top;
+                const [x0, x1] = side === 'l' ? [0, pl] : [w, pr];
+                const mid = (x0 + x1) / 2;
+                paths.push(`M${x0},${y} C${mid},${y} ${mid},${py} ${x1},${py}`);
+            }
+        }
+        draws.push({ svg, w, h: box.height, sw: (1.5 * w / (cell.offsetWidth || w)).toFixed(3), paths });
+    }
+    for (const d of draws) {
+        const { svg } = d;
         // in the cell's own box, stretched with it, so a print layout keeps it
-        svg.setAttribute('viewBox', `0 0 ${w} ${box.height}`);
+        svg.setAttribute('viewBox', `0 0 ${d.w} ${d.h}`);
         svg.setAttribute('preserveAspectRatio', 'none');
         svg.replaceChildren();
         // the lines as thick as the straight runs beside them (1.5px, scaled
         // with the diagram), so each one meets its curve without a step
-        svg.setAttribute('stroke-width', (1.5 * w / (cell.offsetWidth || w)).toFixed(3));
-        for (let i = start; i < start + count; i++) {
-            for (const side of ['l', 'r']) {
-                const st = dg.querySelector(`.dg-cell[data-sec="${sec}"][data-side="${side}"][data-row="${i}"]`);
-                if (!st) continue;
-                const r = st.getBoundingClientRect();
-                const y = r.top + r.height / 2 - box.top;
-                const path = document.createElementNS(NS, 'path');
-                const [x0, x1] = side === 'l' ? [0, pl] : [w, pr];
-                const mid = (x0 + x1) / 2;
-                path.setAttribute('d', `M${x0},${y} C${mid},${y} ${mid},${py} ${x1},${py}`);
-                svg.appendChild(path);
-            }
+        svg.setAttribute('stroke-width', d.sw);
+        for (const dd of d.paths) {
+            const path = document.createElementNS(NS, 'path');
+            path.setAttribute('d', dd);
+            svg.appendChild(path);
         }
     }
 }

@@ -259,7 +259,9 @@ function renderView() {
                 <div class="msg ${pr.level === 'warn' ? 'warn' : 'err'}">${esc(pr.msg)}</div></div>`;
         }).join('') : '<div class="empty">No issues. Every channel has its strands.</div>'}</div>`;
     }
-    renderSide();
+    // the page bar is hidden on the node graph, and building it means drawing every sheet of
+    // the paperwork just to read their titles: only do that when it can be seen
+    if (tab !== 'plan') renderSide();
 }
 
 function renderAll() {
@@ -2004,12 +2006,26 @@ function listen() {
             await openProject(m.activeId);
             toast('The admin opened another show.');
         }
-        if (m.type === 'project' && project && m.id === project.id && m.clientId !== clientId && m.rev > (project.rev || 0)) {
-            project = await api('GET', `/api/projects/${m.id}`);
+        if (m.type === 'project' && project && m.id === project.id && m.clientId !== clientId && m.rev > (project.rev || 0)) pullRemote(m.id, m.rev);
+    };
+}
+// Someone else saved the show: fetch it once and redraw once. A burst of saves (a box being
+// dragged) makes one fetch for the newest, not a fetch and a full redraw for each.
+let pulling = false, pullAgain = null;
+async function pullRemote(id, rev) {
+    if (pulling) { pullAgain = { id, rev: Math.max(rev, pullAgain && pullAgain.id === id ? pullAgain.rev : 0) }; return; }
+    pulling = true;
+    try {
+        const fresh = await api('GET', `/api/projects/${id}`);
+        if (project && project.id === id && fresh.rev > (project.rev || 0)) {
+            project = fresh;
             if (past.length) clientLog('history-reset', `Someone else saved this show; ${past.length} undo steps cleared`);
             recompute(); resetHistory(); renderAll(); drawPatch();
         }
-    };
+    } catch { /* the next save tells us again */ }
+    pulling = false;
+    const again = pullAgain; pullAgain = null;
+    if (again && project && project.id === again.id && again.rev > (project.rev || 0)) pullRemote(again.id, again.rev);
 }
 
 // ---- demo -------------------------------------------------------------------

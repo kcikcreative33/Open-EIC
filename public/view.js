@@ -98,11 +98,14 @@ $('#locs').onclick = e => {
 $('#spares').onchange = () => project && render();
 
 function tick() {
-    if (!lastUpdate) return;
+    if (!lastUpdate || document.hidden) return;      // nobody is looking: leave it
     const s = Math.round((Date.now() - lastUpdate) / 1000);
-    $('#ago').textContent = s < 5 ? 'live · just updated' : s < 60 ? `live · ${s}s ago` : `live · ${Math.round(s / 60)} min ago`;
+    const t = s < 5 ? 'live · just updated' : s < 60 ? `live · ${s}s ago` : `live · ${Math.round(s / 60)} min ago`;
+    const el = $('#ago');
+    if (el.textContent !== t) el.textContent = t;
 }
 setInterval(tick, 1000);
+document.addEventListener('visibilitychange', tick);
 
 function listen() {
     const es = new EventSource('/events');

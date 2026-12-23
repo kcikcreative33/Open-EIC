@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { applyPatch } from './public/shared.js';
 import { createAuth, MIN_PASSWORD, cookieHeader, clearCookieHeader, generatePassword } from './auth.js';
@@ -55,12 +56,37 @@ function writeJSON(file, obj) {
     fs.renameSync(tmp, file);
 }
 
+// What the shows list needs from each file (its name and when it was saved), kept until the
+// file changes, so listing the shows does not read and parse every show every time.
+const metaCache = new Map();
+const stampOf = st => `${st.ino}:${st.mtimeMs}:${st.size}`;
+function projectMeta(id) {
+    let st; try { st = fs.statSync(fileOf(id)); } catch { metaCache.delete(id); return null; }
+    const stamp = stampOf(st), hit = metaCache.get(id);
+    if (hit && hit.stamp === stamp) return hit.meta;
+    const p = readJSON(fileOf(id), null);
+    const meta = p && { id, name: p.name || id, updated: p.updated || null };
+    metaCache.set(id, { stamp, meta });
+    return meta;
+}
 function listProjects() {
-    return fs.readdirSync(PROJ).filter(f => f.endsWith('.json')).map(f => {
-        const id = f.slice(0, -5);
-        const p = readJSON(fileOf(id), null);
-        return p && { id, name: p.name || id, updated: p.updated || null };
-    }).filter(Boolean).sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+    return fs.readdirSync(PROJ).filter(f => f.endsWith('.json')).map(f => projectMeta(f.slice(0, -5)))
+        .filter(Boolean).sort((a, b) => String(b.updated).localeCompare(String(a.updated)));
+}
+
+// A show as the text sent to the browser (compact, and gzipped once), kept until its file
+// changes: the show is read and compressed once per save, however many screens ask for it.
+const textCache = new Map();
+function projectText(id) {
+    let st; try { st = fs.statSync(fileOf(id)); } catch { textCache.delete(id); return null; }
+    const stamp = stampOf(st), hit = textCache.get(id);
+    if (hit && hit.stamp === stamp) return hit;
+    const p = readJSON(fileOf(id), null);
+    if (!p) return null;
+    const ent = { stamp, text: JSON.stringify(p), gz: null };
+    textCache.delete(id); textCache.set(id, ent);
+    while (textCache.size > 6) textCache.delete(textCache.keys().next().value);   // the few open shows only
+    return ent;
 }
 
 function getState() { return readJSON(STATE, { activeId: null }); }
@@ -117,9 +143,20 @@ function broadcast(event) {
 setInterval(() => { for (const res of clients) res.write(': ping\n\n'); }, 20000).unref();
 
 // ---- helpers --------------------------------------------------------------
+const GZIP_MIN = 1400;      // under about one packet, compressing costs more than it saves
+const wantsEnc = (req, enc) => new RegExp(`\\b${enc}\\b`).test(String(req.headers['accept-encoding'] || ''));
 function send(res, code, body, type = 'application/json') {
     const data = type === 'application/json' ? JSON.stringify(body) : body;
-    res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+    sendText(res, code, data, type);
+}
+function sendText(res, code, data, type, gz) {
+    const h = { 'Content-Type': type, 'Cache-Control': 'no-store', Vary: 'Accept-Encoding' };
+    if (res.gzipOk && data && data.length >= GZIP_MIN) {
+        h['Content-Encoding'] = 'gzip';
+        res.writeHead(code, h);
+        return res.end(gz || zlib.gzipSync(data, { level: 6 }));
+    }
+    res.writeHead(code, h);
     res.end(data);
 }
 function readBody(req, limit = 8 * 1024 * 1024) {
@@ -178,17 +215,46 @@ const OPEN_FILES = new Set(['/login', '/login.html', '/app-icon.png', '/icon.svg
 // Pages a patch-only session may not open.
 const NO_PATCH_PAGES = new Set(['/', '/index.html', '/view', '/view/', '/view.html', '/admin', '/admin.html']);
 
+// The app's own files, read once and kept (with their gzip and brotli forms and an ETag) until the
+// file changes on disk, so a page load is a few 304s, not a read, and a first load is a third the size.
+const TEXTUAL = new Set(['.html', '.js', '.css', '.json', '.svg', '.webmanifest']);
+const staticCache = new Map();
+function staticEntry(file, rel) {
+    let st; try { st = fs.statSync(file); } catch { return null; }
+    if (!st.isFile()) return null;
+    const stamp = stampOf(st), hit = staticCache.get(file);
+    if (hit && hit.stamp === stamp) return hit;
+    let buf; try { buf = fs.readFileSync(file); } catch { return null; }
+    if (rel === 'tutorial.html') buf = Buffer.from(buf.toString().replace('__VERSION__', VERSION));
+    const ext = path.extname(file);
+    const ent = { stamp, buf, type: MIME[ext] || 'application/octet-stream', etag: `"${crypto.createHash('sha1').update(buf).digest('hex').slice(0, 20)}"`,
+        packable: TEXTUAL.has(ext) && buf.length >= GZIP_MIN, br: null, gz: null };
+    staticCache.set(file, ent);
+    return ent;
+}
 function serveStatic(req, res, pathname) {
     const routes = { '/tutorial': 'tutorial.html', '/': 'index.html', '/view': 'view.html', '/view/': 'view.html', '/patch': 'patch.html', '/patch/': 'patch.html', '/view/patch': 'patch.html', '/login': 'login.html', '/admin': 'admin.html' };
     const rel = routes[pathname] || pathname.replace(/^\/+/, '');
     const file = path.normalize(path.join(PUB, rel));
     if (!file.startsWith(PUB + path.sep)) return send(res, 403, { error: 'forbidden' });
-    fs.readFile(file, (err, buf) => {
-        if (err) return send(res, 404, { error: 'not found' });
-        if (rel === 'tutorial.html') buf = Buffer.from(buf.toString().replace('__VERSION__', VERSION));
-        res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-        res.end(buf);
-    });
+    const ent = staticEntry(file, rel);
+    if (!ent) return send(res, 404, { error: 'not found' });
+    // no-cache means "ask each time", and the ETag makes asking cheap: a file that has not changed is a 304
+    const h = { 'Content-Type': ent.type, 'Cache-Control': 'no-cache', ETag: ent.etag, Vary: 'Accept-Encoding' };
+    if (String(req.headers['if-none-match'] || '').split(',').some(t => t.trim() === ent.etag || t.trim() === `W/${ent.etag}`)) {
+        res.writeHead(304, h); return res.end();
+    }
+    let body = ent.buf;
+    if (ent.packable && wantsEnc(req, 'br')) {
+        h['Content-Encoding'] = 'br';
+        body = ent.br || (ent.br = zlib.brotliCompressSync(ent.buf, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 9, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: ent.buf.length } }));
+    } else if (ent.packable && wantsEnc(req, 'gzip')) {
+        h['Content-Encoding'] = 'gzip';
+        body = ent.gz || (ent.gz = zlib.gzipSync(ent.buf, { level: 9 }));
+    }
+    h['Content-Length'] = body.length;
+    res.writeHead(200, h);
+    res.end(body);
 }
 
 // ---- routes ---------------------------------------------------------------
@@ -199,6 +265,7 @@ async function handle(req, res) {
     const writing = req.method !== 'GET' && req.method !== 'HEAD';
     const ip = clientIp(req);
     securityHeaders(req, res);
+    res.gzipOk = wantsEnc(req, 'gzip');
 
     // ---- who is this? -----------------------------------------------------
     // With login on, a signed cookie says. With it off (the Mac app, a show
@@ -429,7 +496,10 @@ async function handle(req, res) {
     }
     if (p === '/api/active' && req.method === 'GET') {
         const id = sess && sess.role === 'patch' ? sess.show : activeId();
-        return send(res, 200, id ? readJSON(fileOf(id), null) : null);
+        const ent = id ? projectText(id) : null;
+        if (!ent) return send(res, 200, null);
+        if (res.gzipOk && ent.text.length >= GZIP_MIN && !ent.gz) ent.gz = zlib.gzipSync(ent.text, { level: 6 });
+        return sendText(res, 200, ent.text, 'application/json', ent.gz);
     }
     if (p === '/api/active' && req.method === 'POST') {
         const { id } = await readBody(req);
@@ -444,8 +514,10 @@ async function handle(req, res) {
         if (!ID_RE.test(id)) return send(res, 400, { error: 'bad id' });
         const file = fileOf(id);
         if (req.method === 'GET') {
-            const proj = readJSON(file, null);
-            return proj ? send(res, 200, proj) : send(res, 404, { error: 'no such project' });
+            const ent = projectText(id);
+            if (!ent) return send(res, 404, { error: 'no such project' });
+            if (res.gzipOk && ent.text.length >= GZIP_MIN && !ent.gz) ent.gz = zlib.gzipSync(ent.text, { level: 6 });
+            return sendText(res, 200, ent.text, 'application/json', ent.gz);
         }
         if (req.method === 'PUT') {
             if (!fs.existsSync(file)) return send(res, 404, { error: 'no such project' });

@@ -46,26 +46,31 @@ export function createActivity(dir, now = () => new Date()) {
 }
 
 // A short, human description of what a save changed: "cables +1 ~2, channels -1".
+// Runs on every save, so each item is turned into text once, not once for the whole list
+// and again for the comparison.
 export function summarizeChange(prev, next) {
     const parts = [];
     const keys = new Set([...Object.keys(prev || {}), ...Object.keys(next || {})]);
     for (const k of keys) {
         if (['rev', 'updated', 'created', 'id'].includes(k)) continue;
         const a = prev ? prev[k] : undefined, b = next ? next[k] : undefined;
-        if (JSON.stringify(a) === JSON.stringify(b)) continue;
         if (Array.isArray(a) || Array.isArray(b)) {
             const A = Array.isArray(a) ? a : [], B = Array.isArray(b) ? b : [];
-            const byId = arr => new Map(arr.filter(x => x && x.id).map(x => [x.id, JSON.stringify(x)]));
-            const ma = byId(A), mb = byId(B);
+            const sa = A.map(x => JSON.stringify(x)), sb = B.map(x => JSON.stringify(x));
+            if (Array.isArray(a) && Array.isArray(b) && sa.length === sb.length && sa.every((t, i) => t === sb[i])) continue;
+            const byId = (arr, strs) => new Map(arr.flatMap((x, i) => (x && x.id ? [[x.id, strs[i]]] : [])));
+            const ma = byId(A, sa), mb = byId(B, sb);
             if (ma.size !== A.length || mb.size !== B.length) { parts.push(`${k} changed`); continue; }
             let add = 0, del = 0, chg = 0;
-            for (const [id, s] of mb) { if (!ma.has(id)) add++; else if (ma.get(id) !== s) chg++; }
+            for (const [id, t] of mb) { if (!ma.has(id)) add++; else if (ma.get(id) !== t) chg++; }
             for (const id of ma.keys()) if (!mb.has(id)) del++;
             const bits = [add && `+${add}`, chg && `~${chg}`, del && `-${del}`].filter(Boolean);
             parts.push(bits.length ? `${k} ${bits.join(' ')}` : `${k} reordered`);
-        } else if (typeof a !== 'object' && typeof b !== 'object') {
-            parts.push(k === 'name' ? `renamed "${a}" to "${b}"` : `${k} changed`);
-        } else parts.push(`${k} changed`);
+        } else {
+            if (JSON.stringify(a) === JSON.stringify(b)) continue;
+            if (typeof a !== 'object' && typeof b !== 'object') parts.push(k === 'name' ? `renamed "${a}" to "${b}"` : `${k} changed`);
+            else parts.push(`${k} changed`);
+        }
     }
     return parts.join(', ');
 }
