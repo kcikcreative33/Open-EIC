@@ -253,6 +253,7 @@ const multi = new Set();         // keys of the things picked together by the ma
 let multiFor = '';
 let escHook = null;
 let fold = (() => { try { return localStorage.getItem('ofp.plan.fold') || ''; } catch { return ''; } })();   // 'l', 'r' or 'lr': side panels folded away
+let findTimer = null;
 let findText = '';      // the search box: signals whose name has this in it light up, the rest dim
 let sgPick = [];        // shift-clicked signal +'s: ['chId|le', ...], typed together as 'Robo >'
 let routing = null;     // a click-by-click route: { src, from, at, label, via: [fiber ids] }
@@ -510,10 +511,15 @@ function wire(root, ctx, m, pos) {
         hooks.redraw();
     }));
     const findBox = root.querySelector('.pl-find');
+    // the graph is drawn again once typing pauses, not for every letter
     findBox.addEventListener('input', () => {
         findText = findBox.value; sel = null;
-        const at = findBox.selectionStart; hooks.redraw();
-        const nb = document.querySelector('.pl-find'); if (nb) { nb.focus(); nb.setSelectionRange(at, at); }
+        clearTimeout(findTimer);
+        findTimer = setTimeout(() => {
+            const cur = document.querySelector('.pl-find'); if (!cur) return;
+            const at = cur.selectionStart; hooks.redraw();
+            const nb = document.querySelector('.pl-find'); if (nb) { nb.focus(); nb.setSelectionRange(at, at); }
+        }, 140);
     });
     findBox.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Escape') { findBox.value = ''; findBox.dispatchEvent(new Event('input')); findBox.blur(); } });
     root.querySelector('.pl-left').addEventListener('click', e => {

@@ -62,14 +62,25 @@ export function createAuth({ dataDir, env = process.env, now = () => Date.now() 
     if (enabled && env.NODE_ENV === 'production' && !secret) throw new Error('Set OFP_SESSION_SECRET (a long random string) to run with login in production.');
     const file = path.join(dataDir, 'access.json');
 
+    // Every request is checked against this file (the key a cookie is signed with, who was signed
+    // out), so it is read once and kept until the file changes on disk. What load() returns is
+    // shared: read it, never change it (use edit() to change something and save it).
+    let seen = null;   // { stamp, data }
     function load() {
-        try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return {}; }
+        let st; try { st = fs.statSync(file); } catch { seen = null; return {}; }
+        const stamp = `${st.ino}:${st.mtimeMs}:${st.size}`;
+        if (seen && seen.stamp === stamp) return seen.data;
+        let data = {}; try { data = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* a missing or torn file reads as empty */ }
+        seen = { stamp, data };
+        return data;
     }
+    const edit = () => structuredClone(load());
     function save(data) {
         fs.mkdirSync(dataDir, { recursive: true });
         const tmp = `${file}.${process.pid}.tmp`;
         fs.writeFileSync(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
         fs.renameSync(tmp, file);
+        seen = null;
     }
 
     // The key a role's cookies are signed with. Change the password (or the
@@ -163,13 +174,13 @@ export function createAuth({ dataDir, env = process.env, now = () => Date.now() 
     // ---- per-show patch passwords --------------------------------------
     async function setPatchPassword(show, password) {
         const hash = await hashPassword(password);
-        const data = load();
+        const data = edit();
         data.patch = data.patch || {};
         data.patch[show] = { hash, updated: new Date(now()).toISOString() };
         save(data);
     }
     function clearPatchPassword(show) {
-        const data = load();
+        const data = edit();
         if (data.patch && data.patch[show]) { delete data.patch[show]; save(data); return true; }
         return false;
     }
@@ -183,13 +194,13 @@ export function createAuth({ dataDir, env = process.env, now = () => Date.now() 
     async function setRolePassword(role, password) {
         if (!['admin', 'crew'].includes(role)) throw new Error('bad role');
         const hash = await hashPassword(password);
-        const data = load();
+        const data = edit();
         data.passwords = data.passwords || {};
         data.passwords[role] = { hash, updated: new Date(now()).toISOString() };
         save(data);
     }
     function clearRolePassword(role) {
-        const data = load();
+        const data = edit();
         if (data.passwords && data.passwords[role]) { delete data.passwords[role]; save(data); return true; }
         return false;
     }
@@ -200,7 +211,7 @@ export function createAuth({ dataDir, env = process.env, now = () => Date.now() 
     }
     // Sign out every crew and patch session at once. Admin sessions stay.
     function revokeAll() {
-        const data = load();
+        const data = edit();
         data.revokedBefore = now() + 1;
         save(data);
     }
